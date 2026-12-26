@@ -178,6 +178,212 @@ describe('research query CLI', () => {
     expect(text.stdout).toContain(`entity ${HYP_ID} type=HYP domain=${DOMAIN_ID} state=researching`);
     expect(text.stdout).toContain(`expand basis entity=${HYP_ID} relations=2`);
     expect(text.stdout).not.toContain('Attention increases WER');
+
+    const axiomText = await runCLI(
+      [
+        'research',
+        'query',
+        '--domain',
+        DOMAIN_ID,
+        '--viewer',
+        'research-agent',
+        '--entity',
+        AXIOM_ID,
+      ],
+      { cwd: root }
+    );
+    expect(axiomText.exitCode, axiomText.stderr).toBe(0);
+    expect(axiomText.stdout).toContain('source=artifact:dataset-manifest@2026-12');
+  });
+
+  it('expands linked and tasks with anti-leakage redaction and full text parity', async () => {
+    const linkedDomainFile = path.join(root, 'tspec', 'research', 'audio.org');
+    const existing = await fs.readFile(linkedDomainFile, 'utf-8');
+    await fs.writeFile(
+      linkedDomainFile,
+      existing +
+        '\n\n' +
+        record('CONC', 'Linked conclusion', {
+          ID: '4e946e50-068a-4f76-a34a-a2a89c09e5e9',
+          HYP: HYP_ID,
+          AUTHOR_ID: 'research-agent@1',
+          SCOPE,
+          READERS: 'owner,research-agent',
+        }) +
+        `\nLinked to [[research:${DOMAIN_ID}:${AXIOM_ID}][visible premise]] and [[spec:demo:audio:VisibleReq][visible spec]] and [[research:${DOMAIN_ID}:${SECRET_AXIOM_ID}][hidden premise]].\n`,
+      'utf-8'
+    );
+    const specDir = path.join(root, 'tspec', 'changes', 'demo', 'specs', 'audio');
+    await fs.mkdir(specDir, { recursive: true });
+    await fs.writeFile(
+      path.join(specDir, 'spec.org'),
+      [
+        '* ADDED Requirements',
+        '** Requirement: VisibleReq',
+        ':PROPERTIES:',
+        ':READERS: owner,research-agent',
+        ':END:',
+        'Visible spec requirement.',
+        '',
+      ].join('\n'),
+      'utf-8'
+    );
+    await fs.writeFile(
+      path.join(root, 'tspec', 'changes', 'demo', 'tasks.org'),
+      [
+        '#+TITLE: Tasks',
+        '#+TSPEC_TASK_MODEL: workflow-v1',
+        '#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED',
+        '* TODO Verify visible conclusion',
+        ':PROPERTIES:',
+        ':ID: task-visible',
+        ':END:',
+        `Checks [[research:${DOMAIN_ID}:4e946e50-068a-4f76-a34a-a2a89c09e5e9][conclusion]].`,
+        '* TODO Secret task',
+        ':PROPERTIES:',
+        ':ID: task-secret',
+        ':END:',
+        `Checks [[research:${DOMAIN_ID}:${SECRET_AXIOM_ID}][hidden premise]].`,
+        '',
+      ].join('\n'),
+      'utf-8'
+    );
+
+    const args = [
+      'research',
+      'query',
+      '--domain',
+      DOMAIN_ID,
+      '--viewer',
+      'research-agent',
+      '--entity',
+      '4e946e50-068a-4f76-a34a-a2a89c09e5e9',
+      '--expand',
+      'linked',
+      '--expand',
+      'tasks',
+    ];
+    const json = await runCLI([...args, '--json'], { cwd: root });
+    expect(json.exitCode, json.stderr).toBe(0);
+    expect(json.stdout).not.toContain(SECRET_AXIOM_ID);
+    expect(json.stdout).not.toContain('task-secret');
+    expect(json.stdout).not.toContain('hidden premise');
+    const payload = JSON.parse(json.stdout) as {
+      expansions: Array<{
+        dimension: string;
+        linked: Array<{ source_uuid: string; target: string; target_kind: string; target_uuid?: string; target_type?: string; valid: boolean }>;
+        tasks: Array<{ task_id: string; entity_uuid: string; state: string }>;
+      }>;
+      diagnostics: Array<{ code: string; entity_uuid?: string }>;
+    };
+    expect(payload.expansions[0]!.linked).toEqual([
+      {
+        source_uuid: '4e946e50-068a-4f76-a34a-a2a89c09e5e9',
+        target: `research:${DOMAIN_ID}:${AXIOM_ID}`,
+        target_kind: 'research',
+        target_uuid: AXIOM_ID,
+        target_type: 'AXIOM',
+        valid: true,
+      },
+      {
+        source_uuid: '4e946e50-068a-4f76-a34a-a2a89c09e5e9',
+        target: 'spec:demo:audio:VisibleReq',
+        target_kind: 'spec',
+        valid: true,
+      },
+    ]);
+    expect(payload.expansions[1]!.tasks).toEqual([
+      {
+        task_id: 'task-visible',
+        entity_uuid: '4e946e50-068a-4f76-a34a-a2a89c09e5e9',
+        state: 'TODO',
+      },
+    ]);
+    expect(payload.diagnostics).toEqual([
+      { code: 'unknown_entity', entity_uuid: '4e946e50-068a-4f76-a34a-a2a89c09e5e9' },
+    ]);
+
+    const text = await runCLI(args, { cwd: root });
+    expect(text.exitCode, text.stderr).toBe(0);
+    expect(text.stdout).toContain(
+      `linked research source_uuid=4e946e50-068a-4f76-a34a-a2a89c09e5e9 target=research:${DOMAIN_ID}:${AXIOM_ID} target_uuid=${AXIOM_ID} target_type=AXIOM valid=true`
+    );
+    expect(text.stdout).toContain(
+      'linked spec source_uuid=4e946e50-068a-4f76-a34a-a2a89c09e5e9 target=spec:demo:audio:VisibleReq valid=true'
+    );
+    expect(text.stdout).toContain(
+      'task task-visible entity_uuid=4e946e50-068a-4f76-a34a-a2a89c09e5e9 state=TODO'
+    );
+    expect(text.stdout).not.toContain(SECRET_AXIOM_ID);
+    expect(text.stdout).not.toContain('task-secret');
+  });
+
+  it('closes the domain-existence oracle with identical unknown_entity shape', async () => {
+    const missingDomain = '22222222-2222-4222-8222-222222222222';
+    const missingEntity = '33333333-3333-4333-8333-333333333333';
+    const unknownDomainRes = await runCLI(
+      ['research', 'query', '--domain', missingDomain, '--viewer', 'research-agent', '--entity', missingEntity, '--json'],
+      { cwd: root }
+    );
+    const knownDomainRes = await runCLI(
+      ['research', 'query', '--domain', DOMAIN_ID, '--viewer', 'research-agent', '--entity', missingEntity, '--json'],
+      { cwd: root }
+    );
+    expect(unknownDomainRes.exitCode, unknownDomainRes.stderr).toBe(0);
+    expect(knownDomainRes.exitCode, knownDomainRes.stderr).toBe(0);
+    expect(JSON.parse(unknownDomainRes.stdout)).toEqual(JSON.parse(knownDomainRes.stdout));
+    expect(JSON.parse(unknownDomainRes.stdout)).toEqual({
+      entities: [],
+      expansions: [],
+      diagnostics: [{ code: 'unknown_entity', entity_uuid: missingEntity }],
+    });
+  });
+
+  it('redacts parse failures from mixed-visibility files and reports research_root_missing', async () => {
+    await fs.writeFile(
+      path.join(root, 'tspec', 'research', 'mixed.org'),
+      [
+        `#+TYP_TODO: ${RESEARCH_TYP_TODO_VALUE}`,
+        `#+DOMAIN_ID: ${DOMAIN_ID}`,
+        '#+DOMAIN_VERSION: audio-v1',
+        '#+DOMAIN_SCOPE: audio-attention',
+        '#+DOMAIN_READERS: owner,research-agent',
+        record('AXIOM', 'Secret broken premise', {
+          ID: '9b000000-0000-4000-8000-000000000001',
+          SOURCE: 'artifact:secret@1',
+          SCOPE,
+          READERS: 'owner',
+          BAD_KEY: 'leak-sentinel',
+        }),
+      ].join('\n'),
+      'utf-8'
+    );
+    const parseFailure = await runCLI(
+      ['research', 'query', '--domain', DOMAIN_ID, '--viewer', 'research-agent', '--json'],
+      { cwd: root }
+    );
+    expect(parseFailure.exitCode).toBe(1);
+    expect(parseFailure.stdout).not.toContain('mixed.org');
+    expect(parseFailure.stdout).not.toContain('leak-sentinel');
+    expect(parseFailure.stdout).not.toContain('Secret broken premise');
+    const parsePayload = JSON.parse(parseFailure.stdout) as {
+      status: Array<{ code: string; message: string }>;
+    };
+    expect(parsePayload.status[0]).toMatchObject({
+      code: 'research_read_error',
+      message: 'Research data is unreadable for the requested viewer.',
+    });
+
+    await fs.rm(path.join(root, 'tspec', 'research'), { recursive: true, force: true });
+    const missingRoot = await runCLI(
+      ['research', 'query', '--domain', DOMAIN_ID, '--viewer', 'research-agent', '--json'],
+      { cwd: root }
+    );
+    expect(missingRoot.exitCode).toBe(1);
+    const missingPayload = JSON.parse(missingRoot.stdout) as {
+      status: Array<{ code: string }>;
+    };
+    expect(missingPayload.status[0]?.code).toBe('research_root_missing');
   });
 
   it('redacts unauthorized entities without leaking title or source and keeps entity_uuid on unmatched lookups', async () => {

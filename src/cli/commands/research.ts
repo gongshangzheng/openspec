@@ -1,10 +1,7 @@
 import { InvalidArgumentError, Option, type Command } from 'commander';
 
 import type { ResearchEntityType } from '../../core/research/org-entity-model.js';
-import {
-  RESEARCH_EXPAND_DIMENSIONS,
-  type ResearchExpandDimension,
-} from '../../core/research/query-guidance.js';
+import type { ResearchExpandDimension } from '../../core/research/query-guidance.js';
 import { STORE_OPTION_DESCRIPTION } from './root-option.js';
 
 const RESEARCH_ENTITY_TYPES: readonly ResearchEntityType[] = [
@@ -18,6 +15,16 @@ const RESEARCH_ENTITY_TYPES: readonly ResearchEntityType[] = [
   'CONC',
   'JUDGMENT',
 ];
+
+const RESEARCH_EXPAND_DIMENSIONS = [
+  'parents',
+  'children',
+  'basis',
+  'verification',
+  'linked',
+  'invalidation',
+  'tasks',
+] as const satisfies readonly ResearchExpandDimension[];
 
 const EXPAND_DIMENSION_SET = new Set<string>(RESEARCH_EXPAND_DIMENSIONS);
 

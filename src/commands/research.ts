@@ -1,6 +1,8 @@
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
+import { OrgDocument, readOrgPropertyDrawer, type Heading } from '../core/parsers/org-structure.js';
+import { parseOrgTasksDocument } from '../core/parsers/org-tasks.js';
 import { readProjectConfig } from '../core/project-config.js';
 import {
   researchEnablementDiagnostic,
@@ -10,13 +12,21 @@ import {
   parseReasoningEventsDocument,
   type ReasoningEvent,
 } from '../core/research/reasoning-records.js';
-import { parseResearchOrgDocument, type ResearchOrgDocument } from '../core/research/org-entity-model.js';
+import {
+  parseResearchOrgDocument,
+  RESEARCH_ENTITY_TYPE_SET,
+  type ResearchOrgDocument,
+} from '../core/research/org-entity-model.js';
 import { StoreError } from '../core/store/errors.js';
 import { formatReasoningDiagnostics, queryReasoningDiagnostics } from '../core/research/reasoning-diagnostics.js';
 import {
   formatResearchQueryDiagnostic,
   queryResearchEntities,
+  type ResearchLinkedSource,
+  type ResearchLinkedTarget,
+  type ResearchQueryEntity,
   type ResearchQueryResult,
+  type ResearchTaskProjection,
 } from '../core/research/query-guidance.js';
 import { resolveRootForCommand } from '../core/root-selection.js';
 import {
@@ -26,9 +36,15 @@ import {
   type ResearchQueryOptions,
 } from '../cli/commands/research.js';
 
+const RESEARCH_BODY_LINK_REGEX = /\[\[research:([0-9a-f-]{36}):([0-9a-f-]{36})\](?:\[[^\]]*\])?\]/giu;
+const SPEC_BODY_LINK_REGEX = /\[\[spec:([^\]|:]+):([^\]|:]+):([^\]|]+)\](?:\[[^\]]*\])?\]/gu;
+
 interface EnabledResearchContext {
+  rootPath: string;
+  researchRoot: string;
   documents: readonly ResearchOrgDocument[];
   events: ReasoningEvent[];
+  linkedSources: ResearchLinkedSource[];
 }
 
 async function loadEnabledResearchContext(
@@ -51,9 +67,13 @@ async function loadEnabledResearchContext(
     });
   }
 
+  const { documents, linkedSources } = readResearchDocuments(enablement.researchRoot);
   return {
-    documents: readResearchDocuments(enablement.researchRoot),
+    rootPath: root.path,
+    researchRoot: enablement.researchRoot,
+    documents,
     events: readEvents(enablement.researchRoot),
+    linkedSources,
   };
 }
 
@@ -92,10 +112,25 @@ export async function researchQueryCommand(options: ResearchQueryOptions): Promi
   const loaded = await loadEnabledResearchContext(options, researchQueryNullShape());
   if (loaded === null) return;
 
+  const expand = options.expand ?? [];
+  const wantsLinked = expand.includes('linked');
+  const wantsTasks = expand.includes('tasks');
+  const linkedSources = wantsLinked ? loaded.linkedSources : [];
+  const linkedTargets = wantsLinked
+    ? readLinkedSpecTargets(path.dirname(loaded.researchRoot), linkedSources)
+    : [];
+  const tasks = wantsTasks
+    ? readResearchTaskProjections(path.join(path.dirname(loaded.researchRoot), 'changes'))
+    : [];
+
   const result = queryResearchEntities({
     documents: loaded.documents,
     events: loaded.events,
     viewer_readers: options.viewer ?? [],
+    linked_sources: linkedSources,
+    linked_targets: linkedTargets,
+    tasks,
+    unreachable_sources: [],
     query: {
       domain_id: options.domain,
       ...(options.entity === undefined ? {} : { entity_uuid: options.entity }),
@@ -114,6 +149,12 @@ export async function researchQueryCommand(options: ResearchQueryOptions): Promi
   console.log(formatResearchQueryResult(result));
 }
 
+function formatResearchSource(source: NonNullable<ResearchQueryEntity['source']>): string {
+  return source.kind === 'repo'
+    ? `repo:${source.name}:${source.target}@${source.commitOrVersion}`
+    : `artifact:${source.name}@${source.commitOrVersion}`;
+}
+
 function formatResearchQueryResult(result: ResearchQueryResult): string {
   const lines: string[] = [];
   for (const entity of result.entities) {
@@ -125,7 +166,11 @@ function formatResearchQueryResult(result: ResearchQueryResult): string {
         entity.state === undefined ? undefined : `state=${entity.state}`,
         entity.version === undefined ? undefined : `version=${entity.version}`,
         `scope=${entity.scope.join(',')}`,
+        entity.source === undefined ? undefined : `source=${formatResearchSource(entity.source)}`,
         `validity=${entity.validity.status}`,
+        entity.validity.reasons.length === 0
+          ? undefined
+          : `reasons=${entity.validity.reasons.join(',')}`,
       ]
         .filter((part): part is string => part !== undefined)
         .join(' ')
@@ -141,10 +186,21 @@ function formatResearchQueryResult(result: ResearchQueryResult): string {
       );
     }
     for (const link of expansion.linked) {
-      lines.push(`  linked ${link.target_kind} ${link.target} valid=${link.valid}`);
+      lines.push(
+        [
+          `  linked ${link.target_kind}`,
+          `source_uuid=${link.source_uuid}`,
+          `target=${link.target}`,
+          link.target_uuid === undefined ? undefined : `target_uuid=${link.target_uuid}`,
+          link.target_type === undefined ? undefined : `target_type=${link.target_type}`,
+          `valid=${link.valid}`,
+        ]
+          .filter((part): part is string => part !== undefined)
+          .join(' ')
+      );
     }
     for (const task of expansion.tasks) {
-      lines.push(`  task ${task.task_id} state=${task.state}`);
+      lines.push(`  task ${task.task_id} entity_uuid=${task.entity_uuid} state=${task.state}`);
     }
   }
   for (const entry of result.diagnostics) {
@@ -153,19 +209,154 @@ function formatResearchQueryResult(result: ResearchQueryResult): string {
   return lines.join('\n');
 }
 
+function readHeadingBodyText(doc: OrgDocument, heading: Heading): string {
+  const drawer = readOrgPropertyDrawer(doc, heading);
+  const bodyEnd = heading.children[0]?.index ?? heading.end;
+  const start = drawer ? drawer.end + 1 : heading.index + 1;
+  if (start >= bodyEnd) return '';
+  return doc.lines.slice(start, bodyEnd).join('\n').trim();
+}
+
+function extractResearchLinkedSources(content: string): ResearchLinkedSource[] {
+  const doc = new OrgDocument(content);
+  const sources: ResearchLinkedSource[] = [];
+  const visit = (headings: Heading[]): void => {
+    for (const heading of headings) {
+      const keyword = /^(\S+)/.exec(heading.title)?.[1];
+      if (keyword && RESEARCH_ENTITY_TYPE_SET.has(keyword)) {
+        const drawer = readOrgPropertyDrawer(doc, heading);
+        const id = drawer?.properties.find((prop) => prop.key === 'ID')?.value;
+        const text = readHeadingBodyText(doc, heading);
+        if (id && text.length > 0) {
+          sources.push({ entity_uuid: id.toLowerCase(), text });
+        }
+      }
+      visit(heading.children);
+    }
+  };
+  visit(doc.roots);
+  return sources;
+}
+
+function isContainedPath(rootDir: string, candidate: string): boolean {
+  const resolvedRoot = path.resolve(rootDir);
+  const resolvedCandidate = path.resolve(candidate);
+  return (
+    resolvedCandidate === resolvedRoot ||
+    resolvedCandidate.startsWith(`${resolvedRoot}${path.sep}`)
+  );
+}
+
+function readLinkedSpecTargets(
+  planningRoot: string,
+  linkedSources: readonly ResearchLinkedSource[]
+): ResearchLinkedTarget[] {
+  const targets = new Map<string, ResearchLinkedTarget>();
+  for (const source of linkedSources) {
+    for (const match of source.text.matchAll(SPEC_BODY_LINK_REGEX)) {
+      const change = match[1] ?? '';
+      const capability = match[2] ?? '';
+      const requirement = match[3] ?? '';
+      const targetKey = `spec:${change}:${capability}:${requirement}`;
+      if (targets.has(targetKey)) continue;
+
+      const changeSpecPath = path.join(planningRoot, 'changes', change, 'specs', capability, 'spec.org');
+      const mainSpecPath = path.join(planningRoot, 'specs', capability, 'spec.org');
+      const specPath =
+        isContainedPath(planningRoot, changeSpecPath) && existsSync(changeSpecPath)
+          ? changeSpecPath
+          : isContainedPath(planningRoot, mainSpecPath) && existsSync(mainSpecPath)
+            ? mainSpecPath
+            : undefined;
+      if (specPath === undefined) continue;
+
+      try {
+        const doc = new OrgDocument(readFileSync(specPath, 'utf8'));
+        const reqHeading = findRequirementHeading(doc.roots, requirement);
+        if (!reqHeading) continue;
+        const drawer = readOrgPropertyDrawer(doc, reqHeading);
+        const readersRaw = drawer?.properties.find((prop) => prop.key === 'READERS')?.value;
+        const readers = readersRaw
+          ? readersRaw.split(',').map((entry) => entry.trim()).filter(Boolean)
+          : [];
+        targets.set(targetKey, { target: targetKey, kind: 'spec', readers, valid: true });
+      } catch {
+        continue;
+      }
+    }
+  }
+  return [...targets.values()];
+}
+
+function findRequirementHeading(headings: Heading[], requirement: string): Heading | undefined {
+  for (const heading of headings) {
+    const match = /^Requirement:[ \t]*(\S.*)$/i.exec(heading.title);
+    if (match && match[1].trim() === requirement) return heading;
+    const nested = findRequirementHeading(heading.children, requirement);
+    if (nested) return nested;
+  }
+  return undefined;
+}
+
+function readResearchTaskProjections(changesRoot: string): ResearchTaskProjection[] {
+  if (!existsSync(changesRoot)) return [];
+  const projections: ResearchTaskProjection[] = [];
+  let entries;
+  try {
+    entries = readdirSync(changesRoot, { withFileTypes: true });
+  } catch {
+    return [];
+  }
+  for (const entry of entries) {
+    if (!entry.isDirectory() || entry.name === 'archive') continue;
+    const tasksPath = path.join(changesRoot, entry.name, 'tasks.org');
+    if (!existsSync(tasksPath)) continue;
+    try {
+      const content = readFileSync(tasksPath, 'utf8');
+      const parsed = parseOrgTasksDocument(content, tasksPath);
+      const doc = new OrgDocument(content);
+      const headingByLine = new Map<number, Heading>();
+      const indexHeadings = (headings: Heading[]): void => {
+        for (const heading of headings) {
+          headingByLine.set(heading.index + 1, heading);
+          indexHeadings(heading.children);
+        }
+      };
+      indexHeadings(doc.roots);
+      for (const item of parsed.tasks) {
+        const heading = headingByLine.get(item.task.line);
+        if (!heading) continue;
+        const body = doc.lines.slice(heading.index + 1, heading.end).join('\n');
+        for (const match of body.matchAll(RESEARCH_BODY_LINK_REGEX)) {
+          projections.push({
+            task_id: item.task.id,
+            entity_uuid: match[2]!.toLowerCase(),
+            state: item.task.state,
+          });
+        }
+      }
+    } catch {
+      continue;
+    }
+  }
+  return projections;
+}
+
 function readResearchDocuments(
   researchRoot: string
-): readonly ResearchOrgDocument[] {
+): { documents: readonly ResearchOrgDocument[]; linkedSources: ResearchLinkedSource[] } {
   const documents: ResearchOrgDocument[] = [];
+  const linkedSources: ResearchLinkedSource[] = [];
   for (const fullPath of orgFiles(researchRoot)) {
     const content = readFileSync(fullPath, 'utf8');
     try {
       documents.push(parseResearchOrgDocument(content, fullPath));
+      linkedSources.push(...extractResearchLinkedSources(content));
     } catch (error) {
       throw researchReadError();
     }
   }
-  return documents;
+  return { documents, linkedSources };
 }
 
 function readEvents(researchRoot: string): ReasoningEvent[] {
