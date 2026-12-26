@@ -3,10 +3,11 @@
 #+TSPEC_TASK_MODEL: workflow-v1
 #+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED
 
-* TODO 在 tspec/specs 建立六项核心基线规格
+* DOING 在 tspec/specs 建立六项核心基线规格
 :PROPERTIES:
 :ID: 69a5cf76-c968-4341-ab2e-77d300a07d78
 :HANDLE: six-core-baseline-specs
+:DRIVER: orca
 :END:
 把本变更 specs/ 下的六项 delta 规格归档到 tspec/specs/，形成 Change 生命周期、Task 图与可选 :FILES:、submit/accept/reject 与 VERIFY 状态机、Decision 节点、单一 skill 与 CLI/JSON 接口、可选 FSM 创建规则的首版基线。
 ** Criteria
@@ -70,6 +71,16 @@
 :VERIFIER: intelligence
 :END:
 验证 ~Scenario: 中止不可直接归档~、~Scenario: 重开中止变更~ 和 ~Scenario: 中止叶阻断成功归档~，覆盖强制跳过校验、停止结果未知、重开准入失败与原地保留。
+** Evidences
+*** [PARTIAL] 2026-12-26T16:41:56.036Z Verified entry-2 and current single-target CLI behavior; 6 Criteria deferred to follow-up impl changes
+:PROPERTIES:
+:ID: 500ee6b4-1d2a-4112-9759-4e1f3e673338
+:SLUG: record-1
+:RESULT: partial
+:CRITERIA_SHA256: 9cbc29c67228d82743267932311bf467b06f434ba36e200d5601d063e0446542
+:RECORDED_AT: 2026-12-26T16:41:56.036Z
+:END:
+Audited six-core-baseline-specs on local main 62a70893 under Option A without modifying src/ (excluded by proposal.org/design.org non-goals). Verified and added unmocked CLI E2E coverage in test/cli-e2e/six-core-baseline-specs.test.ts for: (1) entry-2: ~tspec spec list --json~ returns all 6 core baseline specs (change-lifecycle, decision-nodes, optional-fsm-rules, single-skill-and-cli-contract, task-graph, task-verify-state), ~tspec spec validate <id> --strict~ passes 6/6, zero legacy openspec/, model.mmd, models/, openspec-model, or task done strings appear in tspec/specs/, and change-lifecycle references change-new-template-contract and change-quick without duplicating quick flags/guards; (2) entry (partial): singular entity domains registered (change, task, spec, fsm, schema, config; no changes/tasks), plural task list collection selector works, selector-less task list rejected, and extra positional targets on task submit/accept/reject are rejected with zero tasks.org mutation (task batch remains registered pending tspec-cli-entity-discovery). Deferred/unimplemented Criteria excluded from this baseline-specs task and owned by follow-up implementation changes (e.g. tspec-cli-entity-discovery): dispatch-properties-waves (dispatch property codec, exclusive-worktree flag, Win/Mac/Linux CI), entry-3 (change activate, change dependency, planning-phase empty-template validation, required Design in schema.yaml, active/planning/aborted counts), entry-4 (upstream blocker separation, unknown stats, shared root-cause dedup), entry-5 (post-write net count deltas), entry-6 (change cancel, ordinary change archive writing state: completed, Win/Mac/Linux CI), and entry-7 (change abort, change reopen). Left in DOING (not submitted to VERIFY) per coordinator Option A instruction. Verified: pnpm run build (pass), pnpm exec tsc --noEmit (pass), vitest 2/2 files 16/16 tests passed (test/cli-e2e/six-core-baseline-specs.test.ts 2/2, test/commands/spec.test.ts 14/14), and ~node bin/tspec.js change validate --all --strict --no-cache~ (32 passed, 0 failed).
 * TODO 记录仍有效基础能力的后续契约 owner
 :PROPERTIES:
 :ID: ae7c8142-e702-4a73-8fdf-5dfe2ba7551d
