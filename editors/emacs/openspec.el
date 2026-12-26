@@ -67,13 +67,10 @@ It receives a single prompt string and must return non-nil to proceed."
   :type 'string
   :group 'openspec)
 
-(defconst openspec-task-state-directive
-  "#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED"
-  "Org state directive written by OpenSpec for workflow-v1 task lists.")
-
-(defconst openspec-task-state-keywords
-  '((sequence "TODO" "DOING" "VERIFY" "WAITING" "|" "DONE" "CANCELLED" "ABORTED"))
-  "Org TODO keyword sequence for workflow-v1 task lists.")
+(defface openspec-task-verify-face
+  '((t :foreground "#d35400" :weight bold))
+  "Face used for VERIFY leaf tasks."
+  :group 'openspec)
 
 (defface openspec-task-waiting-face
   '((t :foreground "#8e44ad" :weight bold))
@@ -85,23 +82,112 @@ It receives a single prompt string and must return non-nil to proceed."
   "Face used for ABORTED leaf tasks."
   :group 'openspec)
 
-(defun openspec-org-task-file-p ()
-  "Return non-nil when the current buffer declares the workflow-v1 task model."
+(defface openspec-kind-decision-face
+  '((t :foreground "#2980b9" :weight bold))
+  "Face used for `:KIND: decision' node values."
+  :group 'openspec)
+
+(defface openspec-kind-gate-face
+  '((t :foreground "#b7950b" :weight bold))
+  "Face used for `:KIND: gate' node values."
+  :group 'openspec)
+
+(defface openspec-kind-join-face
+  '((t :foreground "#16a085" :weight bold))
+  "Face used for `:KIND: join' node values."
+  :group 'openspec)
+
+(defface openspec-property-loop-face
+  '((t :foreground "#7d3c98" :weight bold))
+  "Face used for revision-loop property keys."
+  :group 'openspec)
+
+(defconst openspec-workflow-v1-font-lock-keywords
+  '(("^:KIND:[ \t]+\\(decision\\)[ \t]*$" (1 'openspec-kind-decision-face prepend))
+    ("^:KIND:[ \t]+\\(gate\\)[ \t]*$" (1 'openspec-kind-gate-face prepend))
+    ("^:KIND:[ \t]+\\(join\\)[ \t]*$" (1 'openspec-kind-join-face prepend))
+    ("^:\\(REVISITS\\|MAX_ROUNDS\\|UNTIL\\|ROUND\\):"
+     (1 'openspec-property-loop-face prepend))
+    ("^:\\(OPTIONS\\|BRANCH_[A-Za-z0-9_-]+\\|RESUME_STATE\\|CHECK\\|STAGE\\|JOIN_MODE\\):"
+     (1 'font-lock-keyword-face prepend)))
+  "Font-lock rules for `workflow-v1' node kinds and properties.")
+
+(defcustom openspec-task-model-styles
+  '(("workflow-v1"
+     :directive "#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED"
+     :todo-keywords ((sequence "TODO" "DOING" "VERIFY" "WAITING"
+                               "|" "DONE" "CANCELLED" "ABORTED"))
+     :todo-keyword-faces (("VERIFY" . openspec-task-verify-face)
+                          ("WAITING" . openspec-task-waiting-face)
+                          ("ABORTED" . openspec-task-aborted-face))
+     :font-lock-keywords openspec-workflow-v1-font-lock-keywords))
+  "Alist mapping `#+TSPEC_TASK_MODEL:' names to buffer-local Org style plists.
+Each plist accepts `:directive', `:todo-keywords', `:todo-keyword-faces',
+and `:font-lock-keywords' (either a keyword list or a symbol whose value is
+a keyword list)."
+  :type '(alist :key-type string :value-type plist)
+  :group 'openspec)
+
+(defconst openspec-task-state-directive
+  (plist-get (cdr (assoc "workflow-v1" openspec-task-model-styles)) :directive)
+  "Org state directive written by OpenSpec for workflow-v1 task lists.")
+
+(defconst openspec-task-state-keywords
+  (plist-get (cdr (assoc "workflow-v1" openspec-task-model-styles)) :todo-keywords)
+  "Org TODO keyword sequence for workflow-v1 task lists.")
+
+(defvar-local openspec--applied-font-lock-keywords nil
+  "Font-lock rules last installed by `openspec-configure-org-task-states'.")
+
+(defun openspec-org-task-model ()
+  "Return the `#+TSPEC_TASK_MODEL:' value in the current buffer, or nil."
   (save-excursion
     (goto-char (point-min))
-    (re-search-forward "^#\\+TSPEC_TASK_MODEL: workflow-v1\\s-*$" nil t)))
+    (when (re-search-forward "^#\\+TSPEC_TASK_MODEL:[ \t]+\\([^ \t\r\n]+\\)[ \t]*$" nil t)
+      (match-string-no-properties 1))))
+
+(defun openspec-org-task-file-p ()
+  "Return non-nil when the current buffer declares a registered task model."
+  (when-let* ((model (openspec-org-task-model)))
+    (and (assoc model openspec-task-model-styles) t)))
+
+(defun openspec--resolve-font-lock-keywords (spec)
+  "Resolve font-lock SPEC (a list of rules or symbol bound to one)."
+  (if (and (symbolp spec) spec)
+      (symbol-value spec)
+    spec))
 
 (defun openspec-configure-org-task-states ()
-  "Configure the current Org buffer for OpenSpec workflow-v1 task states.
-Install TODO, DOING, VERIFY, WAITING, DONE, CANCELLED, and ABORTED as
-buffer-local Org TODO keywords, and map WAITING and ABORTED to the
-adapter faces.  User configuration is never modified."
+  "Configure the current Org buffer from `openspec-task-model-styles'.
+Installs buffer-local TODO keywords, keyword faces, and font-lock rules for
+the declared `#+TSPEC_TASK_MODEL:'.  User configuration is never modified."
   (interactive)
-  (setq-local org-todo-keywords openspec-task-state-keywords)
-  (setq-local org-todo-keyword-faces
-              (append '(("WAITING" . openspec-task-waiting-face)
-                        ("ABORTED" . openspec-task-aborted-face))
-                      org-todo-keyword-faces)))
+  (let* ((model (openspec-org-task-model))
+         (style (and model (cdr (assoc model openspec-task-model-styles)))))
+    (cond
+     ((null model)
+      (when (called-interactively-p 'any)
+        (message "OpenSpec: buffer has no #+TSPEC_TASK_MODEL: directive.")))
+     ((null style)
+      (message "OpenSpec: unregistered task model %S (no style configured)." model))
+     (t
+      (when-let* ((keywords (plist-get style :todo-keywords)))
+        (setq-local org-todo-keywords keywords))
+      (when-let* ((faces (plist-get style :todo-keyword-faces)))
+        (setq-local org-todo-keyword-faces
+                    (append faces
+                            (cl-remove-if (lambda (entry)
+                                            (assoc (car entry) faces))
+                                          org-todo-keyword-faces))))
+      (when openspec--applied-font-lock-keywords
+        (font-lock-remove-keywords nil openspec--applied-font-lock-keywords))
+      (let ((rules (openspec--resolve-font-lock-keywords
+                    (plist-get style :font-lock-keywords))))
+        (setq-local openspec--applied-font-lock-keywords rules)
+        (when rules
+          (font-lock-add-keywords nil rules 'append)))
+      (when font-lock-mode
+        (font-lock-flush))))))
 
 (define-error 'openspec-error "OpenSpec Org error")
 (define-error 'openspec-disabled-error "OpenSpec Emacs adapter disabled" 'openspec-error)

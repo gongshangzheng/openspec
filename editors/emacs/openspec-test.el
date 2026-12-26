@@ -419,14 +419,17 @@ Returns plist `(:project-dir DIR :change \"demo\" :tasks-path PATH)'."
 (ert-deftest openspec-test-recognizes-waiting-and-aborted-states ()
   "The adapter exposes workflow-v1 keywords and configures Org faces buffer-locally."
   (should (equal openspec-task-state-directive
-                 "#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED"))
+                 "#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED"))
   (with-temp-buffer
     (insert "#+TITLE: Tasks\n#+TSPEC_TASK_MODEL: workflow-v1\n")
     (org-mode)
     (should (openspec-org-task-file-p))
     (openspec-configure-org-task-states)
     (should (equal org-todo-keywords
-                   '((sequence "TODO" "DOING" "WAITING" "|" "DONE" "CANCELLED" "ABORTED"))))
+                   '((sequence "TODO" "DOING" "VERIFY" "WAITING"
+                               "|" "DONE" "CANCELLED" "ABORTED"))))
+    (should (eq (cdr (assoc "VERIFY" org-todo-keyword-faces))
+                'openspec-task-verify-face))
     (should (eq (cdr (assoc "WAITING" org-todo-keyword-faces))
                 'openspec-task-waiting-face))
     (should (eq (cdr (assoc "ABORTED" org-todo-keyword-faces))
@@ -435,6 +438,85 @@ Returns plist `(:project-dir DIR :change \"demo\" :tasks-path PATH)'."
     (insert "#+TITLE: Other\n")
     (org-mode)
     (should-not (openspec-org-task-file-p))))
+
+(ert-deftest openspec-test-org-task-model-parsing ()
+  "`openspec-org-task-model' extracts the directive value or returns nil."
+  (with-temp-buffer
+    (insert "#+TITLE: Tasks\n#+TSPEC_TASK_MODEL: workflow-v1\n")
+    (should (equal (openspec-org-task-model) "workflow-v1")))
+  (with-temp-buffer
+    (insert "#+TITLE: Tasks\n#+TSPEC_TASK_MODEL:   research-v1  \t\n")
+    (should (equal (openspec-org-task-model) "research-v1")))
+  (with-temp-buffer
+    (insert "#+TITLE: Other\n")
+    (should-not (openspec-org-task-model)))
+  (with-temp-buffer
+    (insert "#+TITLE: Blank\n#+TSPEC_TASK_MODEL:   \n")
+    (should-not (openspec-org-task-model))))
+
+(ert-deftest openspec-test-workflow-v1-font-lock-rules-installed ()
+  "Configuring a workflow-v1 buffer records and installs its font-lock rules."
+  (with-temp-buffer
+    (insert "#+TITLE: Tasks\n#+TSPEC_TASK_MODEL: workflow-v1\n")
+    (org-mode)
+    (openspec-configure-org-task-states)
+    (should (equal openspec--applied-font-lock-keywords
+                   openspec-workflow-v1-font-lock-keywords))
+    (should (cl-some (lambda (rule)
+                       (and (consp rule)
+                            (string-match-p "decision" (car rule))))
+                     openspec--applied-font-lock-keywords))
+    (should (cl-some (lambda (rule)
+                       (and (consp rule)
+                            (string-match-p "REVISITS" (car rule))))
+                     openspec--applied-font-lock-keywords))))
+
+(ert-deftest openspec-test-task-model-style-reconfigure-and-switch ()
+  "Re-running or switching models replaces prior rules without mutating defaults."
+  (let* ((default-keywords (default-value 'org-todo-keywords))
+         (research-rules
+          '(("^:KIND:[ \t]+\\(hypothesis\\)[ \t]*$"
+             (1 'font-lock-type-face prepend))))
+         (openspec-task-model-styles
+          (cons `("research-v1"
+                  :directive "#+TODO: TODO DOING | DONE"
+                  :todo-keywords ((sequence "TODO" "DOING" "|" "DONE"))
+                  :todo-keyword-faces (("DOING" . font-lock-warning-face))
+                  :font-lock-keywords ,research-rules)
+                openspec-task-model-styles)))
+    (with-temp-buffer
+      (insert "#+TITLE: Tasks\n#+TSPEC_TASK_MODEL: workflow-v1\n")
+      (org-mode)
+      (openspec-configure-org-task-states)
+      (should (equal openspec--applied-font-lock-keywords
+                     openspec-workflow-v1-font-lock-keywords))
+      ;; Re-running stays idempotent (no duplicate face entries).
+      (openspec-configure-org-task-states)
+      (should (= (cl-count "VERIFY" org-todo-keyword-faces :key #'car :test #'equal) 1))
+      ;; Switch buffer directive to research-v1 and reconfigure.
+      (goto-char (point-min))
+      (re-search-forward "workflow-v1")
+      (replace-match "research-v1")
+      (openspec-configure-org-task-states)
+      (should (equal org-todo-keywords '((sequence "TODO" "DOING" "|" "DONE"))))
+      (should (eq (cdr (assoc "DOING" org-todo-keyword-faces))
+                  'font-lock-warning-face))
+      (should (equal openspec--applied-font-lock-keywords research-rules)))
+    (should (equal (default-value 'org-todo-keywords) default-keywords))))
+
+(ert-deftest openspec-test-unregistered-task-model-does-not-fallback ()
+  "Unregistered models return nil from `openspec-org-task-file-p' and apply no style."
+  (let ((default-keywords (default-value 'org-todo-keywords))
+        (default-faces (default-value 'org-todo-keyword-faces)))
+    (with-temp-buffer
+      (insert "#+TITLE: Unknown\n#+TSPEC_TASK_MODEL: future-unknown-v9\n")
+      (org-mode)
+      (should (equal (openspec-org-task-model) "future-unknown-v9"))
+      (should-not (openspec-org-task-file-p))
+      (openspec-configure-org-task-states)
+      (should-not openspec--applied-font-lock-keywords)
+      (should (equal org-todo-keywords default-keywords))
+      (should (equal org-todo-keyword-faces default-faces)))))
 
 (ert-deftest openspec-test-task-delivery-summary-shows-materialized-states ()
   "Delivery summary reports parent WAITING, closed counts, and stale headings."
