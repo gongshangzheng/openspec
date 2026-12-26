@@ -298,9 +298,10 @@ describe('graph serve CLI', () => {
     expect(help.stdout).toContain('--no-open');
     const storeHelp = await runCLI(['graph', '--help'], { cwd });
     expect(storeHelp.stdout).toContain('Store id to use as the torcho-spec root');
-    const taskHelp = await runCLI(['task', 'graph', '--help'], { cwd });
-    expect(taskHelp.stdout).not.toContain('--serve');
-    expect(taskHelp.stdout).not.toContain('--port');
+    const taskGraph = await runCLI(['task', 'graph'], { cwd });
+    expect(taskGraph.exitCode).not.toBe(0);
+    expect(taskGraph.stderr + taskGraph.stdout).toContain("unknown command 'graph'");
+    expect(taskGraph.stderr + taskGraph.stdout).not.toContain('--port');
   });
 
   it('accepts --torcho-core and still serves the ordinary graph flow', async () => {
