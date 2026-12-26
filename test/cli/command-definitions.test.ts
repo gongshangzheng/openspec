@@ -133,6 +133,10 @@ describe('command definitions', () => {
     expect(buildCommand({ path: ['change', 'validate'], positionals: ['fix-audio-sync'], flags: ['--no-cache'] })).toBe(
       'tspec change validate fix-audio-sync --no-cache'
     );
+    expect(buildCommand({ path: ['spec', 'diff'], positionals: ['audio-sync'], flags: ['--change audio-attention'] })).toBe(
+      'tspec spec diff audio-sync --change audio-attention'
+    );
+    expect(() => buildCommand({ path: ['change', 'show'], flags: ['--diff'] })).toThrow('Unknown option');
     expect(() => buildCommand({ path: ['unknown'] })).toThrow('Unknown command path');
   });
 

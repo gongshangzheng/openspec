@@ -1,9 +1,8 @@
 import { promises as fs } from 'fs';
 import path from 'path';
-import chalk from 'chalk';
 import { JsonConverter } from '../core/converters/json-converter.js';
 import { ChangeParser } from '../core/parsers/change-parser.js';
-import { Change, Delta } from '../core/schemas/index.js';
+import { Change } from '../core/schemas/index.js';
 import type { RootOutput } from '../core/root-selection.js';
 import { isInteractive } from '../utils/interactive.js';
 import { getActiveChangeIds } from '../utils/item-discovery.js';
@@ -13,19 +12,7 @@ import {
   findNestedChangesIn,
 } from '../utils/nested-change.js';
 import { FileSystemUtils } from '../utils/file-system.js';
-import { assertDiscoveredSpecFile } from '../utils/spec-path-containment.js';
-import { discoverSpecFiles } from '../utils/spec-discovery.js';
-import { changeArtifactFormat, mainSpecFormat, specFilenameFor } from '../utils/change-utils.js';
-import { readOrgDelta, readOrgMainSpec } from '../core/parsers/org-structure.js';
-import {
-  foldRequirementName,
-  parseDeltaSpec,
-} from '../core/parsers/requirement-blocks.js';
-import {
-  extractRequirementBlock,
-  diffRequirementBlock,
-  buildRenameMap,
-} from '../utils/requirement-diff.js';
+import { changeArtifactFormat } from '../utils/change-utils.js';
 
 /**
  * A change is a directory directly under changes/. Rejecting anything else up
@@ -112,20 +99,6 @@ function selectProposalSection(content: string, format: 'markdown' | 'org', name
   return { name, body: body.join('\n').trim() };
 }
 
-/** One requirement of one delta spec, paired with its main-spec counterpart. */
-interface RequirementDiff {
-  capability: string;
-  operation: 'ADDED' | 'REMOVED' | 'RENAMED' | 'MODIFIED';
-  requirementName: string;
-  raw: string;
-  diff?: string;
-  rename?: { from: string; to: string };
-  warning?: string;
-}
-
-/** A JSON delta carrying the extra fields `--diff` adds to MODIFIED entries. */
-type DeltaWithDiff = Delta & { diff?: string; warning?: string };
-
 export class ChangeCommand {
   private converter: JsonConverter;
   private rootPath?: string;
@@ -141,20 +114,12 @@ export class ChangeCommand {
     return path.join(this.rootPath ?? process.cwd(), resolvePlanningDir(), 'changes');
   }
 
-  // Main specs resolve against the same root as changes, so `--diff` reads the
-  // selected store's specs rather than whatever sits under the cwd.
-  private getSpecsPath(): string {
-    return path.join(this.rootPath ?? process.cwd(), resolvePlanningDir(), 'specs');
-  }
-
   /**
    * Show a change proposal.
-   * - Text mode: raw markdown passthrough (no filters)
-   * - JSON mode: minimal object with deltas
-   * - --diff: per-requirement diffs of the delta specs against the main specs,
-   *   appended in text mode and attached to MODIFIED deltas in JSON mode
+   * - Text mode: summary and section headings, or one named section via --section
+   * - JSON mode: minimal object with section headings and deltaCount
    */
-  async show(changeName?: string, options?: { json?: boolean; diff?: boolean; section?: string; noInteractive?: boolean; rootOutput?: RootOutput }): Promise<void> {
+  async show(changeName?: string, options?: { json?: boolean; section?: string; noInteractive?: boolean; rootOutput?: RootOutput }): Promise<void> {
     const changesPath = this.getChangesPath();
 
     if (!changeName) {
@@ -246,12 +211,14 @@ export class ChangeCommand {
         return;
       }
 
-      if (options.diff) {
-        await this.enrichDeltasWithDiffs(deltas, changeName, changesPath);
-      }
-      const output = options.diff
-        ? { id, title, summary, sections, deltaCount: deltas.length, deltas, ...(options.rootOutput ? { root: options.rootOutput } : {}) }
-        : { id, title, summary, sections, deltaCount: deltas.length, ...(options.rootOutput ? { root: options.rootOutput } : {}) };
+      const output = {
+        id,
+        title,
+        summary,
+        sections,
+        deltaCount: deltas.length,
+        ...(options.rootOutput ? { root: options.rootOutput } : {}),
+      };
       console.log(JSON.stringify(output, null, 2));
       return;
     }
@@ -267,254 +234,6 @@ export class ChangeCommand {
       console.log('');
       console.log(`Section: ${selectedSection.name}`);
       console.log(selectedSection.body);
-    }
-
-    if (options?.diff) {
-      await this.showSpecDiffs(changeName, changesPath);
-    }
-  }
-
-  /**
-   * Read every delta spec under the change and pair each requirement with its
-   * counterpart in the main spec. Text mode and JSON mode both render from this
-   * one pass, so the two surfaces cannot drift apart.
-   */
-  private async collectSpecDiffs(
-    changeName: string,
-    changesPath: string
-  ): Promise<{ capabilities: string[]; results: RequirementDiff[] }> {
-    const changeDir = path.join(changesPath, changeName);
-    const specsDir = path.join(changeDir, 'specs');
-    const mainSpecsDir = this.getSpecsPath();
-    const root = this.rootPath ?? process.cwd();
-    const format = changeArtifactFormat(root, changeDir);
-    const mainFormat = mainSpecFormat(root);
-    const specFilename = specFilenameFor(format);
-    const mainFilename = specFilenameFor(mainFormat);
-    const org = format === 'org';
-    const fold = org ? (name: string) => name.trim().toLowerCase().replace(/\s+/g, ' ') : foldRequirementName;
-
-    // Same discovery ChangeParser uses, so a nested capability (specs/<area>/<id>)
-    // is diffed rather than silently skipped, and the ids here match the `spec`
-    // field of the JSON deltas.
-    const discovered = await discoverSpecFiles(specsDir, specFilename);
-
-    const capabilities = discovered.map(spec => spec.id);
-    const results: RequirementDiff[] = [];
-
-    for (const { id: capability, specFile: deltaSpecPath } of discovered) {
-      const deltaContent = await fs.readFile(deltaSpecPath, 'utf-8');
-
-      const mainSpecPath = path.join(mainSpecsDir, ...capability.split('/'), mainFilename);
-      let mainContent: string | null = null;
-      try {
-        assertDiscoveredSpecFile(mainSpecsDir, mainSpecPath);
-        mainContent = await fs.readFile(mainSpecPath, 'utf-8');
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException)?.code !== 'ENOENT') throw error;
-        // No main spec on disk. For ADDED requirements that is the ordinary new
-        // capability case; MODIFIED requirements are handled as a mismatch below.
-      }
-
-      const plan = org ? readOrgDelta(deltaContent) : parseDeltaSpec(deltaContent);
-      const renameMap = org ? new Map(plan.renamed.map(({ from, to }) => [fold(to), from])) : buildRenameMap(plan.renamed);
-
-      for (const block of plan.added) {
-        results.push({ capability, operation: 'ADDED', requirementName: block.name, raw: block.raw });
-      }
-
-      // Prefer the authored REMOVED block so its Reason/Migration text reaches
-      // the reader; the bullet-list form carries a name and nothing else.
-      const removedBlocks = new Map(
-        plan.removedBlocks.map(block => [fold(block.name), block.raw])
-      );
-      for (const name of plan.removed) {
-        const raw = removedBlocks.get(fold(name));
-        results.push({
-          capability,
-          operation: 'REMOVED',
-          requirementName: name,
-          raw: raw ?? `${org ? '**' : '###'} Requirement: ${name}`,
-        });
-      }
-
-      for (const rename of plan.renamed) {
-        results.push({ capability, operation: 'RENAMED', requirementName: rename.to, raw: '', rename });
-      }
-
-      for (const block of plan.modified) {
-        const entry: RequirementDiff = {
-          capability,
-          operation: 'MODIFIED',
-          requirementName: block.name,
-          raw: block.raw,
-        };
-
-        // A requirement renamed and modified in the same delta still lives in
-        // the main spec under its old name, so look it up there.
-        const oldName = renameMap.get(fold(block.name));
-        const lookupName = oldName ?? block.name;
-
-        const match = mainContent && mainFormat === 'org'
-          ? this.findOrgRequirement(mainContent, capability, lookupName)
-          : mainContent ? extractRequirementBlock(mainContent, lookupName) : null;
-        if (match) {
-          entry.diff = diffRequirementBlock(match.raw, block.raw, `${capability}/${block.name}`);
-          if (!match.exact) {
-            // Archive matches requirement names exactly, so a header that
-            // differs only in case or spacing will not merge. Show the diff the
-            // author meant, and name the mismatch while it is still cheap to fix.
-            entry.warning =
-              `Header differs from the main spec's "${match.name}" only in case or spacing; ` +
-              `archive matches names exactly, so reconcile them before archiving`;
-          }
-        } else if (mainContent) {
-          entry.warning = `No matching main requirement found for "${lookupName}" in ${capability}`;
-        } else {
-          // A MODIFIED requirement names a block that should already exist, so a
-          // missing main spec is an authoring error, not a new capability.
-          // Rendering it as all-additions would hide what archive will reject.
-          entry.warning =
-            `No main spec at ${resolvePlanningDir()}/specs/${capability}/${mainFilename}, ` +
-            `so MODIFIED requirement "${block.name}" has nothing to diff against`;
-        }
-
-        results.push(entry);
-      }
-    }
-
-    return { capabilities, results };
-  }
-
-  private findOrgRequirement(content: string, capability: string, name: string) {
-    const { blocks } = readOrgMainSpec(content, capability);
-    const exact = blocks.find((block) => block.name === name);
-    if (exact) return { ...exact, exact: true };
-    const fold = (value: string) => value.toLowerCase().replace(/\s+/g, ' ');
-    const similar = blocks.find((block) => fold(block.name) === fold(name));
-    return similar ? { ...similar, exact: false } : null;
-  }
-
-  /**
-   * Attach `diff` (or `warning`) to every MODIFIED delta in the JSON payload.
-   * Mutates the deltas array in place.
-   *
-   * The parsed Delta objects carry the requirement body in `description`, not
-   * the header name, so they are matched to parsed blocks by capability and
-   * source order: ChangeParser emits one Delta per MODIFIED block in that order.
-   */
-  private async enrichDeltasWithDiffs(deltas: Delta[], changeName: string, changesPath: string): Promise<void> {
-    const modifiedDeltasBySpec = new Map<string, Delta[]>();
-    for (const delta of deltas) {
-      if (!delta.spec || delta.operation !== 'MODIFIED') continue;
-      const list = modifiedDeltasBySpec.get(delta.spec) ?? [];
-      list.push(delta);
-      modifiedDeltasBySpec.set(delta.spec, list);
-    }
-    if (modifiedDeltasBySpec.size === 0) return;
-
-    const { results } = await this.collectSpecDiffs(changeName, changesPath);
-    const modifiedEntriesBySpec = new Map<string, RequirementDiff[]>();
-    for (const entry of results) {
-      if (entry.operation !== 'MODIFIED') continue;
-      const list = modifiedEntriesBySpec.get(entry.capability) ?? [];
-      list.push(entry);
-      modifiedEntriesBySpec.set(entry.capability, list);
-    }
-
-    for (const [capability, modifiedDeltas] of modifiedDeltasBySpec) {
-      const entries = modifiedEntriesBySpec.get(capability) ?? [];
-      for (let i = 0; i < modifiedDeltas.length && i < entries.length; i++) {
-        const entry = entries[i];
-        if (entry.diff !== undefined) {
-          (modifiedDeltas[i] as DeltaWithDiff).diff = entry.diff;
-        }
-        if (entry.warning !== undefined) {
-          (modifiedDeltas[i] as DeltaWithDiff).warning = entry.warning;
-        }
-      }
-    }
-  }
-
-  /**
-   * Text mode: per-requirement diffs of the delta specs against the main specs.
-   */
-  private async showSpecDiffs(changeName: string, changesPath: string): Promise<void> {
-    const { capabilities, results } = await this.collectSpecDiffs(changeName, changesPath);
-
-    console.log();
-    if (capabilities.length === 0 || results.length === 0) {
-      // Not an error: a change can be proposal-only. Saying so beats printing a
-      // heading with nothing under it.
-      console.log(`No delta specs to diff for change "${changeName}".`);
-      return;
-    }
-
-    console.log(chalk.bold('Specifications Changed (diffs)'));
-    console.log();
-    this.printDiffText(results);
-  }
-
-  private printDiffText(results: RequirementDiff[]): void {
-    let currentCap = '';
-
-    for (const r of results) {
-      if (r.capability !== currentCap) {
-        if (currentCap) console.log();
-        currentCap = r.capability;
-        console.log(chalk.bold.underline(currentCap));
-        console.log();
-      }
-
-      switch (r.operation) {
-        case 'ADDED':
-          console.log(chalk.green.bold(`  ADDED: ${r.requirementName}`));
-          for (const line of r.raw.split('\n')) {
-            console.log(chalk.green(`    ${line}`));
-          }
-          console.log();
-          break;
-
-        case 'REMOVED':
-          console.log(chalk.red.bold(`  REMOVED: ${r.requirementName}`));
-          for (const line of r.raw.split('\n')) {
-            console.log(chalk.red(`    ${line}`));
-          }
-          console.log();
-          break;
-
-        case 'RENAMED':
-          console.log(chalk.cyan.bold(`  RENAMED: ${r.rename?.from} → ${r.rename?.to}`));
-          console.log();
-          break;
-
-        case 'MODIFIED':
-          console.log(chalk.yellow.bold(`  MODIFIED: ${r.requirementName}`));
-          if (r.warning) {
-            console.log(chalk.yellow(`    ⚠ ${r.warning}`));
-          }
-          // A near-miss header carries both: the warning about the mismatch and
-          // the diff against the block it almost matched.
-          if (r.diff === undefined) {
-            for (const line of r.raw.split('\n')) {
-              console.log(`    ${line}`);
-            }
-          } else if (r.diff === '') {
-            console.log(chalk.dim('    (no textual changes)'));
-          } else {
-            for (const line of r.diff.split('\n')) {
-              if (line.startsWith('+')) {
-                console.log(chalk.green(`    ${line}`));
-              } else if (line.startsWith('-')) {
-                console.log(chalk.red(`    ${line}`));
-              } else {
-                console.log(`    ${line}`);
-              }
-            }
-          }
-          console.log();
-          break;
-      }
     }
   }
 
