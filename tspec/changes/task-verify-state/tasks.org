@@ -362,11 +362,12 @@ Independent verification by verify-docs-final-verifier on HEAD 5382711f (includi
 :RECORDER: verify-docs-final-verifier
 :END:
 Accepted by verify-docs-final-verifier after independent verification.
-** TODO 独立复跑并记录验收证据
+** VERIFY 独立复跑并记录验收证据
 :PROPERTIES:
 :ID: cc82e9b5-3f4e-4ad1-9aff-2fc58582cf6d
 :HANDLE: independent-verify-evidence
 :DEPENDS_ON: a2ec22ad-79c3-46df-973a-c5baf2c10eb9, 84a4725b-7aec-49d5-b69b-6ef46f1055ea
+:DRIVER: orca
 :END:
 由不同于实现者的验收者复跑类型检查、构建与任务测试，把命令与结果作为证据写到本任务，再用 ~tspec task accept~ 收口。
 *** Criteria
@@ -377,6 +378,16 @@ Accepted by verify-docs-final-verifier after independent verification.
 :VERIFIER: intelligence
 :END:
 ~pnpm exec tsc --noEmit~、~pnpm build~、~pnpm exec vitest run test/core/org-task-verify-state.test.ts test/core/org-task-editor.test.ts test/core/org-task-evidence.test.ts test/cli-e2e/org-task-editing.test.ts~ 与 ~tspec change validate task-verify-state --strict --no-cache~ 全部通过；~tspec task tree --change task-verify-state --json~ 无解析诊断；认证记录由 Core 绑定的独立主体写入后任务标为 ~DONE~。
+*** Evidences
+**** [PASS] 2026-12-26T16:59:07.777Z Independent rerun PASS on 5c95a031 (all 8 prior wave-1 leaves DONE)
+:PROPERTIES:
+:ID: a48283b3-5fc6-491f-b236-e8b348514ca2
+:SLUG: record-1
+:RESULT: pass
+:CRITERIA_SHA256: fb3c88083539d2315960610f8a6dad38f01713ff2ae74f78a001e39f11fe3b65
+:RECORDED_AT: 2026-12-26T16:59:07.777Z
+:END:
+Independent verification rerun on HEAD/main 5c95a031 after all 8 prior wave-1 leaves of task-verify-state reached DONE (4ff841b8, 70551d7c, 6404045a, 0c17c0e3, 81793b40, 3ac45327, a2ec22ad, 84a4725b). Checks executed on macOS host: ~pnpm run build~ exit 0 (pre-existing instruction-budget notice on task.criterion.script), ~pnpm exec tsc --noEmit~ exit 0, ~pnpm exec vitest run test/core/org-task-verify-state.test.ts test/core/org-task-editor.test.ts test/core/org-task-evidence.test.ts test/cli-e2e/org-task-editing.test.ts~ 4/4 files 103/103 tests passed (org-task-verify-state 8/8, org-task-editor 77/77, org-task-evidence 14/14, org-task-editing 4/4), ~node bin/tspec.js change validate task-verify-state --strict --no-cache~ valid, ~node bin/tspec.js change validate --all --strict --no-cache~ 32/32 passed (0 failed), and ~node bin/tspec.js task tree --change task-verify-state --json~ (plus --depth 2) exit 0 with zero parse diagnostics. Confirmed zero mocks (vi.mock/vi.spyOn/vi.stub/vi.fn/jest/monkeypatch/patch) across all 4 required test files. Option A boundary note: per coordinator decision (msg_021d5f88d8f6), standalone CLI ~tspec task accept/reject~ retains ~--recorder <id>~ for offline structural validation until wave-2 ~torcho-core~ authenticated session integration binds the independent principal and enforces self-verification denial at runtime (standalone checks live in src/core/org-task-criterion-handoff.ts). Host note: verification ran on macOS (Windows separator/CRLF/BOM assertions ran via path.join and in-memory/temp fixtures rather than a Windows host). Set :DRIVER: orca and submitted cc82e9b5 to VERIFY for independent acceptance.
 * TODO torcho-core 侧：运行期主体强制与验收联动
 :PROPERTIES:
 :ID: 39bc7e7b-8d09-40f7-b118-9da9cb0e33cc
