@@ -257,7 +257,7 @@ Independent verification by graph-export-verifier on HEAD f47401cf (including 7c
 :END:
 Accepted by graph-export-verifier after independent verification.
 
-* VERIFY 精简 spec show 并提供按能力查询的 spec diff
+* DONE 精简 spec show 并提供按能力查询的 spec diff
 :PROPERTIES:
 :ID: 72b3f61e-f64c-4ab5-b97e-1b70e51cbffe
 :HANDLE: spec-show-capability-diff
@@ -290,6 +290,25 @@ Accepted by graph-export-verifier after independent verification.
 :RECORDED_AT: 2026-12-26T16:10:11.264Z
 :END:
 Based on main (1093fde7): migrated requirement diff logic from src/commands/change.ts into src/commands/spec.ts (collectCapabilitySpecDiff, printSpecDiffText, specDiffCommand) reusing src/utils/requirement-diff.ts; registered ~tspec spec diff <capability> --change <id> [--json] [--store <id>] [-C <dir>]~ in src/cli/commands/spec.ts, src/cli/commands/root-option.ts, and src/cli/command-definitions/registry.ts; retired --diff from change show in src/cli/commands/change.ts, src/cli/command-definitions/registry.ts, and src/commands/change.ts; added commandParseFix in src/cli/index.ts to emit migration hint to ~tspec spec diff <capability> --change <slug>~ without executing it and deduplicate missingChangeFix; updated SpecCommand.show to use node:fs/node:path and split capability segments via path.join for cross-platform lookup. Removed obsolete --diff test from test/core/commands/change-command.show-validate.test.ts, updated test/cli/command-definitions.test.ts, and added unmocked E2E suite test/cli-e2e/spec-show-and-diff.test.ts covering entry-7 (default directory, --req expansion, unknown req/retired flags, nested native paths) and entry-8 (four operations for single capability, rename chain, empty vs missing counterpart, read failure propagation, target bounds with identical unavailable errors, retired change show --diff, SHA-256 zero writes). Verified: pnpm run build exit 0, pnpm exec tsc --noEmit exit 0, focused eslint on all 7 modified src/ files exit 0, vitest 6/6 files 48/48 tests passed, and node bin/tspec.js change validate --all --strict --no-cache (32/32 passed). Set :DRIVER: orca. Pre-existing unrelated test note: test/commands/spec.test.ts and test/commands/spec.interactive-show.test.ts still reference removed bin/openspec.js.
+*** [PASS] 2026-12-26T16:12:28.617Z Independent verification PASS on 5c702c73 (including 8583078b)
+:PROPERTIES:
+:ID: f20beb36-5cb1-4ec1-8108-4b300c5af971
+:SLUG: record-2
+:RESULT: pass
+:CRITERIA_SHA256: c0da32e318204bd1610268cd1214f31f48d75b904b7fc5119c856f6dc852cac7
+:RECORDED_AT: 2026-12-26T16:12:28.617Z
+:END:
+Independent verification by spec-diff-verifier on HEAD/main 5c702c73 (merging 8583078b). Reviewed commit 8583078b across src/cli/command-definitions/registry.ts, src/cli/commands/change.ts, src/cli/commands/root-option.ts, src/cli/commands/spec.ts, src/cli/index.ts, src/commands/change.ts, src/commands/spec.ts, test/cli/command-definitions.test.ts, test/cli-e2e/spec-show-and-diff.test.ts, test/core/commands/change-command.show-validate.test.ts, and tspec/changes/task-tree-and-cli-slimming/tasks.org against Criteria entry-7, entry-8, and specs/single-skill-and-cli-contract/spec.org. Verified: spec show defaults to requirement directory in text and JSON, expands one requirement via --req, rejects unknown --req names and retired options (--requirement, --requirements, --no-scenarios, --full), and uses node:fs/node:path for nested capability lookup; spec diff <capability> --change <id> diffs only one capability across ADDED/REMOVED/RENAMED/MODIFIED (including rename chains), distinguishes empty diffs from missing counterparts without fabricating + lines, propagates non-ENOENT read failures, enforces target bounds with identical unavailable errors for missing/hidden/archive/traversal targets, and performs zero writes (SHA-256 verified); zero legacy --diff fallback remains on change show (zero matches for diff in src/commands/change.ts, src/cli/commands/change.ts, and src/commands/show.ts); commandParseFix in src/cli/index.ts emits the migration hint to ~tspec spec diff <capability> --change <slug>~ in text stderr and JSON status[0].fix without executing it and deduplicates missingChangeFix; zero mocks (vi.mock/vi.spyOn/vi.stub/vi.fn/jest/monkeypatch/patch) exist in test/cli-e2e/spec-show-and-diff.test.ts. Checks: pnpm run build exit 0 (pre-existing instruction-budget notice on task.criterion.script), pnpm exec tsc --noEmit exit 0, focused eslint on all 7 modified src/ files exit 0, pnpm exec vitest run 3/3 files 23/23 tests passed (test/cli-e2e/spec-show-and-diff.test.ts 4/4, test/cli/command-definitions.test.ts 9/9, test/core/commands/change-command.show-validate.test.ts 10/10), and node bin/tspec.js change validate --all --strict --no-cache 32/32 passed (0 failed). Non-blocking note: Windows separator behavior was verified on macOS via node:path native-separator nested lookup rather than on a Windows host.
+*** [PASS] 2026-12-26T16:12:29.069Z Accepted by spec-diff-verifier
+:PROPERTIES:
+:ID: 5b4b2e45-c04d-4074-9067-6b600b60d40b
+:SLUG: record-3
+:RESULT: pass
+:CRITERIA_SHA256: c0da32e318204bd1610268cd1214f31f48d75b904b7fc5119c856f6dc852cac7
+:RECORDED_AT: 2026-12-26T16:12:29.069Z
+:RECORDER: spec-diff-verifier
+:END:
+Accepted by spec-diff-verifier after independent verification.
 
 * TODO 精简 change show 并按目标展开可见根因
 :PROPERTIES:
