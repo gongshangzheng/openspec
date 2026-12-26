@@ -26,6 +26,13 @@ export const PUBLICATION_DIRNAME = 'publication';
 export const PUBLICATION_MANIFEST_FILENAME = 'current.yaml';
 export const PUBLICATION_LOCK_FILENAME = '.lock';
 export const PUBLICATION_PREFIXES = ['research', 'specs', 'fsms'] as const;
+export type PublicationPrefix = (typeof PUBLICATION_PREFIXES)[number];
+
+export interface BaselineDiff {
+  readonly added: readonly string[];
+  readonly removed: readonly string[];
+  readonly modified: readonly string[];
+}
 
 export type PublicationErrorCode =
   | 'lock_busy'
@@ -55,11 +62,17 @@ export class PublicationError extends Error {
   readonly fix?: string;
   readonly owner?: FileLockMetadata;
   readonly committed: boolean;
+  readonly baseline_diff?: BaselineDiff;
 
   constructor(
     code: PublicationErrorCode,
     detail: string,
-    options: { fix?: string; owner?: FileLockMetadata; committed?: boolean } = {}
+    options: {
+      fix?: string;
+      owner?: FileLockMetadata;
+      committed?: boolean;
+      baseline_diff?: BaselineDiff;
+    } = {}
   ) {
     super(detail);
     this.name = 'PublicationError';
@@ -67,6 +80,7 @@ export class PublicationError extends Error {
     this.fix = options.fix;
     this.owner = options.owner;
     this.committed = options.committed ?? false;
+    this.baseline_diff = options.baseline_diff;
   }
 }
 
@@ -192,7 +206,17 @@ async function readManifestIfPresent(root: string): Promise<PublicationManifest 
   const manifestPath = publicationManifestPath(root);
   if (!(await pathExists(manifestPath))) return undefined;
   const content = await fs.readFile(manifestPath, 'utf8');
-  const parsed = PublicationManifestSchema.safeParse(parseYaml(content));
+  let raw: unknown;
+  try {
+    raw = parseYaml(content);
+  } catch (error) {
+    throw new PublicationError(
+      'manifest_invalid',
+      `active publication manifest ${manifestPath} is not valid YAML: ${(error as Error).message}`,
+      { fix: 'repair the active manifest or restore a known generation before publishing' }
+    );
+  }
+  const parsed = PublicationManifestSchema.safeParse(raw);
   if (!parsed.success) {
     throw new PublicationError(
       'manifest_invalid',
@@ -210,7 +234,17 @@ async function readJournal(root: string, journalRelative: string): Promise<Publi
       fix: 'recover from the journal recorded in the active manifest before publishing again',
     });
   }
-  const parsed = PublicationJournalSchema.safeParse(parseYaml(await fs.readFile(journalPath, 'utf8')));
+  let raw: unknown;
+  try {
+    raw = parseYaml(await fs.readFile(journalPath, 'utf8'));
+  } catch (error) {
+    throw new PublicationError(
+      'journal_invalid',
+      `publication journal ${journalPath} is not valid YAML: ${(error as Error).message}`,
+      { fix: 'restore the journal from the recorded transaction evidence' }
+    );
+  }
+  const parsed = PublicationJournalSchema.safeParse(raw);
   if (!parsed.success) {
     throw new PublicationError(
       'journal_invalid',
@@ -239,6 +273,62 @@ export function hashPublicationBaseline(files: readonly BaselineFile[]): string 
     .map((file) => ({ path: normalizeContentPath(file.path), sha256: sha256Hex(file.content) }))
     .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
   return sha256Hex(canonical.map((file) => `${file.path}\0${file.sha256}`).join('\n'));
+}
+
+export function diffResearchBaselines(
+  expected: readonly BaselineFile[],
+  current: readonly BaselineFile[]
+): BaselineDiff {
+  const expectedHashes = new Map(
+    expected.map((file) => [normalizeContentPath(file.path), sha256Hex(file.content)])
+  );
+  const currentHashes = new Map(
+    current.map((file) => [normalizeContentPath(file.path), sha256Hex(file.content)])
+  );
+  const added: string[] = [];
+  const removed: string[] = [];
+  const modified: string[] = [];
+  for (const [filePath, hash] of currentHashes) {
+    const previous = expectedHashes.get(filePath);
+    if (previous === undefined) {
+      added.push(filePath);
+    } else if (previous !== hash) {
+      modified.push(filePath);
+    }
+  }
+  for (const filePath of expectedHashes.keys()) {
+    if (!currentHashes.has(filePath)) removed.push(filePath);
+  }
+  const byPath = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+  return {
+    added: added.sort(byPath),
+    removed: removed.sort(byPath),
+    modified: modified.sort(byPath),
+  };
+}
+
+function formatBaselineDiff(diff: BaselineDiff | undefined): string {
+  if (diff === undefined) return '';
+  const parts: string[] = [];
+  if (diff.added.length > 0) parts.push(`added: ${diff.added.join(', ')}`);
+  if (diff.removed.length > 0) parts.push(`removed: ${diff.removed.join(', ')}`);
+  if (diff.modified.length > 0) parts.push(`modified: ${diff.modified.join(', ')}`);
+  return parts.length === 0 ? '' : ` (${parts.join('; ')})`;
+}
+
+function baselineChangedError(
+  expectedHash: string,
+  currentHash: string,
+  diff?: BaselineDiff
+): PublicationError {
+  return new PublicationError(
+    'baseline_changed',
+    `global baseline hash ${currentHash} differs from the locked baseline ${expectedHash}${formatBaselineDiff(diff)}`,
+    {
+      fix: 're-read the active generation and rerun merged-view and closure validation',
+      ...(diff === undefined ? {} : { baseline_diff: diff }),
+    }
+  );
 }
 
 async function listScopedFiles(root: string, subdir: string): Promise<Array<{ path: string; absolute: string }>> {
@@ -669,9 +759,14 @@ async function readLockOwner(lockPath: string): Promise<FileLockMetadata | undef
     parsed === null ||
     typeof parsed !== 'object' ||
     typeof parsed.token !== 'string' ||
+    parsed.token.length === 0 ||
     typeof parsed.pid !== 'number' ||
+    !Number.isInteger(parsed.pid) ||
+    parsed.pid <= 0 ||
     typeof parsed.hostname !== 'string' ||
-    typeof parsed.createdAt !== 'string'
+    parsed.hostname.length === 0 ||
+    typeof parsed.createdAt !== 'string' ||
+    !ISO_TIMESTAMP_SCHEMA.safeParse(parsed.createdAt).success
   ) {
     return undefined;
   }
@@ -727,7 +822,7 @@ async function acquirePublicationLockOnce(
     return { lock_path: lockPath, token: owner.token, release: () => releaseFileLock(handle, lockPath) };
   } catch (error) {
     if (!(error instanceof PublicationError) || error.code !== 'lock_busy') throw error;
-    const owner = error.owner ?? (await readLockOwner(lockPath));
+    const owner = await readLockOwner(lockPath);
     if (owner === undefined) {
       if (!(await pathExists(lockPath)) && !retried) return acquirePublicationLockOnce(options, true);
       throw new PublicationError(
@@ -772,6 +867,8 @@ export interface PublishResearchGenerationInput {
   readonly generation: string;
   readonly files: readonly StagedPublicationFile[];
   readonly moves?: readonly PublicationArchiveMove[];
+  readonly expected_baseline_hash?: string;
+  readonly expected_baseline_files?: readonly BaselineFile[];
   readonly now?: Date;
   readonly lock_handle: PublicationLockHandle;
 }
@@ -804,10 +901,10 @@ function validateMoves(moves: readonly PublicationArchiveMove[]): ArchiveMovePla
     if (!isSafeRelativePath(move.from) || !isSafeRelativePath(move.to)) {
       throw new PublicationError('invalid_archive_move', `archive move for '${move.change}' must use relative paths`);
     }
-    if (!move.from.startsWith('changes/') || !move.to.startsWith('changes/archive/')) {
+    if (!move.from.startsWith('changes/') || move.from.startsWith('changes/archive/') || !move.to.startsWith('changes/archive/')) {
       throw new PublicationError(
         'invalid_archive_move',
-        `archive move for '${move.change}' must move changes/... into changes/archive/...`
+        `archive move for '${move.change}' must move an active changes/... directory into changes/archive/...`
       );
     }
     return { change: move.change, from: move.from, to: move.to };
@@ -903,6 +1000,9 @@ export async function publishResearchGeneration(
   const journalRelative = path.posix.join(PUBLICATION_DIRNAME, 'journal', `${input.generation}.yaml`);
   const manifestPath = publicationManifestPath(root);
   const journalPath = absoluteRelativePath(root, journalRelative);
+  if (await pathExists(journalPath)) {
+    throw new PublicationError('generation_exists', `journal for generation '${input.generation}' already exists`);
+  }
   const createdAt = (input.now ?? new Date()).toISOString();
   const files: PublicationFileEntry[] = [...stagedPaths.keys()].sort().map((stagedPath) => {
     const content = stagedPaths.get(stagedPath)!;
@@ -939,6 +1039,16 @@ export async function publishResearchGeneration(
     }
     await writeJournal(root, journalRelative, journal);
     journalWritten = true;
+    if (input.expected_baseline_hash !== undefined) {
+      const preCommitBaseline = await captureResearchBaseline(root);
+      if (preCommitBaseline.hash !== input.expected_baseline_hash) {
+        const diff =
+          input.expected_baseline_files === undefined
+            ? undefined
+            : diffResearchBaselines(input.expected_baseline_files, preCommitBaseline.files);
+        throw baselineChangedError(input.expected_baseline_hash, preCommitBaseline.hash, diff);
+      }
+    }
     await writeFileAtomically(manifestPath, stringifyYaml(manifest), { mode: 0o644 });
     manifestCommitted = true;
     journal.status = 'committed';
@@ -976,12 +1086,17 @@ export interface RecoverPublicationResult {
     | 'moves_completed'
     | 'moves_pending';
   readonly completed_moves: readonly string[];
+  readonly cleaned_generations: readonly string[];
   readonly failures: readonly PublicationMoveFailure[];
 }
 
 export async function recoverPublication(
   root: string,
-  options: { readonly lock_timeout_ms?: number; readonly operator_confirmed_stale_token?: string } = {}
+  options: {
+    readonly lock_timeout_ms?: number;
+    readonly operator_confirmed_stale_token?: string;
+    readonly is_process_alive?: (pid: number) => boolean;
+  } = {}
 ): Promise<RecoverPublicationResult> {
   const lock = await acquirePublicationLock({
     root,
@@ -989,6 +1104,7 @@ export async function recoverPublication(
     ...(options.operator_confirmed_stale_token === undefined
       ? {}
       : { operator_confirmed_stale_token: options.operator_confirmed_stale_token }),
+    ...(options.is_process_alive === undefined ? {} : { is_process_alive: options.is_process_alive }),
   });
   try {
     return await recoverPublicationUnderLock(root);
@@ -997,17 +1113,47 @@ export async function recoverPublication(
   }
 }
 
+async function cleanupStagedJournalsUnderLock(
+  root: string,
+  activeManifest?: PublicationManifest
+): Promise<string[]> {
+  const journalDir = path.join(publicationDir(root), 'journal');
+  if (!(await pathExists(journalDir))) return [];
+  const entries = await fs.readdir(journalDir, { withFileTypes: true });
+  const cleaned: string[] = [];
+  for (const entry of entries) {
+    if (!entry.isFile() || !entry.name.endsWith('.yaml')) continue;
+    const journalRelative = path.posix.join(PUBLICATION_DIRNAME, 'journal', entry.name);
+    if (activeManifest !== undefined && journalRelative === activeManifest.journal) continue;
+    const journal = await readJournal(root, journalRelative);
+    if (entry.name !== `${journal.generation}.yaml`) {
+      throw new PublicationError(
+        'journal_generation_mismatch',
+        `journal file '${journalRelative}' declares generation '${journal.generation}'`,
+        { fix: 'inspect the mismatched journal before retrying recovery' }
+      );
+    }
+    if (activeManifest !== undefined && journal.generation === activeManifest.generation) continue;
+    if (journal.status !== 'staged') continue;
+    await fs.rm(path.join(publicationDir(root), 'generations', journal.generation), { recursive: true, force: true });
+    await fs.rm(absoluteRelativePath(root, journalRelative), { force: true });
+    cleaned.push(journal.generation);
+  }
+  return cleaned.sort();
+}
+
 async function recoverPublicationUnderLock(root: string): Promise<RecoverPublicationResult> {
   const manifest = await readManifestIfPresent(root);
   if (manifest === undefined) {
-    return { status: 'no_publication', completed_moves: [], failures: [] };
+    const cleaned = await cleanupStagedJournalsUnderLock(root);
+    return { status: 'no_publication', completed_moves: [], cleaned_generations: cleaned, failures: [] };
   }
   const journal = await readJournal(root, manifest.journal);
   if (journal.generation !== manifest.generation) {
-    return { status: 'journal_generation_mismatch', completed_moves: [], failures: [] };
+    return { status: 'journal_generation_mismatch', completed_moves: [], cleaned_generations: [], failures: [] };
   }
   if (journal.manifest_sha256 !== publicationManifestHash(manifest)) {
-    return { status: 'journal_manifest_mismatch', completed_moves: [], failures: [] };
+    return { status: 'journal_manifest_mismatch', completed_moves: [], cleaned_generations: [], failures: [] };
   }
   if (journal.status === 'staged') {
     journal.status = 'committed';
@@ -1018,19 +1164,37 @@ async function recoverPublicationUnderLock(root: string): Promise<RecoverPublica
       path.join(publicationDir(root), 'generations', manifest.generation),
       entry.path
     );
-    if (await pathExists(target)) continue;
-    return {
-      status: 'generation_incomplete',
-      completed_moves: [],
-      failures: [{ change: `<generation:${manifest.generation}>`, error: `generation file ${entry.path} is missing` }],
-    };
+    if (!(await pathExists(target))) {
+      return {
+        status: 'generation_incomplete',
+        completed_moves: [],
+        cleaned_generations: [],
+        failures: [{ change: `<generation:${manifest.generation}>`, error: `generation file ${entry.path} is missing` }],
+      };
+    }
+    const content = await fs.readFile(target);
+    if (!verifyFileEntry(entry, content)) {
+      return {
+        status: 'generation_incomplete',
+        completed_moves: [],
+        cleaned_generations: [],
+        failures: [
+          {
+            change: `<generation:${manifest.generation}>`,
+            error: `generation file ${entry.path} does not match its recorded hash`,
+          },
+        ],
+      };
+    }
   }
+  const cleaned = await cleanupStagedJournalsUnderLock(root, manifest);
   const pendingBefore = journal.moves.filter((move) => move.status === 'pending').map((move) => move.change);
   const failures = await executePendingMoves(root, journal, manifest.journal);
   const completed = pendingBefore.filter((change) => !failures.some((failure) => failure.change === change));
   return {
     status: failures.length > 0 ? 'moves_pending' : 'moves_completed',
     completed_moves: completed,
+    cleaned_generations: cleaned,
     failures,
   };
 }
@@ -1057,7 +1221,7 @@ export async function discardUncommittedGeneration(
     const journalRelative = path.posix.join(PUBLICATION_DIRNAME, 'journal', `${generation}.yaml`);
     if (await pathExists(journalPath)) {
       const journal = await readJournal(root, journalRelative);
-      if (journal.status !== 'staged') return false;
+      if (journal.generation !== generation || journal.status !== 'staged') return false;
     }
     await fs.rm(generationDir, { recursive: true, force: true });
     await fs.rm(journalPath, { force: true });
@@ -1071,6 +1235,7 @@ export interface LockedResearchPublicationInput {
   readonly root: string;
   readonly generation: string;
   readonly expected_baseline_hash: string;
+  readonly expected_baseline_files?: readonly BaselineFile[];
   readonly global_documents: readonly ResearchOrgDocument[];
   readonly local_documents: readonly ResearchOrgDocument[];
   readonly events?: readonly ReasoningEvent[];
@@ -1098,11 +1263,11 @@ export async function publishResearchArchive(
   try {
     const currentBaseline = await captureResearchBaseline(input.root);
     if (currentBaseline.hash !== input.expected_baseline_hash) {
-      throw new PublicationError(
-        'baseline_changed',
-        `global baseline hash ${currentBaseline.hash} differs from the locked baseline ${input.expected_baseline_hash}`,
-        { fix: 're-read the active generation and rerun merged-view and closure validation' }
-      );
+      const diff =
+        input.expected_baseline_files === undefined
+          ? undefined
+          : diffResearchBaselines(input.expected_baseline_files, currentBaseline.files);
+      throw baselineChangedError(input.expected_baseline_hash, currentBaseline.hash, diff);
     }
     const mergedView = buildMergedResearchView({
       global_documents: input.global_documents,
@@ -1119,7 +1284,7 @@ export async function publishResearchArchive(
     if (!revalidation.ok) {
       throw new PublicationError(
         'archive_revalidation_failed',
-        `archive revalidation rejected the increment: ${revalidation.diagnostics.map((diagnostic) => diagnostic.code).join(', ')}`,
+        `archive revalidation rejected the increment: ${revalidation.diagnostics.map((diagnostic) => `${diagnostic.code} (${diagnostic.message})`).join('; ')}`,
         { fix: 'resolve each reported diagnostic and rerun publication under the lock' }
       );
     }
@@ -1128,6 +1293,8 @@ export async function publishResearchArchive(
       generation: input.generation,
       files: input.files,
       lock_handle: lock,
+      expected_baseline_hash: currentBaseline.hash,
+      expected_baseline_files: currentBaseline.files,
       ...(input.moves === undefined ? {} : { moves: input.moves }),
       ...(input.now === undefined ? {} : { now: input.now }),
     });
@@ -1183,11 +1350,21 @@ async function readGenerationFile(active: ActivePublication, entryPath: string):
   return { entry, content: content.toString('utf8') };
 }
 
-export async function listActiveResearchFiles(root: string): Promise<readonly ActivePublicationFile[]> {
+export async function listActivePublicationFiles(
+  root: string,
+  prefix?: PublicationPrefix
+): Promise<readonly ActivePublicationFile[]> {
   const active = await readActivePublication(root);
   if (active === undefined) {
     throw new PublicationError('manifest_missing', `no active publication manifest under ${publicationDir(root)}`);
   }
-  const entries = active.manifest.files.filter((entry) => entry.path.startsWith('research/'));
+  const entries =
+    prefix === undefined
+      ? active.manifest.files
+      : active.manifest.files.filter((entry) => entry.path.startsWith(`${prefix}/`));
   return Promise.all(entries.map((entry) => readGenerationFile(active, entry.path)));
+}
+
+export function listActiveResearchFiles(root: string): Promise<readonly ActivePublicationFile[]> {
+  return listActivePublicationFiles(root, 'research');
 }

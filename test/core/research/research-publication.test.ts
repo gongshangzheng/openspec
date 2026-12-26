@@ -1,4 +1,4 @@
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { hostname, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -12,9 +12,12 @@ import {
   buildMergedResearchView,
   captureResearchBaseline,
   declaredResearchClosureRoots,
+  diffResearchBaselines,
   discardUncommittedGeneration,
   evaluateResearchClosure,
   hashPublicationBaseline,
+  listActivePublicationFiles,
+  listActiveResearchFiles,
   PublicationError,
   publishResearchArchive,
   publishResearchGeneration,
@@ -22,7 +25,6 @@ import {
   readActivePublicationFile,
   recoverPublication,
   revalidateResearchArchive,
-  listActiveResearchFiles,
   type PublicationArchiveMove,
   type PublicationErrorCode,
 } from '../../../src/core/research/research-publication.js';
@@ -852,6 +854,14 @@ describe('publication lock evidence and stale recovery', () => {
       () => acquirePublicationLock({ root, timeout_ms: 1 }),
       'lock_owner_unverifiable'
     );
+    await expectPublicationError(
+      () => acquirePublicationLock({
+        root,
+        timeout_ms: 1,
+        operator_confirmed_stale_token: 'wrong-token',
+      }),
+      'lock_owner_unverifiable'
+    );
     const lock = await acquirePublicationLock({
       root,
       timeout_ms: 1,
@@ -859,5 +869,385 @@ describe('publication lock evidence and stale recovery', () => {
     });
     await lock.release();
     expect(() => readFileSync(lockPath)).toThrow();
+  });
+
+  it('fails closed on corrupted lock metadata and non-positive or non-integer pids', async () => {
+    const root = makeRoot();
+    const lockPath = join(root, 'publication', '.lock');
+    mkdirSync(join(root, 'publication'), { recursive: true });
+
+    writeFileSync(lockPath, '{truncated', 'utf8');
+    await expectPublicationError(() => acquirePublicationLock({ root, timeout_ms: 1 }), 'lock_owner_unverifiable');
+
+    for (const badOwner of [
+      { token: 't1', pid: 0, hostname: hostname(), createdAt: '2026-12-26T00:00:00Z' },
+      { token: 't2', pid: -1, hostname: hostname(), createdAt: '2026-12-26T00:00:00Z' },
+      { token: 't3', pid: 1.5, hostname: hostname(), createdAt: '2026-12-26T00:00:00Z' },
+      { token: '', pid: 999999, hostname: hostname(), createdAt: '2026-12-26T00:00:00Z' },
+      { token: 't4', pid: 999999, hostname: hostname(), createdAt: 'not-a-timestamp' },
+    ]) {
+      writeFileSync(lockPath, JSON.stringify(badOwner), 'utf8');
+      await expectPublicationError(
+        () => acquirePublicationLock({ root, timeout_ms: 1, is_process_alive: () => false }),
+        'lock_owner_unverifiable'
+      );
+    }
+  });
+
+  it('allows independent append-only events referencing a global entity in the merged view', () => {
+    const event = {
+      id: 'c0c0c0c0-cccc-4ccc-8ccc-cccccccccccc',
+      entityId: HYP_ID,
+      revision: 1,
+      event: 'state_changed',
+      state: 'confirmed',
+      reason: 'verified against global hypothesis',
+      sourcePath: 'changes/local/research/events.org',
+    };
+    const merged = buildMergedResearchView({
+      global_documents: [globalDocument()],
+      local_documents: [localIncrement()],
+      events: [event],
+    });
+    expect(merged.valid).toBe(true);
+    expect(merged.conflicts).toEqual([]);
+    expect(merged.graph.events.get(HYP_ID)).toHaveLength(1);
+    expect(merged.graph.events.get(HYP_ID)?.[0]?.id).toBe(event.id);
+  });
+
+  it('reports exact baseline path diffs on out-of-band edits before commit', async () => {
+    const root = makeRoot();
+    writeResearchFixture(root, 'baseline original');
+    mkdirSync(join(root, 'specs', 'audio'), { recursive: true });
+    writeFileSync(join(root, 'specs', 'audio', 'old.org'), 'old spec', 'utf8');
+    const before = await captureResearchBaseline(root);
+
+    writeFileSync(join(root, 'research', 'audio', 'audio.org'), 'baseline edited outside lock', 'utf8');
+    rmSync(join(root, 'specs', 'audio', 'old.org'));
+    mkdirSync(join(root, 'fsms'), { recursive: true });
+    writeFileSync(join(root, 'fsms', 'audio.mmd'), 'stateDiagram-v2\n[*] --> open', 'utf8');
+
+    const after = await captureResearchBaseline(root);
+    expect(diffResearchBaselines(before.files, after.files)).toEqual({
+      added: ['fsms/audio.mmd'],
+      removed: ['specs/audio/old.org'],
+      modified: ['research/audio/audio.org'],
+    });
+
+    await expect(
+      publishResearchArchive({
+        root,
+        generation: 'gen-diff',
+        expected_baseline_hash: before.hash,
+        expected_baseline_files: before.files,
+        global_documents: [questionDocument()],
+        local_documents: [],
+        spec_fsm: { valid: true },
+        files: stagedFiles(),
+      })
+    ).rejects.toSatisfy((error: unknown) => {
+      if (!(error instanceof PublicationError)) return false;
+      expect(error.code).toBe('baseline_changed');
+      expect(error.baseline_diff).toEqual({
+        added: ['fsms/audio.mmd'],
+        removed: ['specs/audio/old.org'],
+        modified: ['research/audio/audio.org'],
+      });
+      expect(error.message).toContain('added: fsms/audio.mmd');
+      expect(error.message).toContain('removed: specs/audio/old.org');
+      expect(error.message).toContain('modified: research/audio/audio.org');
+      return true;
+    });
+    expect(await readActivePublication(root)).toBeUndefined();
+  });
+
+  it('aborts publication if an out-of-band edit arrives right before atomic manifest replacement', async () => {
+    const root = makeRoot();
+    writeResearchFixture(root, 'baseline v1');
+    const baseline = await captureResearchBaseline(root);
+    const lock = await acquirePublicationLock({ root });
+    try {
+      const staged = stagedFiles();
+      const staleBaselineHash = baseline.hash;
+      writeFileSync(join(root, 'research', 'audio', 'audio.org'), 'edited before manifest swap', 'utf8');
+      await expect(
+        publishResearchGeneration({
+          root,
+          generation: 'gen-precommit-edit',
+          files: staged,
+          lock_handle: lock,
+          expected_baseline_hash: staleBaselineHash,
+          expected_baseline_files: baseline.files,
+        })
+      ).rejects.toSatisfy((error: unknown) => {
+        if (!(error instanceof PublicationError)) return false;
+        expect(error.code).toBe('baseline_changed');
+        expect(error.committed).toBe(false);
+        expect(error.baseline_diff?.modified).toEqual(['research/audio/audio.org']);
+        return true;
+      });
+    } finally {
+      await lock.release();
+    }
+    expect(await readActivePublication(root)).toBeUndefined();
+    expect(() => readFileSync(join(root, 'publication', 'generations', 'gen-precommit-edit', 'specs', 'audio', 'spec.org'))).toThrow();
+    expect(() => readFileSync(join(root, 'publication', 'journal', 'gen-precommit-edit.yaml'))).toThrow();
+  });
+
+  it('serializes concurrent archive and sync so the waiter reads only the committed generation', async () => {
+    const root = makeRoot();
+    writeResearchFixture(root, 'baseline v0');
+    await publishUnderLock({
+      root,
+      generation: 'gen-a',
+      files: [
+        { path: 'research/audio/audio.org', content: 'gen-a research' },
+        { path: 'specs/audio/spec.org', content: 'gen-a spec' },
+        { path: 'fsms/audio.mmd', content: 'stateDiagram-v2\n[*] --> a' },
+      ],
+    });
+    const baselineAtA = await captureResearchBaseline(root);
+
+    const archiverLock = await acquirePublicationLock({ root });
+    const seenByArchiver = await readActivePublication(root);
+    expect(seenByArchiver?.manifest.generation).toBe('gen-a');
+
+    const syncAttempt = (async () => {
+      const syncLock = await acquirePublicationLock({ root, timeout_ms: 2000 });
+      try {
+        const seenBySync = await readActivePublication(root);
+        const allFiles = await listActivePublicationFiles(root);
+        return { generation: seenBySync?.manifest.generation, fileCount: allFiles.length };
+      } finally {
+        await syncLock.release();
+      }
+    })();
+
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    await publishResearchGeneration({
+      root,
+      generation: 'gen-a-prime',
+      files: [
+        { path: 'research/audio/audio.org', content: 'gen-a-prime research' },
+        { path: 'specs/audio/spec.org', content: 'gen-a-prime spec' },
+        { path: 'fsms/audio.mmd', content: 'stateDiagram-v2\n[*] --> aprime' },
+      ],
+      lock_handle: archiverLock,
+    });
+    await archiverLock.release();
+
+    const syncObserved = await syncAttempt;
+    expect(syncObserved).toEqual({ generation: 'gen-a-prime', fileCount: 3 });
+    expect((await listActivePublicationFiles(root, 'specs')).map((f) => f.content)).toEqual(['gen-a-prime spec']);
+    expect((await listActivePublicationFiles(root, 'fsms')).map((f) => f.content)).toEqual(['stateDiagram-v2\n[*] --> aprime']);
+    expect((await listActiveResearchFiles(root)).map((f) => f.content)).toEqual(['gen-a-prime research']);
+
+    await expectPublicationError(
+      () => publishResearchArchive({
+        root,
+        generation: 'gen-stale-sync',
+        expected_baseline_hash: baselineAtA.hash,
+        expected_baseline_files: baselineAtA.files,
+        global_documents: [questionDocument()],
+        local_documents: [],
+        spec_fsm: { valid: true },
+        files: stagedFiles(),
+      }),
+      'baseline_changed'
+    );
+  });
+
+  it('keeps the previous active generation intact when atomic manifest replacement fails before commit', async () => {
+    if (process.getuid?.() === 0) return;
+    const root = makeRoot();
+    writeResearchFixture(root, 'baseline v1');
+    await publishUnderLock({
+      root,
+      generation: 'gen-old',
+      files: stagedFiles(),
+    });
+    const pubDir = join(root, 'publication');
+    const lock = await acquirePublicationLock({ root });
+    try {
+      chmodSync(pubDir, 0o555);
+      await expect(
+        publishResearchGeneration({
+          root,
+          generation: 'gen-fail-commit',
+          files: [{ path: 'specs/audio/spec.org', content: 'should never become visible' }],
+          lock_handle: lock,
+        })
+      ).rejects.toThrow();
+    } finally {
+      chmodSync(pubDir, 0o755);
+      await lock.release();
+    }
+    expect((await readActivePublication(root))?.manifest.generation).toBe('gen-old');
+    expect((await readActivePublicationFile(root, 'specs/audio/spec.org')).content).toBe('audio spec v1');
+    expect(() => readFileSync(join(pubDir, 'generations', 'gen-fail-commit', 'specs', 'audio', 'spec.org'))).toThrow();
+    expect(() => readFileSync(join(pubDir, 'journal', 'gen-fail-commit.yaml'))).toThrow();
+  });
+
+  it('reclaims a stale lock, cleans orphaned staged generations, and verifies active file hashes during recovery', async () => {
+    const root = makeRoot();
+    writeResearchFixture(root, 'baseline v1');
+    await publishUnderLock({
+      root,
+      generation: 'gen-active',
+      files: stagedFiles(),
+    });
+    const pubDir = join(root, 'publication');
+    mkdirSync(join(pubDir, 'generations', 'gen-orphan', 'specs', 'audio'), { recursive: true });
+    writeFileSync(join(pubDir, 'generations', 'gen-orphan', 'specs', 'audio', 'spec.org'), 'orphan', 'utf8');
+    mkdirSync(join(pubDir, 'journal'), { recursive: true });
+    writeFileSync(
+      join(pubDir, 'journal', 'gen-orphan.yaml'),
+      [
+        'version: research-publication-journal-v1',
+        'generation: gen-orphan',
+        'status: staged',
+        `manifest_sha256: ${'abcdef01'.repeat(8)}`,
+        'created_at: 2026-12-26T00:00:00Z',
+        'files: []',
+        'moves: []',
+        '',
+      ].join('\n'),
+      'utf8'
+    );
+    writeFileSync(join(pubDir, 'journal', 'unrelated.note'), 'keep non-journal files', 'utf8');
+    writeFileSync(
+      join(pubDir, '.lock'),
+      JSON.stringify({
+        token: 'crashed-holder',
+        pid: 999999,
+        hostname: hostname(),
+        createdAt: '2026-12-26T00:00:00Z',
+      }),
+      'utf8'
+    );
+
+    const recovered = await recoverPublication(root, { lock_timeout_ms: 1, is_process_alive: () => false });
+    expect(recovered.status).toBe('moves_completed');
+    expect(recovered.cleaned_generations).toEqual(['gen-orphan']);
+    expect(() => readFileSync(join(pubDir, 'generations', 'gen-orphan', 'specs', 'audio', 'spec.org'))).toThrow();
+    expect(() => readFileSync(join(pubDir, 'journal', 'gen-orphan.yaml'))).toThrow();
+    expect(readFileSync(join(pubDir, 'journal', 'unrelated.note'), 'utf8')).toBe('keep non-journal files');
+    expect((await readActivePublication(root))?.manifest.generation).toBe('gen-active');
+
+    writeFileSync(join(pubDir, 'generations', 'gen-active', 'specs', 'audio', 'spec.org'), 'corrupted bytes', 'utf8');
+    const tampered = await recoverPublication(root, { is_process_alive: () => false });
+    expect(tampered.status).toBe('generation_incomplete');
+    expect(tampered.failures[0]?.error).toContain('does not match its recorded hash');
+
+    const noPubRoot = makeRoot();
+    mkdirSync(join(noPubRoot, 'publication', 'generations', 'gen-aborted', 'specs', 'audio'), { recursive: true });
+    writeFileSync(join(noPubRoot, 'publication', 'generations', 'gen-aborted', 'specs', 'audio', 'spec.org'), 'aborted', 'utf8');
+    mkdirSync(join(noPubRoot, 'publication', 'journal'), { recursive: true });
+    writeFileSync(
+      join(noPubRoot, 'publication', 'journal', 'gen-aborted.yaml'),
+      [
+        'version: research-publication-journal-v1',
+        'generation: gen-aborted',
+        'status: staged',
+        `manifest_sha256: ${'abcdef01'.repeat(8)}`,
+        'created_at: 2026-12-26T00:00:00Z',
+        'files: []',
+        'moves: []',
+        '',
+      ].join('\n'),
+      'utf8'
+    );
+    expect(await recoverPublication(noPubRoot)).toEqual({
+      status: 'no_publication',
+      completed_moves: [],
+      cleaned_generations: ['gen-aborted'],
+      failures: [],
+    });
+
+    writeFileSync(join(noPubRoot, 'publication', 'journal', 'gen-corrupt.yaml'), 'not: [valid', 'utf8');
+    await expectPublicationError(() => recoverPublication(noPubRoot), 'journal_invalid');
+  });
+
+  it('rejects self-archived move sources and overwriting an existing journal file', async () => {
+    const root = makeRoot();
+    writeResearchFixture(root, 'baseline v1');
+    const lock = await acquirePublicationLock({ root });
+    try {
+      await expectPublicationError(
+        () => publishResearchGeneration({
+          root,
+          generation: 'gen-bad-move',
+          files: stagedFiles(),
+          moves: [{ change: 'done', from: 'changes/archive/done', to: 'changes/archive/done' }],
+          lock_handle: lock,
+        }),
+        'invalid_archive_move'
+      );
+      mkdirSync(join(root, 'publication', 'journal'), { recursive: true });
+      writeFileSync(join(root, 'publication', 'journal', 'gen-dup-journal.yaml'), 'existing', 'utf8');
+      await expectPublicationError(
+        () => publishResearchGeneration({
+          root,
+          generation: 'gen-dup-journal',
+          files: stagedFiles(),
+          lock_handle: lock,
+        }),
+        'generation_exists'
+      );
+      expect(readFileSync(join(root, 'publication', 'journal', 'gen-dup-journal.yaml'), 'utf8')).toBe('existing');
+    } finally {
+      await lock.release();
+    }
+  });
+
+  it('keeps an archived conclusion immutable when a later change adds a confirmed refutation and blocks reuse closure', () => {
+    const archivedGlobal = chainDocument(
+      { hypothesisState: 'confirmed', experimentState: 'completed' },
+      'research/audio/archived.org'
+    );
+    const laterRefutation = parseReasoningDocument(
+      [
+        docHeader(),
+        node('OBS', 'Later anomaly observation', {
+          ID: OBS_ID,
+          ATTR: 'anomaly',
+          AUTHOR_ID: 'research-agent@2',
+          SOURCE: 'artifact:rerun@2026-12-27',
+          OBSERVED_AT: '2026-12-27T00:00:00Z',
+          REFUTES: HYP_ID,
+          SCOPE: 'synthetic-noisy-speech@2026-12',
+          READERS: 'owner,research-agent',
+        }),
+        node('JUDGMENT', 'Independent anomaly confirmation', {
+          ID: JUDGMENT_ID,
+          JUDGE_KIND: 'human',
+          JUDGE_ID: 'owner',
+          TARGET: OBS_ID,
+          REVIEW_OF: OBS_ID,
+          VERDICT: 'review_confirmed',
+          EVIDENCE: DEF_ID,
+          SCOPE: 'synthetic-noisy-speech@2026-12',
+          READERS: 'owner,research-agent',
+        }),
+      ].join('\n\n'),
+      'changes/follow-up/research/audio/refute.org'
+    );
+    const merged = buildMergedResearchView({
+      global_documents: [archivedGlobal],
+      local_documents: [laterRefutation],
+    });
+    expect(merged.graph.valid).toBe(true);
+    expect(merged.conflicts).toEqual([]);
+    expect(archivedGlobal.records.find((record) => record.uuid === HYP_ID)?.properties.STATE).toBe('confirmed');
+    expect(merged.refutation_impact.get(CONC_ID)).toMatchObject({
+      status: 'needs_reverification',
+      via: [OBS_ID],
+    });
+    const closure = evaluateResearchClosure({
+      graph: merged.graph,
+      root_uuids: declaredResearchClosureRoots(merged.graph),
+    });
+    expect(closure.closed).toBe(false);
+    expect(closure.reasons.some((reason) => reason.code === 'refuted_dependency')).toBe(true);
   });
 });
