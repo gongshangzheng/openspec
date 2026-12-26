@@ -41,7 +41,7 @@ Independent verification by mantaray-verifier at 3e2d9de8 (includes ba0931da): p
 :RECORDER: mantaray-verifier
 :END:
 Accepted by mantaray-verifier after independent verification.
-* VERIFY HYP 与 EXP 独立状态机及转换命令
+* DONE HYP 与 EXP 独立状态机及转换命令
 :PROPERTIES:
 :ID: c8598a98-d880-4130-a009-09edea9d5a01
 :HANDLE: hyp-exp-state-machines
@@ -61,6 +61,25 @@ Accepted by mantaray-verifier after independent verification.
 :RECORDED_AT: 2026-12-26T13:58:15.472Z
 :END:
 At commit 46a308e1 (based on 7cc639e1), hypothesis-fsm.ts enforces DEF/AXIOM/OBS/LEMMA-only :FROM: basis (removing QUESTION), rejects ASSUMES-only/empty/free-text/dangling/duplicate basis and empty or invalid :SOURCE:, allows unsourced DEF/AXIOM only alongside another traceable source anchor, resolves LEMMA :FROM: chains recursively with cycle protection, adds addResearch() allowed only in researching and locked outside researching (research_basis_locked), normalizes UUID comparisons, validates event history against the authoritative matrix (rejecting legacy_without_research and reversed ordering), and verifies the exact authoritative FSM paths hypothesis.mmd and experiment.mmd via parseStateMachineModel. experiment-fsm.ts adds validateExperimentEventHistory and verifyAuthoritativeExperimentFsm, keeping EXP strictly separate from HYP and preserving the no-failed-state contract. reasoning-roles.ts adds inspectReasoningRoleClosure evaluating Claim/Rule/Derivation/Context/Verification logical roles without new entity types, preserving distinct derivation paths across shared DEF/AXIOM nodes and reporting grantsExecutionAuthority: false. Unmocked tests: hypothesis-fsm.test.ts, experiment-fsm.test.ts, and reasoning-roles.test.ts. Verified: pnpm run build exit 0, pnpm exec tsc --noEmit exit 0, eslint src/core/research/hypothesis-fsm.ts src/core/research/experiment-fsm.ts src/core/research/reasoning-roles.ts exit 0, vitest run test/core/research/ (14/14 files, 205/205 tests), and node bin/tspec.js change validate --all --strict (32/32 passed). Open note: no CLI transition command was invented because design.org explicitly defers CLI transition command names and output shapes pending owner confirmation.
+*** [PASS] 2026-12-26T14:00:51.323Z Independent verifier (fsm-verifier) pass on b20cb399 (includes 46a308e1)
+:PROPERTIES:
+:ID: 7360c984-a8c6-4695-bf06-0d36775672a2
+:SLUG: record-2
+:RESULT: pass
+:CRITERIA_SHA256: bc0a691688a32b499f959adaead6f3ac1cad6cd810373fc981a72d55aa74beb4
+:RECORDED_AT: 2026-12-26T14:00:51.323Z
+:END:
+Independent verification by fsm-verifier at b20cb399 (includes 46a308e1). Reviewed src/core/research/hypothesis-fsm.ts, experiment-fsm.ts, reasoning-roles.ts, and their unmocked test suites against every Criterion of leaf c8598a98, reasoning-record-model/spec.org, hypothesis-experiment-fsm/spec.org, and authoritative hypothesis.mmd / experiment.mmd: zero legacy shims/fallbacks (legacy_without_research rejected), no invented entity types (RESEARCH_ENTITY_TYPES restricted to the 9 spec types), basis guards (DEF/AXIOM/OBS/LEMMA only, QUESTION removed, ASSUMES-only rejected, empty/invalid SOURCE rejected, unsourced DEF/AXIOM allowed only with another traceable anchor) and recursive LEMMA chains fail closed on missing parents or all-cyclic chains, addResearch locked outside researching (research_basis_locked), and Claim/Rule/Derivation/Context/Verification role closure preserves distinct derivation paths and keeps grantsExecutionAuthority=false. Non-blocking notes: (1) hypothesis-fsm.ts hasTraceableSourceChain skips a cyclic branch if another branch reaches a source anchor and short-circuits sourced LEMMA parent checks (full-graph cycle/dangling checks remain in reasoning-records.ts); (2) hypothesis-fsm.ts requireCompletedExperiment matches EXP.properties.HYP rather than HYP.properties.BY (pre-existing); (3) reasoning-roles.ts silently drops malformed EVIDENCE on one judgment if another valid judgment exists and checks target AUTHOR_ID rather than EXP AUTHOR_ID; (4) verifyAuthoritativeResearchFsm does not assert metadata.slug; (5) validate*EventHistory relies on reasoning-records.ts for duplicate-revision checks. Verified: pnpm run build exit 0, pnpm exec tsc --noEmit exit 0, focused eslint on all 3 src/ files exit 0, pnpm exec vitest run test/core/research/ (14/14 files, 205/205 tests), and node bin/tspec.js change validate --all --strict (32/32 passed).
+*** [PASS] 2026-12-26T14:01:00.711Z Accepted by fsm-verifier
+:PROPERTIES:
+:ID: 8657a36b-0c0d-40db-9e79-8fef51c39196
+:SLUG: record-3
+:RESULT: pass
+:CRITERIA_SHA256: bc0a691688a32b499f959adaead6f3ac1cad6cd810373fc981a72d55aa74beb4
+:RECORDED_AT: 2026-12-26T14:01:00.711Z
+:RECORDER: fsm-verifier
+:END:
+Accepted by fsm-verifier after independent verification.
 * VERIFY 研究依赖闭包、反证与过期失效传播
 :PROPERTIES:
 :ID: f2006a0a-4412-46d3-a782-afebae0738fc
