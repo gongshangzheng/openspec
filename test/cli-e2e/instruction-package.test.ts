@@ -62,10 +62,14 @@ describe('packaged built-in Instruction pages', () => {
     const entries = tarListing.stdout.trim().split('\n').sort();
     expect(entries).toContain('package/package.json');
     expect(entries.filter((entry) => entry.startsWith('package/instructions/'))).toEqual([
+      'package/instructions/clarify.md',
       'package/instructions/role-contract/executor.md',
       'package/instructions/role-contract/planner.md',
       'package/instructions/role-contract/solo.md',
       'package/instructions/role-contract/verifier.md',
+      'package/instructions/specs.md',
+      'package/instructions/specs/review.md',
+      'package/instructions/task/criterion/script.md',
       'package/instructions/task/dependency.md',
       'package/instructions/task/dependency/example1.md',
       'package/instructions/task/next-runnable.md',
@@ -98,6 +102,11 @@ describe('packaged built-in Instruction pages', () => {
         hasChildren: false,
       },
       { key: 'role-contract', description: undefined, hasChildren: true },
+      {
+        key: 'specs',
+        description: 'Draft observable spec deltas using Requirements, Constraints, and Scenarios.',
+        hasChildren: true,
+      },
       { key: 'task', description: undefined, hasChildren: true },
     ]);
 
