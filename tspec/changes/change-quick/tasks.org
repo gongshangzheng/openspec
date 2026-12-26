@@ -131,13 +131,24 @@ Independent verification by change-quick-docs-verifier on HEAD 7bb37ebe (merge o
 :END:
 Accepted by change-quick-docs-verifier after independent verification.
 
-* TODO Add integration coverage for quick boundary and apply paths
+* VERIFY Add integration coverage for quick boundary and apply paths
 :PROPERTIES:
 :ID: b1e2c3d4-1111-4111-8111-000000000004
 :HANDLE: quick-boundary-integration-coverage
 :DEPENDS_ON: b1e2c3d4-1111-4111-8111-000000000003
+:DRIVER: orca
 :END:
 新增真实 CLI 集成/E2E 测试覆盖 quick 创建、JSON 形状、暂存/未暂存/未跟踪边界、仅已提交改动、FSM 状态节点增删与语法损坏区分、quick 解析错误 JSON 字段、校验失败零副作用、不存在或非 quick 拒绝以及有/无 delta 的非交互 apply。
 
 *** Criteria
 通过受影响定向测试与 ~pnpm build~、~tsc --noEmit~；测试断言包括 ~Scenario: 拒绝未暂存、已暂存或未跟踪的 src 与公共接口改动~、~Scenario: 仅已提交的历史改动不触发边界拒绝~、~Scenario: 拒绝新增或删除 FSM 状态节点~、~Scenario: quick --apply 通过后非交互同步归档~ 与全部 JSON 成功/失败场景；越界与校验失败前后全局规格/FSM/归档目录保持一致。
+** Evidences
+*** [PASS] 2026-12-26T16:33:59.301Z Completed unmocked integration coverage for quick boundary guard, JSON error shapes, and apply paths
+:PROPERTIES:
+:ID: 5bdabfe9-fb55-45d0-98f8-107e0c181846
+:SLUG: record-1
+:RESULT: pass
+:CRITERIA_SHA256: 8afe24897f8cb5f52ebbc873746e17c3120a594fe0061393b55bbaa722e87d24
+:RECORDED_AT: 2026-12-26T16:33:59.301Z
+:END:
+Fast-forwarded to local main a8fa819a (3/4 DONE) and audited test/cli-e2e/change-quick.test.ts against every Criterion of quick-boundary-integration-coverage. Added unmocked CLI E2E coverage for the remaining protected paths (skills/tspec/SKILL.md, packages/pkg/index.ts, pnpm-lock.yaml), quick_change_exists JSON error shape, staged global FSM syntax corruption returning quick_fsm_validation_failed rather than quick_boundary_violation, and quick_archive_failed JSON shape on archive destination collision with zero side effects on main specs, global FSM, active planning state, and archive dir. Replaced new URL(import.meta.url).pathname with fileURLToPath(import.meta.url) for cross-platform path hygiene. Verified: pnpm run build (pass), pnpm exec tsc --noEmit (pass), vitest 9/9 files 92/92 tests passed (change-quick 15/15, change-metadata-lifecycle 22/22, archive-atomicity 1/1, archive-org 7/7, sync 3/3, sync-native-org-specs 1/1, change-new-template-contract 4/4, skillssh-parity 3/3, skill-templates-parity 36/36), and node bin/tspec.js change validate --all --strict --no-cache (32 passed, 0 failed).

@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process';
 import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { afterEach, describe, expect, it } from 'vitest';
 import { ArchiveCommand } from '../../src/core/archive.js';
@@ -818,7 +819,7 @@ The system SHALL provide a rolled-back demo response.
     const validated = await cli(project, ['change', 'validate', 'org-summary', '--strict', '--no-cache']);
     expect(validated.exitCode, validated.stdout + validated.stderr).toBe(0);
 
-    const repoRoot = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..', '..');
+    const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
     const skillText = await fs.readFile(path.join(repoRoot, 'skills', 'tspec', 'SKILL.md'), 'utf-8');
     const schemaText = await fs.readFile(path.join(repoRoot, 'schemas', 'spec-driven-org', 'schema.yaml'), 'utf-8');
     expect(skillText).toContain('tspec change quick <name> [--summary <org>]');
@@ -831,5 +832,107 @@ The system SHALL provide a rolled-back demo response.
     expect(schemaText).toContain('src/');
     expect(schemaText).not.toContain('尚未实现');
     expect(schemaText).not.toMatch(/not yet implemented/i);
+  });
+
+  it('covers remaining protected paths, quick_change_exists, staged FSM corruption, and quick_archive_failed JSON shapes', async () => {
+    const project = await createProject();
+    const created = await cli(project, [
+      'change',
+      'quick',
+      'full-coverage',
+      '--summary',
+      'verify remaining boundary and JSON codes',
+      '--spec',
+      'demo',
+      '--json',
+    ]);
+    expect(created.exitCode, created.stdout + created.stderr).toBe(0);
+    const changeDir = path.join(project, 'tspec', 'changes', 'full-coverage');
+    const specPath = path.join(project, 'tspec', 'specs', 'demo', 'spec.org');
+    const globalFsmPath = path.join(project, 'tspec', 'fsms', 'demo.mmd');
+    const archiveDir = path.join(project, 'tspec', 'changes', 'archive');
+
+    const duplicate = await cli(project, [
+      'change',
+      'quick',
+      'full-coverage',
+      '--summary',
+      'duplicate',
+      '--json',
+    ]);
+    expect(duplicate.exitCode).toBe(1);
+    const duplicatePayload = parseJson(duplicate.stdout);
+    expect(duplicatePayload).toMatchObject({
+      change: null,
+      artifacts: [],
+      skipSpecs: false,
+      applied: false,
+      sync: null,
+      archive: null,
+    });
+    expect(duplicatePayload.status[0].code).toBe('quick_change_exists');
+
+    const validDelta = `#+TITLE: demo Specification Delta
+
+* MODIFIED Requirements
+
+** Requirement: Demo behavior
+The system SHALL provide a coverage-checked demo response.
+
+*** Scenario: Demo works
+- *WHEN* demo is requested
+- *THEN* it responds with coverage
+`;
+    await fs.writeFile(path.join(changeDir, 'specs', 'demo', 'spec.org'), validDelta, 'utf-8');
+
+    for (const relPath of ['skills/tspec/SKILL.md', 'packages/pkg/index.ts', 'pnpm-lock.yaml']) {
+      const target = path.join(project, ...relPath.split('/'));
+      await fs.mkdir(path.dirname(target), { recursive: true });
+      await fs.writeFile(target, 'protected\n', 'utf-8');
+      const rejected = await cli(project, ['change', 'quick', 'full-coverage', '--apply', '--json']);
+      expect(rejected.exitCode, relPath).toBe(1);
+      const payload = parseJson(rejected.stdout);
+      expect(payload, relPath).toMatchObject({ applied: false, sync: null, archive: null });
+      expect(payload.status[0].code, relPath).toBe('quick_boundary_violation');
+      expect(payload.status[0].message, relPath).toContain(relPath);
+      expect(await readOptional(specPath)).toBe(mainSpec);
+      expect(await readOptional(globalFsmPath)).toBe(baselineFsm);
+      expect(await listOptional(archiveDir)).toEqual([]);
+      await fs.rm(target);
+    }
+
+    const corruptedFsm = `%% tspec-fsm: mode=full slug=demo lifecycle=terminating
+stateDiagram-v2
+    [*] --> ;;;
+`;
+    await fs.writeFile(globalFsmPath, corruptedFsm, 'utf-8');
+    await git(project, ['add', 'tspec/fsms/demo.mmd']);
+    const stagedCorrupt = await cli(project, ['change', 'quick', 'full-coverage', '--apply', '--json']);
+    expect(stagedCorrupt.exitCode).toBe(1);
+    const corruptPayload = parseJson(stagedCorrupt.stdout);
+    expect(corruptPayload).toMatchObject({ applied: false, sync: null, archive: null });
+    expect(corruptPayload.status[0].code).toBe('quick_fsm_validation_failed');
+    expect(JSON.stringify(corruptPayload)).not.toContain('quick_boundary_violation');
+    expect(await readOptional(specPath)).toBe(mainSpec);
+    expect(await listOptional(archiveDir)).toEqual([]);
+    await git(project, ['restore', '--staged', 'tspec/fsms/demo.mmd']);
+    await git(project, ['checkout', '--', 'tspec/fsms/demo.mmd']);
+
+    const now = new Date();
+    const localDate = [
+      now.getFullYear(),
+      String(now.getMonth() + 1).padStart(2, '0'),
+      String(now.getDate()).padStart(2, '0'),
+    ].join('-');
+    const existingArchiveName = `${localDate}-full-coverage`;
+    await fs.mkdir(path.join(archiveDir, existingArchiveName), { recursive: true });
+    const collision = await cli(project, ['change', 'quick', 'full-coverage', '--apply', '--json']);
+    expect(collision.exitCode).toBe(1);
+    const collisionPayload = parseJson(collision.stdout);
+    expect(collisionPayload).toMatchObject({ applied: false, sync: null, archive: null });
+    expect(collisionPayload.status[0].code).toBe('quick_archive_failed');
+    expect(await readOptional(specPath)).toBe(mainSpec);
+    expect(await fs.readFile(path.join(changeDir, '.tspec.yaml'), 'utf-8')).toContain('state: planning');
+    expect(await listOptional(archiveDir)).toEqual([existingArchiveName]);
   });
 });
