@@ -1,10 +1,10 @@
-# Change metadata (.openspec.yaml)
+# Change metadata (.tspec.yaml)
 
 > The supported fields and validation rules for the metadata stored with each change.
 
 ## Location
 
-Each change keeps its metadata at `tspec/changes/<change-name>/.openspec.yaml`, next to its artifacts. Creating a change writes the file with `schema` and `created` filled in.
+Each change keeps its metadata at `tspec/changes/<change-name>/.tspec.yaml`, next to its artifacts. Creating a change writes the file with `schema` and `created` filled in.
 
 ## Fields
 
@@ -69,7 +69,7 @@ x-owner:
 
 ## Example
 
-A filled-in .openspec.yaml:
+A filled-in .tspec.yaml:
 
 ```yaml
 schema: spec-driven
