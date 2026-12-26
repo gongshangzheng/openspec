@@ -462,7 +462,7 @@ Independent verification by instructions-keys-verifier on HEAD/main 422eee3f (co
 :END:
 Accepted by instructions-keys-verifier after independent verification.
 
-* VERIFY 同步技能、schema 指令、Pi 集成与文档
+* DONE 同步技能、schema 指令、Pi 集成与文档
 :PROPERTIES:
 :ID: 69c4d926-de12-4ff8-be05-c6ec0ba59a9b
 :HANDLE: skills-schema-pi-docs
@@ -488,6 +488,25 @@ Accepted by instructions-keys-verifier after independent verification.
 :RECORDED_AT: 2026-12-26T16:32:46.740Z
 :END:
 Based on main (618dd6e4): updated src/core/templates/skill-templates.ts, regenerated skills/tspec/SKILL.md and parity hash in test/core/templates/skill-templates-parity.test.ts (~pnpm run build && pnpm run generate:skills && pnpm run regen:parity-hashes~), updated src/core/templates/workflows/router.ts, and updated docs-lab/reference/cli.md (change show, spec diff, instructions default output, spec scope row) so active guidance documents ~change show <slug...> [--actions] [--artifacts|--artifact <id,...>]~ (with READ for bodies), ~spec show --req~, ~spec diff <capability> --change <id>~, ~fsm show --state/--event~, ~task tree --depth~, parameterized ~task list~, ~task next~, ~task show~, and default one-line ~instructions <key>~ / ~{key, description}~ JSON without stale ~--section~, ~--diff~, ~hint/detailPath~, or retired task-reading commands. Confirmed schemas/spec-driven-org/schema.yaml and src/integrations/pi/adapter.ts are already clean. Updated stale default-instructions assertion in test/core/templates/review-template-guidance.test.ts. Verified: pnpm run build exit 0, pnpm exec tsc --noEmit exit 0, focused eslint on src/core/templates/skill-templates.ts and src/core/templates/workflows/router.ts exit 0, vitest 7/7 files 105/105 tests passed (skill-templates-parity 36/36, skillssh-parity 3/3, fsm-creation-guidance 3/3, review-template-guidance 17/17, command-definitions 9/9, pi-adapter 15/15, task-tree-and-cli-slimming 22/22), and ~tspec change validate --all --strict --no-cache~ (32/32 passed). Set :DRIVER: orca.
+*** [PASS] 2026-12-26T16:35:27.999Z Independent verification PASS on 8bc9decc (merge 49b113f6 / d0b4657b)
+:PROPERTIES:
+:ID: f2f108b6-ff6c-41be-8f53-6a1a5b7ec837
+:SLUG: record-2
+:RESULT: pass
+:CRITERIA_SHA256: b93802c67a6237714c557c535ed8efbd08783d16e80101ca3750886acedf8a18
+:RECORDED_AT: 2026-12-26T16:35:27.999Z
+:END:
+Independent verification by skills-docs-verifier on HEAD 8bc9decc (containing merge 49b113f6 and commit d0b4657b). Reviewed commit d0b4657b across docs-lab/reference/cli.md, skills/tspec/SKILL.md, src/core/templates/skill-templates.ts, src/core/templates/workflows/router.ts, test/core/templates/review-template-guidance.test.ts, test/core/templates/skill-templates-parity.test.ts, and tspec/changes/task-tree-and-cli-slimming/tasks.org, plus schemas/spec-driven-org/schema.yaml and src/integrations/pi/adapter.ts, against Criterion entry-14 and task-tree-and-cli-slimming specs. Verified: zero recommended references to retired commands/options (only explicit removal/rejection notices in schema.yaml:100 and cli.md:654,1609); active guidance uses task tree --depth, parameterized task list, task next, task show, change show <slug...> [--actions] [--artifacts|--artifact <id,...>] with READ for bodies, spec show --req, spec diff <capability> --change <id>, fsm show --state/--event, and default one-line instructions <key> / {key, description} JSON without duplicating tspec-cli-entity-discovery options; parity hash matches regenerated skills/tspec/SKILL.md; zero mocks in reviewed test files. Checks: pnpm run build exit 0 (pre-existing instruction-budget notice on task.criterion.script), pnpm exec tsc --noEmit exit 0, focused eslint on src/core/templates/skill-templates.ts and src/core/templates/workflows/router.ts exit 0, pnpm exec vitest run 6/6 files 90/90 tests passed (skill-templates-parity 36/36, skillssh-parity 3/3, fsm-creation-guidance 3/3, review-template-guidance 17/17, command-definitions 9/9, task-tree-and-cli-slimming 22/22), and node bin/tspec.js change validate --all --strict --no-cache 32/32 passed (0 failed).
+*** [PASS] 2026-12-26T16:35:28.156Z Accepted by skills-docs-verifier
+:PROPERTIES:
+:ID: 18975d4e-6034-47cc-8ac7-c46a33a6ab3e
+:SLUG: record-3
+:RESULT: pass
+:CRITERIA_SHA256: b93802c67a6237714c557c535ed8efbd08783d16e80101ca3750886acedf8a18
+:RECORDED_AT: 2026-12-26T16:35:28.156Z
+:RECORDER: skills-docs-verifier
+:END:
+Accepted by skills-docs-verifier after independent verification.
 
 * DONE 迁移旧任务读取与校验调用方
 :PROPERTIES:
