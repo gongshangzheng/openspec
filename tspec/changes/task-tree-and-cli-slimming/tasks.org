@@ -462,11 +462,12 @@ Independent verification by instructions-keys-verifier on HEAD/main 422eee3f (co
 :END:
 Accepted by instructions-keys-verifier after independent verification.
 
-* TODO 同步技能、schema 指令、Pi 集成与文档
+* VERIFY 同步技能、schema 指令、Pi 集成与文档
 :PROPERTIES:
 :ID: 69c4d926-de12-4ff8-be05-c6ec0ba59a9b
 :HANDLE: skills-schema-pi-docs
 :DEPENDS_ON: 1ba4ebef-8f3e-4876-85ee-e9da5cc536bb
+:DRIVER: orca
 :END:
 更新 ~skills/tspec/SKILL.md~、~src/core/templates/skill-templates.ts~、~schemas/spec-driven-org/schema.yaml~、~src/integrations/pi/adapter.ts~ 与 CLI 文档，改用三项任务读取命令与定向查询，移除已退役命令、选项和 ~task done~ 示例。
 ** Criteria
@@ -477,6 +478,16 @@ Accepted by instructions-keys-verifier after independent verification.
 :VERIFIER: intelligence
 :END:
 技能、schema 指令与 Pi 提示不再出现旧全局任务枚举、~task current~、~task graph~ 或 ~task done~，改为 ~task tree~、按任务的 ~task list~、~task next~、~task show~ 与验收命令；文档示例使用新默认行为与定向查询，并说明 ~--depth~、~--req~、~--actions~、~--state~ 与 ~--event~ 的按需展开以及 READ 的原文读取职责；指引语义键查询走 235 CLI 的 ~instructions <key>~，本包不定义其选项。验证场景：~Scenario: 任务只读入口帮助~、~Scenario: task next 使用短标识~、~Scenario: 默认一行与按需路径~、~Scenario: 默认目录输出~。
+** Evidences
+*** [PASS] 2026-12-26T16:32:46.740Z Synced skills, workflow router, parity hashes, and CLI reference docs to slimmed contracts
+:PROPERTIES:
+:ID: 95c3b220-f2d5-467e-8ad9-75df1d212bfb
+:SLUG: record-1
+:RESULT: pass
+:CRITERIA_SHA256: b93802c67a6237714c557c535ed8efbd08783d16e80101ca3750886acedf8a18
+:RECORDED_AT: 2026-12-26T16:32:46.740Z
+:END:
+Based on main (618dd6e4): updated src/core/templates/skill-templates.ts, regenerated skills/tspec/SKILL.md and parity hash in test/core/templates/skill-templates-parity.test.ts (~pnpm run build && pnpm run generate:skills && pnpm run regen:parity-hashes~), updated src/core/templates/workflows/router.ts, and updated docs-lab/reference/cli.md (change show, spec diff, instructions default output, spec scope row) so active guidance documents ~change show <slug...> [--actions] [--artifacts|--artifact <id,...>]~ (with READ for bodies), ~spec show --req~, ~spec diff <capability> --change <id>~, ~fsm show --state/--event~, ~task tree --depth~, parameterized ~task list~, ~task next~, ~task show~, and default one-line ~instructions <key>~ / ~{key, description}~ JSON without stale ~--section~, ~--diff~, ~hint/detailPath~, or retired task-reading commands. Confirmed schemas/spec-driven-org/schema.yaml and src/integrations/pi/adapter.ts are already clean. Updated stale default-instructions assertion in test/core/templates/review-template-guidance.test.ts. Verified: pnpm run build exit 0, pnpm exec tsc --noEmit exit 0, focused eslint on src/core/templates/skill-templates.ts and src/core/templates/workflows/router.ts exit 0, vitest 7/7 files 105/105 tests passed (skill-templates-parity 36/36, skillssh-parity 3/3, fsm-creation-guidance 3/3, review-template-guidance 17/17, command-definitions 9/9, pi-adapter 15/15, task-tree-and-cli-slimming 22/22), and ~tspec change validate --all --strict --no-cache~ (32/32 passed). Set :DRIVER: orca.
 
 * DONE 迁移旧任务读取与校验调用方
 :PROPERTIES:
