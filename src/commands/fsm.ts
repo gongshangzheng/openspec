@@ -264,36 +264,34 @@ export async function fsmShowCommand(name: string, options: FsmShowOptions = {})
       .filter((event): event is string => event !== undefined)
   );
   if (stateFilter !== undefined && !stateIds.has(stateFilter)) {
-    throw new Error(
-      `Unknown state '${stateFilter}'. Available states: ${[...stateIds].join(', ')}`
-    );
+    const availableStates = stateIds.size > 0 ? [...stateIds].join(', ') : '(none)';
+    throw new Error(`Unknown state '${stateFilter}'. Available states: ${availableStates}`);
   }
   if (eventFilter !== undefined && !eventNames.has(eventFilter)) {
-    throw new Error(
-      `Unknown event '${eventFilter}'. Available events: ${[...eventNames].join(', ')}`
-    );
+    const availableEvents = eventNames.size > 0 ? [...eventNames].join(', ') : '(none)';
+    throw new Error(`Unknown event '${eventFilter}'. Available events: ${availableEvents}`);
   }
 
   const filtersActive = Boolean(stateFilter || eventFilter);
   const filteredTransitions = parsed.model.transitions.filter((transition) => {
-        if (stateFilter && transition.from !== stateFilter && transition.to !== stateFilter) {
-          return false;
-        }
-        if (eventFilter && transition.event !== eventFilter) {
-          return false;
-        }
-        return true;
-      });
+    if (stateFilter && transition.from !== stateFilter && transition.to !== stateFilter) {
+      return false;
+    }
+    if (eventFilter && transition.event !== eventFilter) {
+      return false;
+    }
+    return true;
+  });
 
-  const filteredStates = !stateFilter && !eventFilter
-      ? parsed.model.states
-      : eventFilter
-        ? parsed.model.states.filter((state) =>
-            filteredTransitions.some(
-              (transition) => transition.from === state.id || transition.to === state.id
-            )
+  const filteredStates = !filtersActive
+    ? parsed.model.states
+    : eventFilter
+      ? parsed.model.states.filter((state) =>
+          filteredTransitions.some(
+            (transition) => transition.from === state.id || transition.to === state.id
           )
-        : parsed.model.states.filter((state) => state.id === stateFilter);
+        )
+      : parsed.model.states.filter((state) => state.id === stateFilter);
 
   const includeTransitions = filtersActive;
   const output: FsmShowOutput = {
