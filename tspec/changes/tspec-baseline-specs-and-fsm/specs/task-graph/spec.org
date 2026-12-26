@@ -21,18 +21,26 @@
 
 ** Requirement: 可选 :FILES: 写范围提示
 
-叶任务的 ~:FILES:~ SHALL 可省略。省略 ~:FILES:~、声明 glob 或绝对路径而无法证明写范围不相交时，波次计算 SHALL 将该任务视为与其他任务冲突并排入后续波次；并行工作树中的任务可声明粗粒度目录或模块范围。系统 SHALL NOT 把任务图缓存写入仓库内的 ~task-graph.json~。
+叶任务的 ~:FILES:~ SHALL 可省略。没有写域声明的可启动执行叶 SHALL 在波次中标记为需要独占 Worktree，缺省本身不阻塞或串行化该叶；任务依赖和资源冲突继续适用。同一共享 Worktree 内存在重叠或无法证明互斥的声明时，波次 SHALL 分开安排；非法声明 SHALL 报错。系统 SHALL NOT 把任务图缓存写入仓库内的 ~task-graph.json~。
 
-*** Scenario: 无 :FILES: 的串行任务
-- *GIVEN* 一个只有一个可推进叶任务且该任务未声明 ~:FILES:~ 的变更
+*** Scenario: 无写域声明的并行候选各需独占树
+- *GIVEN* 两个无依赖或资源冲突的可推进执行叶均省略写域声明
 - *WHEN* 用户执行 ~tspec task next --runnable --waves --change <name> --json~
-- *THEN* 该任务出现在波次结果的某个 ~waves~ 条目的 ~tasks~ 中，条目字段为 ~id~、~title~ 与 ~state~，条目所在波次由 ~index~ 标识
+- *THEN* 两个叶可出现在同一波，每项均标出需要独占 Worktree；查询不创建 Worktree 或修改任务状态
 - *AND* 仓库内不产生或读取 ~task-graph.json~
 
 *** Scenario: 并行候选的写范围冲突
-- *GIVEN* 同一波次有两个候选任务，其中至少一个省略 ~:FILES:~ 或声明与另一个重叠的范围
+- *GIVEN* 两个候选任务声明了同一共享 Worktree 中重叠或无法证明互斥的范围
 - *WHEN* 用户执行 ~tspec task next --runnable --waves --change <name> --json~
 - *THEN* 两个候选不共享同一波次，无法证明不相交的一方进入后续波次
+
+** Requirement: Task 派发属性使用统一字段定义
+
+Task 的 ~Properties~ SHALL 支持 Torcho 派发定义中的全部可持久化项级字段，包括 ~fork~、~to~ 与 ~worktree~，使用其类型、互斥组和 Org 映射。授权的属性写入 SHALL 整体校验候选值再提交，保留结构化值及未改字段；身份、状态、依赖和本次调用控制 SHALL 继续由各自入口维护。读取 SHALL 保持 Task 作用域；属性 MAY 被 Core 用作后续派发输入，本身不发起执行或授予权限。
+
+*** Scenario: 派发属性按类型写入且无运行副作用
+- *WHEN* 规划者先保存 ~fork~ 和 ~worktree~，再尝试写入冲突的 ~to~、非法类型或受保护的任务身份字段
+- *THEN* 合法声明可定向读回；非法修改无部分写入，任务状态、已有运行快照与队列保持原样
 
 ** Requirement: 默认 leaf-v1 与显式 workflow-v1 任务模型
 

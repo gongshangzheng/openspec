@@ -173,3 +173,4 @@ dist-bin/
 
 # Derived Org task graph cache (rebuilt from tasks.org on read/write)
 openspec/changes/**/task-graph.json
+/tspec/plans/

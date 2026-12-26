@@ -82,6 +82,18 @@ CLI SHALL 从同一动词定义派生单数实体域、目标数量、互斥参�
 - *WHEN* 在离线环境列出 ~task~ 和 ~task.dependency~ 的直属指引，再逐页查询四个设计键
 - *THEN* 默认只返回各页描述，~--content~ 仅显示选中正文，依赖页明确指向 ~tspec instructions task.dependency.example1 --content~ 且不展开示例
 
+** Requirement: 派发属性使用统一 Task 子域
+
+~tspec task property~ SHALL 提供 ~list <task> [<key...>]~、~set <task> --input <json>~ 和 ~unset <task> <key...>~，均显式指定 ~--change~，并支持 ~--json~ 输出。~set~ 以对象合并指定字段，~unset~ 删除指定字段，两个动作均以单 Task 为原子边界。帮助和 ~instructions task.property --content~ SHALL 引导调用者按共享派发字段定义选择属性。~list~ SHALL 只投影该 Task 的可见派发属性，普通任务读面不返回抽屉或另设派发属性展开选项。
+
+*** Scenario: Task 属性命令可发现且限于所选字段
+- *WHEN* 用户从 ~task --help~ 找到 ~property~，设置 ~{"fork":"blue-fox","worktree":"new"}~，定向列表后再移除 ~fork~
+- *THEN* 帮助和补全列出同一组动词，设置与移除返回当前 Task 的操作结果，定向列表仅返回请求的已声明字段；普通 ~task show~ 仍省略属性
+
+*** Scenario: Task 属性拒绝受保护字段与不合法组合
+- *WHEN* 用户尝试同时持久化互斥的 ~to~ 和 ~fork~、设置身份或并写确认，或使用没有编辑权限的会话调用 ~set~
+- *THEN* CLI 拒绝且文件保持原样，不启动或改绑任何 Agent
+
 ** Requirement: 三层帮助与极简 Skill 发现链
 
 tspec SHALL 以极简 Skill、根帮助、域帮助和叶子帮助构成单一发现链：Skill 只声明职责、开始入口和下钻入口，不内嵌参数大全、流程手册或裸 ~hc~ 推荐；根帮助按 scope 一行一域并保留关键动词；域帮助只列本域命令与一条叶子帮助下钻提示；叶子帮助给出最短语法、必要参数和短例子。帮助文本与示例 SHALL 由命令定义源生成，不得手抄第二份命令表；Task 示例必须使用稳定语义句柄占位和显式 ~--change~，不得把位置号写成持久句柄。

@@ -8,6 +8,12 @@
 
 * Architecture & Module Breakdown
 
+** Task 派发属性与波次
+
+Task 的 Org 抽屉保存显式声明；属性读取器按 Torcho 提供的派发字段定义解码为项级配置。字段定义覆盖稳定键、Org 键、类型与互斥组。规范化的 Task 配置可通过只读图接口被 Core 消费，具体绑定和准入由 Core 完成。~tspec task property~ 归 ~tspec-cli-entity-discovery~。普通任务查询不展开抽屉。~task split~ 保留原 Task 身份，但子项不继承执行配置。
+
+波次计算将缺声明的执行叶标记为独占检出候选，因此缺声明不参与共享写域冲突；依赖与独占资源仍参与同一计算。Core 发回实际 Worktree 绑定，tspec 读取不创建树。显式声明无效时返回诊断，不能通过去掉波次门禁放行。
+
 ** 本次落盘的路径与职责
 
 - ~tspec/changes/tspec-baseline-specs-and-fsm/proposal.org~：动机、范围、影响与开放问题。

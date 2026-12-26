@@ -10,6 +10,13 @@
 :END:
 把本变更 specs/ 下的六项 delta 规格归档到 tspec/specs/，形成 Change 生命周期、Task 图与可选 :FILES:、submit/accept/reject 与 VERIFY 状态机、Decision 节点、单一 skill 与 CLI/JSON 接口、可选 FSM 创建规则的首版基线。
 ** Criteria
+*** 派发属性与波次
+:PROPERTIES:
+:ID: 6980bf40-4299-41d9-9aa9-e694d68d83f6
+:SLUG: dispatch-properties-waves
+:VERIFIER: intelligence
+:END:
+在 Windows CI、macOS 和 Linux 的独立规划根核对字段编解码、错误回滚和波次投影。覆盖 ~Scenario: 派发属性按类型写入且无运行副作用~、~Scenario: 无写域声明的并行候选各需独占树~ 和 ~Scenario: 并行候选的写范围冲突~。
 *** 命令作用域和验收目标数量
 :PROPERTIES:
 :ID: be0ecf78-689b-5e5e-a332-05259024a32d

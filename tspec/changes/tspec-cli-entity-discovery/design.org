@@ -462,6 +462,7 @@ Startable: 3 → 4
 |---|---|---|---|---|---|
 | ~tspec task dependency~ | 任务前置关系 | Task 子域；未实现 | 新增 | ~list/add/remove/set <task>~ | 取代 ~task edit --depends-on~；~list~ 支持 ~--expand~ 和 ~--reverse~ |
 | ~tspec task tag~ | 按任务管理标签 | Task 子域；未实现 | 新增 | ~list/add/remove/set <task>~ | ~task tree --tag <slug>~ 查询显式成员 |
+| ~tspec task property~ | 按任务编辑派发属性 | Task 子域；未实现 | 新增 | ~list <task> [<key...>]~、~set <task> --input <json>~、~unset <task> <key...>~，均显式带 ~--change~ | ~task.property~ 说明字段与示例；不从 ~task show~ 重复提供属性展开 |
 | ~tspec spec diff~ | ~task-tree-and-cli-slimming~ | Spec 域；未实现 | 替代 ~change show --diff~ | ~tspec spec diff <capability> --change <slug> [--json]~ | 同一规划根内按 Requirement 对照指定能力的主规格与增量。旧选项报错，不注册别名 |
 | ~tspec change new~ | 233 规划、~tspec-change-new~ 候选与共用决策 | Change 创建；主线未实现（当前报 ~unknown_command~） | 候选迁移入口，交互归 235 | ~tspec change new <name>~（默认零写盘提示）与 ~tspec change new <name> --clarified~（创建） | 235 拥有交互规范；~change-new-command~ 迁移代码与删旧组，~change-new-template-contract~ 负责创建机制、模板与回滚并需修订裸调用直接建目录场景 |
 | ~tspec change new --artifacts~ | ~change-new-template-contract~ | Change 创建选项；未实现规划候选 | 候选新增选项（归属 233 包） | 同 ~change new~ 命令定义中的声明选项 | 本设计只要求进入帮助与定义源；模板生成和失败回滚场景由该包验收 |
@@ -509,7 +510,7 @@ Startable: 3 → 4
 | ~instructions~ | 展开完整 rules、template、context 和 task 详情 | 单键默认只返回描述，~--content~ 只读单页 | ~--json~ 只改编码；~--change~ 按键的上下文要求校验 |
 | ~task next~ | 展开完整属性抽屉、派发声明与层级元数据 | 默认只返回选出的下一任务短投影与动作提示 | 需要完整字段时由任务字段参数显式指定（与 ~task show~ 共用定义） |
 | ~task tree~ | 展开完整 UUID、抽屉与层级详情 | ~--depth <n>~ 与可选子树句柄控制范围 | ~remove-full-flags~ 提议的 ~--identity-ids~、~--hierarchy~ 具名字段参数 |
-| ~task show~ | 展开完整 UUID、完整抽屉、派发声明与层级 | ~--sections verification~ 查验收摘要并提供唯一 review 句柄发现入口；~--criterion~ 与 ~--evidence~ 只返回选中标题和 Org 正文；其他正文段用具名小节 | ~--identity-ids~、~--dispatch~、~--hierarchy~ 按需显式组合，禁止恢复 ~--full~ 别名；选择器不与 ~--sections~ 混用 |
+| ~task show~ | 展开完整 UUID、完整抽屉、派发声明与层级 | ~--sections verification~ 查验收摘要并提供唯一 review 句柄发现入口；~--criterion~ 与 ~--evidence~ 只返回选中标题和 Org 正文；其他正文段用具名小节 | 派发属性仅用 ~task property list~；其余具名选项不恢复 ~--full~ 别名；选择器不与 ~--sections~ 混用 |
 | ~change validate~ | 跳过增量快照复用，重跑模型、图与增量检查 | ~--no-cache~ 专用选项（~--strict~ 仍只控制严格级别） | 同左；机器从 JSON 的 ~incremental~ 域状态确认实际是否重算 |
 | ~spec validate~ | 只注册并传递标志，主规格校验不读取、无缓存可绕 | 直接删除该选项；默认运行即检查全部所选规格 | 主规格本身全量检查，无需缓存绕过参数 |
 

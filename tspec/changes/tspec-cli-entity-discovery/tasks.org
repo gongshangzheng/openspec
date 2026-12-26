@@ -53,6 +53,13 @@
 :VERIFIER: intelligence
 :END:
 验证 ~Scenario: 制品正文统一标注为 Org~。比对创建和编辑帮助、指引与模板，用含多行列表和链接的正文核对直接传参与 JSON 输入的结果。
+*** Task 派发属性
+:PROPERTIES:
+:ID: 28efe995-e678-4457-9fee-08614883169f
+:SLUG: task-dispatch-properties
+:VERIFIER: intelligence
+:END:
+接入共享字段定义并验证 ~Scenario: Task 属性命令可发现且限于所选字段~ 与 ~Scenario: Task 属性拒绝受保护字段与不合法组合~。对照 CLI、补全和 ~task.property~，在 Windows CI、macOS 与 Linux 核对 Worktree 字段与文本、JSON 投影。
 *** 帮助层级与命令注册一致性
 :PROPERTIES:
 :ID: b225aea8-3c4e-5d66-8e7d-ce2ed0af1746

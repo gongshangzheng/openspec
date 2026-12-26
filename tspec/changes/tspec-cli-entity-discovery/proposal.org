@@ -8,6 +8,7 @@
 
 * What Changes
 
+- 新增 ~tspec task property~ 作为派发属性的统一查询与编辑子域。沿用 Torcho 的项级字段定义，普通 Task 查询不展开抽屉。
 - FSM 域公开 ~create~、~edit~、~rename~、~remove~ 四个写命令，均须显式指定 ~--change~。编辑帮助使用 ~--body <mermaid>~，只接收完整图正文，身份与引用表由工具维护。
 - 编辑时区分机器已有身份和事件已发布。~remove~ 与删除状态或事件的 ~edit~ 先列引用并拒绝，再以 ~--force~ 确认同一删除。帮助、补全、文本和 JSON 均区分确认删除与发布全局变更。
 - 在 FSM 域提供 ~tspec fsm rename <old-slug> <new-slug> --change <change>~，帮助和输出明确本次仅改指定变更，列出可见的跨变更引用位置。UUID 绑定、成功归档发布和其他变更延迟更新的规则归 ~tspec-baseline-specs-and-fsm~。
