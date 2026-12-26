@@ -108,7 +108,7 @@ Accepted by verify-state-verifier after independent verification.
 :VERIFIER: intelligence
 :END:
 含 ~VERIFY~ 叶任务的清单在内部任务图只读接口、SVG 与 HTML 投影中都有独立的 ~VERIFY~ 标签与样式，与 ~DOING~、~DONE~ 可区分，节点状态取自同一份清单快照；~pnpm exec vitest run test/core/org-task-graph-svg.test.ts test/core/org-task-graph-html.test.ts test/core/org-task-graph.test.ts~ 与 ~pnpm exec tsc --noEmit~ 通过。
-** VERIFY 更新 schema 与任务模板说明
+** DONE 更新 schema 与任务模板说明
 :PROPERTIES:
 :ID: 81793b40-4cd3-4118-8ee9-772ca29d3c53
 :HANDLE: schema-template-verify-docs
@@ -135,6 +135,25 @@ Accepted by verify-state-verifier after independent verification.
 :RECORDED_AT: 2026-12-26T16:45:34.071Z
 :END:
 Updated ~schemas/spec-driven-org/schema.yaml~ (tasks and apply instructions) and ~schemas/spec-driven-org/templates/tasks.org~ to document ~tspec task submit~, ~tspec task accept~, and ~tspec task reject --criterion <slug> --reason "<why>"~ with Core-bound independent recorders distinct from ~:DRIVER:~, removing the ~task done~ reference and self-reported ~--recorder~ guidance on ~accept~/~reject~. Retained the established canonical directive ~#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED~ matching ~NATIVE_TODO_DIRECTIVE_VALUE~, ~NATIVE_STATE_DIRECTIVE~, ~editors/emacs/openspec.el~, ~emacs-task-states-parity.test.ts~, and accepted wave-1 leaf ~4ff841b8~. Added unmocked contract test in ~test/core/templates/schema-template-contract.test.ts~. No ~src/~ or ~skill-templates.ts~ edits required. Verified: ~pnpm run build~ (exit 0), ~pnpm exec tsc --noEmit~ (exit 0), vitest 6/6 files 57/57 tests passed (~schema-template-contract~, ~emacs-task-states-parity~, ~org-schema-markup-instructions~, ~review-template-guidance~, ~task-tree-and-cli-slimming~, ~org-emphasis~), and ~node bin/tspec.js change validate --all --strict --no-cache~ (32/32 passed).
+**** [PASS] 2026-12-26T16:46:29.653Z Independent verifier (verify-docs-verifier) pass on e7fc7928 (51d003f9)
+:PROPERTIES:
+:ID: 34dc4108-b150-43a4-bf79-ad305f1d6807
+:SLUG: record-2
+:RESULT: pass
+:CRITERIA_SHA256: c99b2d494903ba9c79a3b262b51de5cdda53654d92b106f7bb2f5f79653a66d5
+:RECORDED_AT: 2026-12-26T16:46:29.653Z
+:END:
+Independent verification by verify-docs-verifier on HEAD e7fc7928 (merge of 51d003f9). Reviewed 51d003f9 across schemas/spec-driven-org/schema.yaml, schemas/spec-driven-org/templates/tasks.org, test/core/templates/schema-template-contract.test.ts, and tspec/changes/task-verify-state/tasks.org against Criterion entry-6 of 81793b40 and task-verify-state specs. Confirmed zero mocks in both test files, zero task done references, zero --recorder guidance on ~tspec task accept~ or ~tspec task reject~ (remaining --recorder on schema.yaml:104 is only for ~tspec task evidence --stage independent~), and clear documentation of ~tspec task submit~, ~tspec task accept~, ~tspec task reject --criterion <slug> --reason "<why>"~, ~:DRIVER:~, and Core-bound independent recorders. Non-blocking note: canonical ~#+TODO:~ directive retains ABORTED on the closed side matching NATIVE_TODO_DIRECTIVE_VALUE, emacs-task-states-parity.test.ts, and accepted leaf 4ff841b8, whereas older task-verify-state proposal/spec/task text wrote ABORTED before the pipe. Verified: pnpm run build exit 0, pnpm exec tsc --noEmit exit 0, vitest 2/2 files 7/7 tests passed (schema-template-contract 5/5, emacs-task-states-parity 2/2), and ~tspec change validate --all --strict --no-cache~ (32 passed, 0 failed).
+**** [PASS] 2026-12-26T16:46:29.810Z Accepted by verify-docs-verifier
+:PROPERTIES:
+:ID: bfbf00f3-36bc-405c-b441-696e59100fbe
+:SLUG: record-3
+:RESULT: pass
+:CRITERIA_SHA256: c99b2d494903ba9c79a3b262b51de5cdda53654d92b106f7bb2f5f79653a66d5
+:RECORDED_AT: 2026-12-26T16:46:29.810Z
+:RECORDER: verify-docs-verifier
+:END:
+Accepted by verify-docs-verifier after independent verification.
 ** TODO CLI 增加 submit/accept/reject 并删除 task done
 :PROPERTIES:
 :ID: 3ac45327-ecd2-46b3-a53a-cbb399652e52
