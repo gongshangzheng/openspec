@@ -242,12 +242,23 @@ Independent verification by guidance-docs-verifier on HEAD 1093fde7178006bf41c38
 :END:
 Accepted by guidance-docs-verifier after independent verification.
 
-* TODO 清理退役命令与输出投影契约测试
+* VERIFY 清理退役命令与输出投影契约测试
 :PROPERTIES:
 :ID: 7a2e6b9c-4d5f-4c1a-b3e7-8f4d1a6c3b76
 :HANDLE: retired-command-contract-tests
 :DEPENDS_ON: 6f1d5a8b-3c4e-4b9f-a2d6-7e3c9f5b2a65
+:DRIVER: orca
 :END:
 补齐读取命令拒绝 ~--full~、任务具名字段、~change validate --no-cache~、~spec validate~ 拒绝无效 ~--full~ 与 ~--no-cache~、~task done~ 未知命令、~task graph~ 与顶层 ~graph~ 区分，以及 Windows 路径下的定向读取测试。
 ** Criteria
 每个场景断言对应输出或非零退出，只读命令执行前后仓库文件无变化；Windows 路径下 ~spec show~ 与 ~task show~ 使用 ~path.join~ 期望值并通过；~task done~ 与 ~task graph~ 作为未知命令非零退出，顶层 ~tspec graph --no-open~ 仍可启动；~spec validate --no-cache~ 以未知选项退出而不是空操作成功。验证场景：~Scenario: 读取命令拒绝 --full~、~Scenario: task done 作为未知命令被拒绝~、~Scenario: 独立验收路径保持可用~、~Scenario: 已退役任务图与顶层图区分~、~Scenario: 主规格校验不引入空操作选项~。
+** Evidences
+*** [PASS] 2026-12-26T16:09:19.140Z Closed retired-command, no-op spec validate, and cross-platform path.join contract test gaps for 7a2e6b9c
+:PROPERTIES:
+:ID: 6444b170-6a75-4c2f-af7e-a1db2fa0b7c8
+:SLUG: record-1
+:RESULT: pass
+:CRITERIA_SHA256: 3f9927c41f5b7692bcb6ba0bdb18e1fd8aceb04ac3b5e866b9f98a352170c6ee
+:RECORDED_AT: 2026-12-26T16:09:19.140Z
+:END:
+Fast-forwarded branch from af276c2d to main 182e3605 (after e76a1d0a accepted 6f1d5a8b as DONE). Confirmed zero legacy --full compatibility fallbacks in src/ (only automation show retains --full), zero done or task graph registration in src/cli/ (top-level graph remains), spec validate omits --full and --no-cache, and zero mocks across all cited contract test files (task-tree-and-cli-slimming, graph, org-task-acceptance, validate-incremental, command-definitions). Expanded test/cli-e2e/task-tree-and-cli-slimming.test.ts to: (1) reject task done alongside current and graph (asserting unknown_command in JSON, absence from task --help, and unchanged tasks.org/changeDir); (2) add instructions proposal --full and spec validate --no-cache (text and JSON) to the rejection matrix with proposal.org/spec.org/tasks.org/changeDir immutability assertions; and (3) add cross-platform path.join diagnostics tests for spec show (CLI JSON and cwd-based SpecCommand) and task show (missing selector and missing tasks.org) using realpathSync.native(workspace) plus targeted reads with zero file mutation. Baseline vitest passed 8/8 files (82/82 tests): graph.test.ts, org-task-acceptance.test.ts, validate-incremental.test.ts, task-tree-and-cli-slimming.test.ts, command-definitions.test.ts, fsm-and-spec-query.test.ts, change-command.show-validate.test.ts, spec-command.security.test.ts. Post-edit checks passed: pnpm run build (exit 0), pnpm exec tsc --noEmit (exit 0), pnpm exec eslint test/cli-e2e/task-tree-and-cli-slimming.test.ts (exit 0), pnpm exec vitest run test/cli-e2e/task-tree-and-cli-slimming.test.ts (1/1 file, 19/19 tests), and node bin/tspec.js change validate --all --strict --no-cache (32/32 passed).

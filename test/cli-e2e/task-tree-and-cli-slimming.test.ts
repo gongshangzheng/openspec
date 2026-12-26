@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { promises as fs } from 'node:fs';
+import { promises as fs, realpathSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { SpecCommand } from '../../src/commands/spec.js';
 import { loadProjectedOrgTaskGraph } from '../../src/core/org-task-graph.js';
 import { runCLI } from '../helpers/run-cli.js';
 
@@ -268,11 +269,15 @@ describe('task tree and compact read contracts', () => {
     expect(full.stdout).toContain(UUID_A1);
   });
 
-  it('rejects global task list, current, and graph while read-only help lists next, tree, list, and show', async () => {
+  it('rejects global task list, current, graph, and done while read-only help lists next, tree, list, and show', async () => {
     const before = await fs.readFile(tasksPath);
-    for (const action of ['current', 'graph']) {
+    const filesBefore = await fs.readdir(changeDir);
+    for (const action of ['current', 'graph', 'done']) {
       const result = await cli(['task', action, '--change', 'demo']);
       expect(result.exitCode, action).not.toBe(0);
+      const jsonResult = await cli(['task', action, '--change', 'demo', '--json']);
+      expect(jsonResult.exitCode, `${action} --json`).toBe(1);
+      expect(JSON.parse(jsonResult.stdout).status[0]?.code, `${action} --json`).toBe('unknown_command');
     }
     for (const args of [
       ['task', 'list'],
@@ -292,8 +297,9 @@ describe('task tree and compact read contracts', () => {
     for (const name of ['next', 'tree', 'list', 'show']) {
       expect(help.stdout).toMatch(new RegExp(`^  ${name}(?:\\s|$)`, 'm'));
     }
-    expect(help.stdout).not.toMatch(/^\s+(current|graph)\b/m);
+    expect(help.stdout).not.toMatch(/^\s+(current|graph|done)\b/m);
     expect(await fs.readFile(tasksPath)).toEqual(before);
+    expect(await fs.readdir(changeDir)).toEqual(filesBefore);
   });
 
   it('lists direct Criteria and Evidences entries without altering task tree depth, leaf count, or graph', async () => {
@@ -794,8 +800,11 @@ describe('task tree and compact read contracts', () => {
 
   it('rejects full expansion and cache-bypass aliases on read and validation surfaces', async () => {
     const specFile = path.join(workspace, 'tspec', 'specs', 'cap', 'spec.org');
+    const proposalFile = path.join(changeDir, 'proposal.org');
     const specBefore = await fs.readFile(specFile);
+    const proposalBefore = await fs.readFile(proposalFile);
     const tasksBefore = await fs.readFile(tasksPath);
+    const filesBefore = await fs.readdir(changeDir);
 
     const cases: Array<{ args: string[]; expectedFlag: string }> = [
       { args: ['task', 'tree', '--full', '--change', 'demo', '--json'], expectedFlag: '--full' },
@@ -804,6 +813,8 @@ describe('task tree and compact read contracts', () => {
       { args: ['change', 'show', 'demo', '--full', '--json'], expectedFlag: '--full' },
       { args: ['spec', 'show', 'cap', '--full', '--json'], expectedFlag: '--full' },
       { args: ['fsm', 'show', 'flow', '--full', '--json'], expectedFlag: '--full' },
+      { args: ['instructions', 'proposal', '--change', 'demo', '--full'], expectedFlag: '--full' },
+      { args: ['instructions', 'proposal', '--change', 'demo', '--full', '--json'], expectedFlag: '--full' },
       { args: ['change', 'validate', 'demo', '--full'], expectedFlag: '--full' },
       { args: ['change', 'validate', 'demo', '--full', '--json'], expectedFlag: '--full' },
       { args: ['change', 'validate', 'demo', '--cache'], expectedFlag: '--cache' },
@@ -815,6 +826,8 @@ describe('task tree and compact read contracts', () => {
       { args: ['spec', 'validate', 'cap', '--no-scenarios', '--json'], expectedFlag: '--no-scenarios' },
       { args: ['spec', 'validate', 'cap', '--full'], expectedFlag: '--full' },
       { args: ['spec', 'validate', 'cap', '--full', '--json'], expectedFlag: '--full' },
+      { args: ['spec', 'validate', 'cap', '--no-cache'], expectedFlag: '--no-cache' },
+      { args: ['spec', 'validate', 'cap', '--no-cache', '--json'], expectedFlag: '--no-cache' },
     ];
 
     for (const { args, expectedFlag } of cases) {
@@ -829,7 +842,72 @@ describe('task tree and compact read contracts', () => {
     }
 
     expect(await fs.readFile(specFile)).toEqual(specBefore);
+    expect(await fs.readFile(proposalFile)).toEqual(proposalBefore);
     expect(await fs.readFile(tasksPath)).toEqual(tasksBefore);
+    expect(await fs.readdir(changeDir)).toEqual(filesBefore);
+  });
+
+  it('uses native path.join expectations for spec show and task show diagnostics without mutating files', async () => {
+    const canonicalWorkspace = realpathSync.native(workspace);
+    const specFile = path.join(workspace, 'tspec', 'specs', 'cap', 'spec.org');
+    const specsBefore = await fs.readdir(path.join(workspace, 'tspec', 'specs'));
+    const specBefore = await fs.readFile(specFile);
+    const tasksBefore = await fs.readFile(tasksPath);
+    const filesBefore = await fs.readdir(changeDir);
+
+    const specMissing = await cli(['spec', 'show', 'missing-cap', '--json']);
+    expect(specMissing.exitCode).toBe(1);
+    expect(JSON.parse(specMissing.stdout).status[0]?.message).toContain(
+      path.join(canonicalWorkspace, 'tspec', 'specs', 'missing-cap', 'spec.org')
+    );
+
+    const specOne = await cli(['spec', 'show', 'cap', '--req', 'Auth login', '--json']);
+    expect(specOne.exitCode, specOne.stdout + specOne.stderr).toBe(0);
+    expect(JSON.parse(specOne.stdout).requirementCount).toBe(1);
+
+    const originalCwd = process.cwd();
+    try {
+      process.chdir(workspace);
+      await expect(new SpecCommand().show('missing-cap')).rejects.toThrow(
+        path.join('tspec', 'specs', 'missing-cap', 'spec.org')
+      );
+    } finally {
+      process.chdir(originalCwd);
+    }
+
+    const taskMissing = await cli(['task', 'show', 'missing-leaf', '--change', 'demo', '--json']);
+    expect(taskMissing.exitCode).toBe(1);
+    expect(JSON.parse(taskMissing.stdout).status[0]?.message).toContain(
+      path.join(canonicalWorkspace, 'tspec', 'changes', 'demo', 'tasks.org')
+    );
+
+    const emptyChangeDir = path.join(workspace, 'tspec', 'changes', 'missing-tasks-demo');
+    await write(
+      path.join(emptyChangeDir, '.tspec.yaml'),
+      [
+        'schema: spec-driven-org',
+        'id: 00000000-0000-4000-8000-000000000003',
+        'slug: missing-tasks-demo',
+        'state: active',
+        'created: 2026-01-01',
+        '',
+      ].join('\n')
+    );
+    const missingTasks = await cli(['task', 'show', 'top-a', '--change', 'missing-tasks-demo', '--json']);
+    expect(missingTasks.exitCode).toBe(1);
+    expect(JSON.parse(missingTasks.stdout).status[0]?.message).toContain(
+      path.join(canonicalWorkspace, 'tspec', 'changes', 'missing-tasks-demo', 'tasks.org')
+    );
+    expect(await fs.readdir(emptyChangeDir)).toEqual(['.tspec.yaml']);
+
+    const dispatchShow = await cli(['task', 'show', 'grandchild-a1a', '--dispatch', '--change', 'demo', '--json']);
+    expect(dispatchShow.exitCode, dispatchShow.stdout + dispatchShow.stderr).toBe(0);
+    expect(JSON.parse(dispatchShow.stdout).task.files).toEqual(['src/c.ts']);
+
+    expect(await fs.readdir(path.join(workspace, 'tspec', 'specs'))).toEqual(specsBefore);
+    expect(await fs.readFile(specFile)).toEqual(specBefore);
+    expect(await fs.readFile(tasksPath)).toEqual(tasksBefore);
+    expect(await fs.readdir(changeDir)).toEqual(filesBefore);
   });
 
   it('slims instructions to one line and reads details by key', async () => {
