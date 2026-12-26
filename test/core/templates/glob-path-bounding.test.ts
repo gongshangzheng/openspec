@@ -7,17 +7,17 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  getContinueChangeSkillTemplate,
-  getExploreSkillTemplate,
-  getFfChangeSkillTemplate,
   getOpsxContinueCommandTemplate,
   getOpsxExploreCommandTemplate,
   getOpsxFfCommandTemplate,
   getOpsxProposeCommandTemplate,
-  getOpsxProposeSkillTemplate,
   getOpsxUpdateCommandTemplate,
-  getUpdateChangeSkillTemplate,
 } from '../../../src/core/templates/skill-templates.js';
+import { getContinueChangeSkillTemplate } from '../../../src/core/templates/workflows/continue-change.js';
+import { getExploreSkillTemplate } from '../../../src/core/templates/workflows/explore.js';
+import { getFfChangeSkillTemplate } from '../../../src/core/templates/workflows/ff-change.js';
+import { getOpsxProposeSkillTemplate } from '../../../src/core/templates/workflows/propose.js';
+import { getUpdateChangeSkillTemplate } from '../../../src/core/templates/workflows/update-change.js';
 
 /** Lines that tell the agent to pick a concrete path for a glob output. */
 const PATH_CHOICE = /choose a concrete path/i;

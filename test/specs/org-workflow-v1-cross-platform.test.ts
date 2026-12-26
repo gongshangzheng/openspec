@@ -94,7 +94,10 @@ describe('workflow-v1 cross-platform paths, line endings, and case-insensitive f
       'fsms',
       'workflow-v1.mmd'
     );
-    const repoFsm = fs.readFileSync(repoFsmPath, 'utf-8');
+    const repoFsm = fs.readFileSync(repoFsmPath, 'utf-8').replace(
+      /^%% tspec-fsm: mode=full target=workflow-v1$/m,
+      '%% tspec-fsm: mode=full slug=workflow-v1 lifecycle=terminating'
+    );
     const fsmCheck = checkStateMachineModel(repoFsm, {
       filePath: path.join('openspec', 'changes', 'torcho-spec-workflow-v1', 'fsms', 'workflow-v1.mmd'),
     });

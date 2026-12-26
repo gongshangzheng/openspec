@@ -174,11 +174,14 @@ describe('tspec task evidence, done, reopen, and ready CLI commands', () => {
       closedCount: 2,
     };
     expect(JSON.parse(ready.stdout)).toMatchObject(expected);
-    for (const action of ['list', 'current', 'graph']) {
+    for (const action of ['current', 'graph']) {
       const removed = await run([action]);
       expect(removed.exitCode).toBe(1);
       expect(removed.stdout).toContain('unknown command');
     }
+    const listWithoutId = await run(['list']);
+    expect(listWithoutId.exitCode).toBe(1);
+    expect(JSON.parse(listWithoutId.stdout).status[0].code).toBe('missing_argument');
     const changes = await runCLI(['change', 'list', '--json'], { cwd });
     expect(JSON.parse(changes.stdout).changes).toContainEqual(expect.objectContaining({ name: 'demo', completedTasks: 2, totalTasks: 3 }));
   });

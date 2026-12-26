@@ -1,15 +1,16 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  getBulkArchiveChangeSkillTemplate,
-  getContinueChangeSkillTemplate,
-  getExploreSkillTemplate,
   getOpsxBulkArchiveCommandTemplate,
   getOpsxContinueCommandTemplate,
   getOpsxExploreCommandTemplate,
   getOpsxUpdateCommandTemplate,
-  getUpdateChangeSkillTemplate,
 } from '../../../src/core/templates/skill-templates.js';
+import { getArchiveChangeSkillTemplate } from '../../../src/core/templates/workflows/archive-change.js';
+import { getBulkArchiveChangeSkillTemplate } from '../../../src/core/templates/workflows/bulk-archive-change.js';
+import { getContinueChangeSkillTemplate } from '../../../src/core/templates/workflows/continue-change.js';
+import { getExploreSkillTemplate } from '../../../src/core/templates/workflows/explore.js';
+import { getUpdateChangeSkillTemplate } from '../../../src/core/templates/workflows/update-change.js';
 import { getCommandTemplates, getSkillTemplates } from '../../../src/core/shared/skill-generation.js';
 
 describe('workflow list --json field usage', () => {
@@ -23,7 +24,7 @@ describe('workflow list --json field usage', () => {
 
     for (const body of bodies) {
       const picker = body.slice(body.indexOf('1. **Select the change**'), body.indexOf('2. **'));
-      expect(picker).toContain('tspec list --json');
+      expect(picker).toContain('tspec change list --json');
       expect(picker).toContain('- Change name');
       expect(picker).toContain('- Status');
       expect(picker).toContain('`lastModified`');
@@ -69,12 +70,10 @@ describe('workflow list --json field usage', () => {
   // One text for every profile: it names the sync workflow "if installed"
   // and the inline merge otherwise, whether or not sync sits beside it.
   it('keeps bulk archive sync available with and without the sync workflow', () => {
+    expect(getSkillTemplates(['bulk-archive'])).toEqual([]);
+    const skillInstructions = getBulkArchiveChangeSkillTemplate().instructions;
     const variants = [
-      [
-        getSkillTemplates(['bulk-archive', 'sync']).find((entry) => entry.workflowId === 'bulk-archive')!.template.instructions,
-        getSkillTemplates(['bulk-archive'])[0].template.instructions,
-        'openspec-sync-specs',
-      ],
+      [skillInstructions, skillInstructions, 'openspec-sync-specs'],
       [
         getCommandTemplates(['bulk-archive', 'sync']).find((entry) => entry.id === 'bulk-archive')!.template.content,
         getCommandTemplates(['bulk-archive'])[0].template.content,
@@ -101,12 +100,10 @@ describe('workflow list --json field usage', () => {
   });
 
   it('keeps archive sync available with and without the sync workflow', () => {
+    expect(getSkillTemplates(['archive'])).toEqual([]);
+    const skillInstructions = getArchiveChangeSkillTemplate().instructions;
     const variants = [
-      [
-        getSkillTemplates(['archive', 'sync']).find((entry) => entry.workflowId === 'archive')!.template.instructions,
-        getSkillTemplates(['archive'])[0].template.instructions,
-        'openspec-sync-specs',
-      ],
+      [skillInstructions, skillInstructions, 'openspec-sync-specs'],
       [
         getCommandTemplates(['archive', 'sync']).find((entry) => entry.id === 'archive')!.template.content,
         getCommandTemplates(['archive'])[0].template.content,
