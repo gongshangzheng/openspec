@@ -30,7 +30,7 @@
 :SLUG: entry-2
 :VERIFIER: intelligence
 :END:
-tspec spec list --json 返回六项核心能力；tspec spec validate <id> --strict 对六项全部通过；tspec/specs/ 中不出现旧 openspec/ 路径、model.mmd 或 task done 的有效指引；change lifecycle 不重复定义 change new 或 change quick 的选项与守卫，只引用 change-new-template-contract 与 change-quick。
+~tspec spec list --json~ 返回六项核心能力；~tspec spec validate <id> --strict~ 对六项全部通过；tspec/specs/ 中不出现旧 openspec/ 路径、model.mmd 或 task done 的有效指引；change lifecycle 不重复定义 change new 或 change quick 的选项与守卫，只引用 change-new-template-contract 与 change-quick。
 *** 变更身份和激活
 :PROPERTIES:
 :ID: ff8710dd-cab5-5efa-b52d-a0200923cfce
@@ -114,8 +114,8 @@ tspec spec list --json 返回六项核心能力；tspec spec validate <id> --str
 :SLUG: entry-10
 :VERIFIER: intelligence
 :END:
-openspec/specs 目录已移除；design.org 的“Capability Migration（能力迁移记录）”与实际旧路径清单一一对应；tspec spec list --json 只列出现有基线能力；tspec change validate tspec-baseline-specs-and-fsm --strict 通过；生效指引不把 openspec/specs 当作主规格来源。
-* TODO 验证全局 FSM 被 tspec fsm 与 torcho-viewer 读取
+openspec/specs 目录已移除；design.org 的“Capability Migration（能力迁移记录）”与实际旧路径清单一一对应；~tspec spec list --json~ 只列出现有基线能力；~tspec change validate tspec-baseline-specs-and-fsm --strict~ 通过；生效指引不把 openspec/specs 当作主规格来源。
+* TODO 验证全局 FSM 被 ~tspec fsm~ 与 torcho-viewer 读取
 :PROPERTIES:
 :ID: fda1f57d-66a6-4c17-8a48-f2ba112e0236
 :HANDLE: global-fsm-viewer-reads
@@ -178,7 +178,7 @@ openspec/specs 目录已移除；design.org 的“Capability Migration（能力�
 :SLUG: entry-17
 :VERIFIER: intelligence
 :END:
-src/commands/workflow/role-contract.ts 的 WORKFLOW_ROLES 只保留 verifier 而不再包含 tester；tspec/changes/task-verify-state 的 proposal、design、specs 与 tasks 中相关角色表述统一为 verifier；CLI --role、Pi 工具 schema、schema 模板与测试同步更新；tspec change validate task-verify-state --strict 通过。
+src/commands/workflow/role-contract.ts 的 WORKFLOW_ROLES 只保留 verifier 而不再包含 tester；tspec/changes/task-verify-state 的 proposal、design、specs 与 tasks 中相关角色表述统一为 verifier；CLI --role、Pi 工具 schema、schema 模板与测试同步更新；~tspec change validate task-verify-state --strict~ 通过。
 ** Evidences
 *** [PASS] 2026-12-26T06:22:44.248Z Verified tester -> verifier rename across role contracts and task-verify-state on 87cf1664
 :PROPERTIES:
@@ -222,7 +222,7 @@ Accepted by verify-auditor after independent verification.
 :SLUG: entry-18
 :VERIFIER: intelligence
 :END:
-原生 #+TODO 声明缺少 VERIFY 时，tspec task submit、accept 与 reject 以非零状态退出且任务保持原状态；规范声明 #+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED 不受影响；VERIFY 仅出现在 | 之后时同样拒绝；完全缺少 #+TODO 声明时拒绝；相关解析与编辑器测试覆盖该守卫并通过；tspec change validate --strict 通过。
+原生 #+TODO 声明缺少 VERIFY 时，~tspec task submit~、accept 与 reject 以非零状态退出且任务保持原状态；规范声明 #+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED 不受影响；VERIFY 仅出现在 | 之后时同样拒绝；完全缺少 #+TODO 声明时拒绝；相关解析与编辑器测试覆盖该守卫并通过；~tspec change validate --strict~ 通过。
 ** Evidences
 *** [PASS] 2026-12-26T06:22:44.802Z Verified missing_verify_keyword guard before | and when #+TODO is absent on 71066da9
 :PROPERTIES:

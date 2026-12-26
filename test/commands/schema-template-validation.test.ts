@@ -104,6 +104,40 @@ Done.
     );
   });
 
+  it('rejects absolute home paths for macOS, Linux, and Windows in an Org template', async () => {
+    writeSchema(
+      tempDir,
+      'home-path-template',
+      'tasks.org',
+      '#+TITLE: Tasks\n\n* Paths\n- /Users/alice/repo\n- /home/bob/repo\n- ~C:\\Users\\carol\\AppData~\n'
+    );
+    const result = await runCLI(['schema', 'validate', 'home-path-template', '--json'], {
+      cwd: tempDir,
+    });
+    expect(result.exitCode).toBe(1);
+    const output = JSON.parse(result.stdout);
+    expect(output.valid).toBe(false);
+    expect(output.issues).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          level: 'error',
+          path: 'artifacts.tasks.template',
+          message: expect.stringContaining('line 4: absolute home path "/Users/alice"'),
+        }),
+        expect.objectContaining({
+          level: 'error',
+          path: 'artifacts.tasks.template',
+          message: expect.stringContaining('line 5: absolute home path "/home/bob"'),
+        }),
+        expect.objectContaining({
+          level: 'error',
+          path: 'artifacts.tasks.template',
+          message: expect.stringContaining('line 6: absolute home path "C:\\Users\\carol"'),
+        }),
+      ])
+    );
+  });
+
   it('accepts the package Org task template', async () => {
     const result = await runCLI(['schema', 'validate', 'spec-driven-org', '--json'], {
       cwd: tempDir,

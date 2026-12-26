@@ -12,7 +12,9 @@ export async function checkOrgMarkup(changeDir: string): Promise<ValidationIssue
       if (entry.isDirectory()) {
         pending.push(file);
       } else if (entry.isFile() && entry.name.endsWith('.org')) {
-        const lines = (await fs.readFile(file, 'utf8')).split(/\r\n|\r|\n/);
+        const relativePath = path.relative(changeDir, file);
+        const content = await fs.readFile(file, 'utf8');
+        const lines = content.split(/\r\n|\r|\n/);
         let block: string | undefined;
         for (const [index, line] of lines.entries()) {
           if (block) {
@@ -27,7 +29,16 @@ export async function checkOrgMarkup(changeDir: string): Promise<ValidationIssue
           if (/^[ \t]*#(?:\+|[ \t]|$)/.test(line)) continue;
           const visible = line.replace(/~[^~\n]*~|=[^=\n]*=/g, '');
           const match = /^[ \t]*#{2,6}[ \t]+\S.*|\x60\x60\x60|\x60[^\x60\n]+\x60|\*\*\S(?:.*?\S)?\*\*/.exec(visible);
-          if (match) issues.push({ level: 'WARNING', path: path.relative(changeDir, file), line: index + 1, message: 'Markdown markup "' + match[0] + '" in Org content; use Org syntax.' });
+          if (match) issues.push({ level: 'WARNING', path: relativePath, line: index + 1, message: 'Markdown markup "' + match[0] + '" in Org content; use Org syntax.' });
+        }
+        for (const violation of findOrgEmphasisViolations(content)) {
+          issues.push({ level: 'WARNING', path: relativePath, line: violation.line, message: violation.detail });
+        }
+        for (const violation of findOrgAbsoluteHomePathViolations(content)) {
+          issues.push({ level: 'WARNING', path: relativePath, line: violation.line, message: violation.detail });
+        }
+        for (const violation of findOrgUnmarkedCommandViolations(content)) {
+          issues.push({ level: 'WARNING', path: relativePath, line: violation.line, message: violation.detail });
         }
       }
     }
@@ -47,16 +58,24 @@ export interface OrgMarkupViolation {
  */
 const PRE = " \t('\"{";
 const POST = " \t.,;:!?;')}\\[]、，。；：？！）】》」』…";
+const ORG_COMMENT_OR_KEYWORD = /^[ \t]*#(?:\+|[ \t]|$)/;
+const ORG_PROPERTY_LINE = /^[ \t]*:/;
+const ABSOLUTE_HOME_PATH_PATTERN =
+  /(?<![A-Za-z0-9_.:/-])\/(?:Users|home)\/[A-Za-z0-9._-]+|(?<![A-Za-z0-9_])[A-Za-z]:[\\/]Users[\\/][A-Za-z0-9._-]+/gi;
+const UNMARKED_COMMAND_PATTERN =
+  /\b(?:tspec|openspec)[ \t]+(?:task|change|instructions|spec|specs|fsm|validate|status|graph|decide|list|show|init|update|archive|schema|config|view|completion|feedback|store|root|workspace)(?![A-Za-z0-9_-])/g;
 
-function isAdjacentToEquals(line: string, index: number): boolean {
-  return line[index - 1] === '=' || line[index + 1] === '=';
+function isOperatorEquals(line: string, index: number, openerKind: string | undefined): boolean {
+  const prev = line[index - 1];
+  if (prev === '=' || line[index + 1] === '=') return true;
+  return openerKind === '~' && (prev === '!' || prev === '<' || prev === '>');
 }
 
 export function findOrgEmphasisViolations(content: string): OrgMarkupViolation[] {
   const violations: OrgMarkupViolation[] = [];
   let inBlock = false;
 
-  content.split('\n').forEach((line, offset) => {
+  content.split(/\r\n|\r|\n/).forEach((line, offset) => {
     const lineNumber = offset + 1;
     const blockMarker = /^\s*#\+(begin|end)_(\w+)/i.exec(line);
     if (blockMarker) {
@@ -64,13 +83,13 @@ export function findOrgEmphasisViolations(content: string): OrgMarkupViolation[]
       return;
     }
     // Keyword lines and property drawers carry no emphasis markup.
-    if (inBlock || line.startsWith('#') || line.startsWith(':')) return;
+    if (inBlock || ORG_COMMENT_OR_KEYWORD.test(line) || ORG_PROPERTY_LINE.test(line)) return;
 
     let opener: { index: number; kind: string } | undefined;
     for (let index = 0; index < line.length; index += 1) {
       const char = line[index];
       if (char !== '~' && char !== '=') continue;
-      if (isAdjacentToEquals(line, index)) continue;
+      if (char === '=' && isOperatorEquals(line, index, opener?.kind)) continue;
 
       const previous = index > 0 ? line[index - 1] : '';
       const next = index + 1 < line.length ? line[index + 1] : '';
@@ -98,19 +117,46 @@ export function findOrgAbsoluteHomePathViolations(content: string): OrgMarkupVio
   const violations: OrgMarkupViolation[] = [];
   let inBlock = false;
 
-  content.split('\n').forEach((line, offset) => {
+  content.split(/\r\n|\r|\n/).forEach((line, offset) => {
     const blockMarker = /^\s*#\+(begin|end)_(\w+)/i.exec(line);
     if (blockMarker) {
       inBlock = blockMarker[1].toLowerCase() === 'begin';
       return;
     }
-    if (inBlock || line.startsWith('#')) return;
+    if (inBlock || ORG_COMMENT_OR_KEYWORD.test(line)) return;
 
-    const match = /\/Users\/[A-Za-z0-9._-]+/.exec(line);
-    if (match) {
+    for (const match of line.matchAll(ABSOLUTE_HOME_PATH_PATTERN)) {
+      const matched = match[0];
+      const replacement = /^[A-Za-z]:[\\/]/.test(matched)
+        ? '~%USERPROFILE%\\...~ or ~$HOME/...~'
+        : '~$HOME/...~';
       violations.push({
         line: offset + 1,
-        detail: `absolute home path "${match[0]}" is not allowed; write it as ~$HOME/...~`,
+        detail: `absolute home path "${matched}" is not allowed; write it as ${replacement}`,
+      });
+    }
+  });
+
+  return violations;
+}
+
+export function findOrgUnmarkedCommandViolations(content: string): OrgMarkupViolation[] {
+  const violations: OrgMarkupViolation[] = [];
+  let inBlock = false;
+
+  content.split(/\r\n|\r|\n/).forEach((line, offset) => {
+    const blockMarker = /^\s*#\+(begin|end)_(\w+)/i.exec(line);
+    if (blockMarker) {
+      inBlock = blockMarker[1].toLowerCase() === 'begin';
+      return;
+    }
+    if (inBlock || ORG_COMMENT_OR_KEYWORD.test(line) || ORG_PROPERTY_LINE.test(line)) return;
+
+    const visible = line.replace(/~[^~\n]*~|=[^=\n]*=/g, '');
+    for (const match of visible.matchAll(UNMARKED_COMMAND_PATTERN)) {
+      violations.push({
+        line: offset + 1,
+        detail: `unmarked command "${match[0]}" in Org content; wrap it as ~${match[0]}~`,
       });
     }
   });

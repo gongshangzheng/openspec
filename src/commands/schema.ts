@@ -20,7 +20,10 @@ import type { SchemaYaml, Artifact } from '../core/artifact-graph/types.js';
 import { resolveConfigFilePath } from '../core/project-config.js';
 import { resolvePlanningDir } from '../core/project-dir.js';
 import { parseOrgTasksDocument } from '../core/parsers/org-tasks.js';
-import { findOrgEmphasisViolations } from '../core/validation/org-markup.js';
+import {
+  findOrgAbsoluteHomePathViolations,
+  findOrgEmphasisViolations,
+} from '../core/validation/org-markup.js';
 import { FileSystemUtils } from '../utils/file-system.js';
 
 /**
@@ -246,6 +249,14 @@ function validateSchema(
     if (!artifact.template.toLowerCase().endsWith('.org')) continue;
 
     for (const violation of findOrgEmphasisViolations(templateContent)) {
+      issues.push({
+        level: 'error',
+        path: `artifacts.${artifact.id}.template`,
+        message: `Template file '${artifact.template}' line ${violation.line}: ${violation.detail}`,
+      });
+    }
+
+    for (const violation of findOrgAbsoluteHomePathViolations(templateContent)) {
       issues.push({
         level: 'error',
         path: `artifacts.${artifact.id}.template`,
