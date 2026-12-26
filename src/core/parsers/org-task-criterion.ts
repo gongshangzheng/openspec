@@ -151,6 +151,14 @@ class DuplicateKeyJsonParser {
   }
 }
 
+export function parseStrictJsonObject(value: string): Record<string, unknown> {
+  const parsed = new DuplicateKeyJsonParser(value).parse();
+  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error('expected a JSON object');
+  }
+  return parsed as Record<string, unknown>;
+}
+
 export function parseCriterionInput(
   value: string,
   sourcePath: string,
@@ -166,20 +174,15 @@ export function parseCriterionInput(
       'Criterion INPUT must be a single-line JSON object'
     );
   }
-  let parsed: unknown;
   try {
-    parsed = new DuplicateKeyJsonParser(value).parse();
+    return parseStrictJsonObject(value);
   } catch (error) {
-    throw new OrgTaskCriterionParseError(
-      sourcePath,
-      line,
-      `invalid Criterion INPUT: ${error instanceof Error ? error.message : 'JSON parse failed'}`
-    );
+    const detail = error instanceof Error ? error.message : 'JSON parse failed';
+    if (detail === 'expected a JSON object') {
+      throw new OrgTaskCriterionParseError(sourcePath, line, 'Criterion INPUT must be a JSON object');
+    }
+    throw new OrgTaskCriterionParseError(sourcePath, line, `invalid Criterion INPUT: ${detail}`);
   }
-  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
-    throw new OrgTaskCriterionParseError(sourcePath, line, 'Criterion INPUT must be a JSON object');
-  }
-  return parsed as Record<string, unknown>;
 }
 
 export function parseCriterionVerifier(
