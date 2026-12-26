@@ -150,7 +150,7 @@ describe('research diagnostics CLI', () => {
       entities: unknown[];
       diagnostics: Array<{ code: string; event_uuid?: string }>;
     };
-    expect(payload.closure.closed).toBe(false);
+    expect(payload.closure.closed).toBe(true);
     expect(payload.closure.roots).toEqual([]);
     expect(payload.entities).toEqual([]);
     expect(payload.diagnostics).toEqual([{ code: 'unknown_entity' }]);
@@ -169,7 +169,31 @@ describe('research diagnostics CLI', () => {
     );
     expect(text.exitCode, text.stderr).toBe(0);
     expect(text.stdout).not.toContain(SECRET_AXIOM_ID);
-    expect(text.stdout).toContain('closure closed=false');
+    expect(text.stdout).toContain('closure closed=true');
+  });
+
+  it('rejects invalid UUID operands through the structured parse-error contract', async () => {
+    const cases = [
+      { args: ['--entity', 'not-a-uuid'], raw: 'not-a-uuid' },
+      { args: ['--event', 'NOT-A-UUID'], raw: 'NOT-A-UUID' },
+      { args: ['--closure-root', 'not-a-uuid'], raw: 'not-a-uuid' },
+    ] as const;
+    for (const { args, raw } of cases) {
+      const result = await runCLI(
+        ['research', 'diagnostics', '--viewer', 'research-agent', ...args, '--json'],
+        { cwd: root }
+      );
+      expect(result.exitCode, `${args[0]}: ${result.stdout}${result.stderr}`).toBe(1);
+      expect(result.stderr, args.join(' ')).toBe('');
+      const payload = JSON.parse(result.stdout) as { status: Array<{ code: string; message: string; fix: string }> };
+      expect(payload.status).toHaveLength(1);
+      expect(payload.status[0]).toMatchObject({
+        code: 'invalid_argument',
+        message: expect.stringContaining(`--${args[0]!.slice(2)} must be a UUID`),
+        fix: 'Run `tspec <command> --help` and use a valid option value.',
+      });
+      expect(result.stdout).not.toContain(AXIOM_EVENT_ID);
+    }
   });
 
   it('reports a dangling visible reference without treating the entity as valid', async () => {
@@ -215,7 +239,78 @@ describe('research diagnostics CLI', () => {
     const json = await runCLI(['research', 'diagnostics', '--viewer', 'research-agent', '--json'], { cwd: root });
     expect(json.exitCode).toBe(1);
     expect(json.stderr).toBe('');
-    const payload = JSON.parse(json.stdout) as { status: Array<{ code: string; message: string }> };
-    expect(payload.status[0]).toMatchObject({ code: 'research_error', message: 'research_disabled: enable Research by setting research.enabled: true in tspec/config.yaml' });
+    const payload = JSON.parse(json.stdout) as {
+      structure: { valid: boolean };
+      closure: { closed: boolean };
+      status: Array<{ code: string; message: string; fix: string }>;
+    };
+    expect(payload.structure).toEqual({ valid: false, diagnostics: [] });
+    expect(payload.closure).toEqual({ closed: false, roots: [], reasons: [] });
+    expect(payload.status[0]).toMatchObject({
+      code: 'research_disabled',
+      message: 'enable Research by setting research.enabled: true in tspec/config.yaml',
+      fix: 'enable Research by setting research.enabled: true in tspec/config.yaml',
+    });
+  });
+
+  it('reports a declared but absent Research root with its structured fix', async () => {
+    await fs.rm(path.join(root, 'tspec', 'research'), { recursive: true, force: true });
+    const json = await runCLI(['research', 'diagnostics', '--viewer', 'research-agent', '--json'], { cwd: root });
+    expect(json.exitCode).toBe(1);
+    expect(json.stderr).toBe('');
+    const payload = JSON.parse(json.stdout) as { status: Array<{ code: string; fix: string }> };
+    expect(payload.status[0]?.code).toBe('research_root_missing');
+    expect(payload.status[0]?.fix).toContain('create the declared Research root at');
+  });
+
+  it('does not expose parse diagnostics from hidden entity or event files', async () => {
+    const viewer = 'research-agent';
+    const hiddenEntityFile = path.join(root, 'tspec', 'research', 'hidden-domain.org');
+    await fs.writeFile(hiddenEntityFile, [
+      `#+TYP_TODO: ${RESEARCH_TYP_TODO_VALUE}`,
+      `#+DOMAIN_ID: 2e0a6d51-6f31-4d78-942f-068cf9ad08f1`,
+      '#+DOMAIN_VERSION: hidden-v1',
+      '#+DOMAIN_SCOPE: hidden-domain',
+      '#+DOMAIN_READERS: owner',
+      '',
+      record('AXIOM', 'Malformed hidden record', { ID: 'not-a-uuid' }),
+    ].join('\n'));
+    const entityFailure = await runCLI(
+      ['research', 'diagnostics', '--viewer', viewer, '--json'],
+      { cwd: root }
+    );
+    expect(entityFailure.exitCode).toBe(1);
+    expect(entityFailure.stderr).toBe('');
+    const entityPayload = JSON.parse(entityFailure.stdout) as { status: Array<{ code: string; message: string; fix: string }> };
+    expect(entityPayload.status[0]).toMatchObject({
+      code: 'research_read_error',
+      message: 'Research data is unreadable for the requested viewer.',
+      fix: 'Use a viewer authorized for the affected Research domain or repair the Research records.',
+    });
+    expect(entityFailure.stdout).not.toContain('hidden-domain.org');
+    expect(entityFailure.stdout).not.toContain('Malformed hidden record');
+    expect(entityFailure.stdout).not.toContain('not-a-uuid');
+
+    await fs.rm(hiddenEntityFile);
+    await fs.writeFile(path.join(root, 'tspec', 'research', 'hidden.events.org'), [
+      '* Malformed hidden event',
+      ':PROPERTIES:',
+      `:ID: b0000003-0000-4000-8000-000000000000`,
+      `:ENTITY: ${SECRET_AXIOM_ID}`,
+      ':REVISION: zero',
+      ':EVENT: record_created',
+      ':END:',
+    ].join('\n'));
+    const eventFailure = await runCLI(
+      ['research', 'diagnostics', '--viewer', viewer, '--json'],
+      { cwd: root }
+    );
+    expect(eventFailure.exitCode).toBe(1);
+    expect(eventFailure.stderr).toBe('');
+    const eventPayload = JSON.parse(eventFailure.stdout) as { status: Array<{ code: string; message: string }> };
+    expect(eventPayload.status[0]).toMatchObject({ code: 'research_read_error' });
+    expect(eventFailure.stdout).not.toContain('hidden.events.org');
+    expect(eventFailure.stdout).not.toContain(SECRET_AXIOM_ID);
+    expect(eventFailure.stdout).not.toContain('Malformed hidden event');
   });
 });

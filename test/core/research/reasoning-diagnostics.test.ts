@@ -389,11 +389,12 @@ describe('reasoning read-only query and diagnostics', () => {
     });
   });
 
-  it('redacts hidden relation endpoints while keeping the queried entity visible', () => {
+  it('excludes visible entities with hidden relation endpoints from relation matching', () => {
     const result = query({ query: { entity_uuid: LEMMA_HIDDEN_SCOPE_ID, relation: 'FROM' } });
-    expect(result.entities).toHaveLength(1);
-    expect(result.entities[0]?.entity_uuid).toBe(LEMMA_HIDDEN_SCOPE_ID);
-    expect(result.entities[0]?.relations).toEqual([]);
+    expect(result.entities).toEqual([]);
+    expect(result.diagnostics).toEqual([
+      { code: 'unknown_entity', entity_uuid: LEMMA_HIDDEN_SCOPE_ID },
+    ]);
     expect(JSON.stringify(result)).not.toContain(SECRET_OBS_ID);
   });
 
@@ -460,11 +461,28 @@ describe('findings 1-7 regression coverage', () => {
     expect(JSON.stringify(result.structure)).not.toContain(SECRET_AXIOM_ID);
   });
 
-  it('finding 3: a hidden declared closure root fails closed without exposing its UUID', () => {
-    const result = query({});
-    expect(result.closure.closed).toBe(false);
+  it('redacts hidden declared closure roots without changing aggregate closure', () => {
+    const result = query({ query: { entity_uuid: CONC_ID } });
+    expect(result.closure.closed).toBe(true);
     expect(JSON.stringify(result.closure)).not.toContain(SECRET_CONC_ID);
     expect(JSON.stringify(result.closure)).not.toContain(SECRET_SCOPED_CONC_ID);
+  });
+
+  it('does not use an explicitly requested hidden closure root to fail the aggregate', () => {
+    const result = query({ closure_root_uuids: [SECRET_CONC_ID] });
+    expect(result.closure.closed).toBe(true);
+    expect(result.closure.roots).toEqual([]);
+    expect(result.diagnostics).toEqual([{ code: 'unknown_entity' }]);
+    expect(JSON.stringify(result.closure)).not.toContain(SECRET_CONC_ID);
+  });
+
+  it('excludes relations reaching hidden entities from relation matching', () => {
+    const result = query({ query: { entity_uuid: HYP_HIDDEN_AXIOM_ID, relation: 'FROM' } });
+    expect(result.entities).toEqual([]);
+    expect(result.diagnostics).toEqual([
+      { code: 'unknown_entity', entity_uuid: HYP_HIDDEN_AXIOM_ID },
+    ]);
+    expect(JSON.stringify(result)).not.toContain(SECRET_AXIOM_ID);
   });
 
   it('finding 4: a hidden superseding OBS does not leak its scope or update', () => {

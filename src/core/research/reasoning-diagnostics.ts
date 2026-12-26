@@ -406,7 +406,6 @@ function projectClosure(
     for (const root of new Set(input.closure_root_uuids.map(normalizeUuid))) {
       if (!visibleIds.has(root)) {
         diagnostics.push({ code: 'unknown_entity' });
-        closed = false;
         continue;
       }
       rootIds.push(root);
@@ -418,9 +417,6 @@ function projectClosure(
     for (const root of declared) {
       if (visibleIds.has(root)) rootIds.push(root);
     }
-    if (declared.length > 0 && rootIds.length < declared.length) {
-      closed = false;
-    }
   }
 
   const roots: ReasoningClosureRootReport[] = [];
@@ -429,8 +425,6 @@ function projectClosure(
     roots.push(root);
     if (!root.closed) closed = false;
   }
-  if (input.closure_root_uuids !== undefined && rootIds.length === 0) closed = false;
-
   const reasons: ReasoningClosureReasonReport[] = [];
   const seen = new Set<string>();
   for (const root of roots) {
@@ -507,10 +501,15 @@ function incidentRelations(
 function hasIncidentRelation(
   graph: ReasoningGraphResult,
   entityId: string,
-  kind: ReasoningRelationKind
+  kind: ReasoningRelationKind,
+  visibleIds: ReadonlySet<string>
 ): boolean {
   return graph.relations.some(
-    (edge) => edge.kind === kind && (edge.from === entityId || edge.to === entityId)
+    (edge) =>
+      edge.kind === kind &&
+      (edge.from === entityId || edge.to === entityId) &&
+      visibleIds.has(normalizeUuid(edge.from)) &&
+      visibleIds.has(normalizeUuid(edge.to))
   );
 }
 
@@ -563,7 +562,7 @@ function projectEntities(
       const status = projectDerivedStatus(visibleGraph, entityId, visibleIds).status;
       if (status !== query.derived_status) continue;
     }
-    if (query.relation !== undefined && !hasIncidentRelation(graph, entityId, query.relation)) continue;
+    if (query.relation !== undefined && !hasIncidentRelation(graph, entityId, query.relation, visibleIds)) continue;
     matches.push(entityId);
   }
 

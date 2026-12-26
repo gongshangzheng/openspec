@@ -34,6 +34,7 @@ export const ROOT_SCOPED_COMMAND_PATHS = [
   'change new',
   'doctor',
   'graph',
+  'research diagnostics',
   'decide',
 ] as const;
 
