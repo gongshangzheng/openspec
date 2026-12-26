@@ -155,12 +155,11 @@ function detailValue(
   return source[key];
 }
 
-function detailCommand(
-  root: ResolvedOpenSpecRoot,
-  args: string[],
-  keyPlaceholder = '<key>'
-): string {
-  return withStoreFlag(root, `tspec instructions ${args.join(' ')} --detail ${keyPlaceholder}`);
+const APPLY_DESCRIPTION = 'Execute tasks in a change and track implementation progress.';
+const ARCHIVE_DESCRIPTION = 'Prepare archive inputs, context, and guidance for completing a change.';
+
+function oneLineDescription(description: string): string {
+  return description.replace(/\s+/g, ' ').trim();
 }
 
 // -----------------------------------------------------------------------------
@@ -330,7 +329,6 @@ export async function instructionsCommand(
       projectConfig,
       references,
     });
-    const isBlocked = instructions.dependencies.some((d) => !d.done);
     const detailKeys = ARTIFACT_DETAIL_KEYS.filter((key) => instructions[key] !== undefined);
 
     if (options.detail !== undefined) {
@@ -365,32 +363,13 @@ export async function instructionsCommand(
       return;
     }
 
-    const detailPath = detailCommand(root, [artifactId, '--change', changeName, '--json']);
-    const hint = `Run "${detailPath}" with one key from: ${detailKeys.join(', ')}.`;
+    const description = oneLineDescription(instructions.description);
     spinner?.stop();
     if (options.json) {
-      console.log(
-        JSON.stringify(
-          {
-            changeName,
-            artifactId,
-            schemaName: context.schemaName,
-            source: instructions.changeDir,
-            hint,
-            details: detailKeys,
-            detailPath,
-            ...(status.next ? { next: status.next } : {}),
-            ...(isBlocked ? { warnings: ['This artifact has unmet dependencies.'] } : {}),
-            ...(instructions.dependencies.length > 0 ? { dependencies: instructions.dependencies } : {}),
-            root: toRootOutput(root),
-          },
-          null,
-          2
-        )
-      );
+      console.log(JSON.stringify({ key: artifactId, description }, null, 2));
       return;
     }
-    console.log(hint);
+    console.log(description);
   } catch (error) {
     spinner?.stop();
     throw error;
@@ -1191,37 +1170,11 @@ export async function applyInstructionsCommand(options: ApplyInstructionsOptions
       return;
     }
 
-    const detailKeys = APPLY_DETAIL_KEYS.filter(
-      (key) => (instructions as unknown as Record<string, unknown>)[key] !== undefined
-    );
-    const detailPath = detailCommand(root, ['apply', '--change', changeName, '--json']);
-    const hint = `Run "${detailPath}" with one key from: ${detailKeys.join(', ')}.`;
     if (options.json) {
-      console.log(
-        JSON.stringify(
-          {
-            changeName: instructions.changeName,
-            schemaName: instructions.schemaName,
-            state: instructions.state,
-            source: instructions.changeDir,
-            hint,
-            details: detailKeys,
-            detailPath,
-            ...(instructions.role ? { role: instructions.role } : {}),
-            ...(instructions.roleContract ? { roleContract: instructions.roleContract } : {}),
-            root: toRootOutput(root),
-          },
-          null,
-          2
-        )
-      );
+      console.log(JSON.stringify({ key: 'apply', description: APPLY_DESCRIPTION }, null, 2));
       return;
     }
-    console.log(hint);
-    if (instructions.role && instructions.roleContract) {
-      console.log();
-      console.log(renderRoleContractText(instructions.role));
-    }
+    console.log(APPLY_DESCRIPTION);
   } catch (error) {
     spinner?.stop();
     throw error;
@@ -1425,27 +1378,11 @@ export async function archiveInstructionsCommand(
       return;
     }
 
-    const detailPath = detailCommand(root, ['archive', '--change', changeName, '--json']);
-    const hint = `Run "${detailPath}" with one key from: ${detailKeys.join(', ')}.`;
     if (options.json) {
-      console.log(
-        JSON.stringify(
-          {
-            changeName: instructions.changeName,
-            source: changeDir,
-            hint,
-            details: detailKeys,
-            detailPath,
-            ...(next ? { next } : {}),
-            root: toRootOutput(root),
-          },
-          null,
-          2
-        )
-      );
+      console.log(JSON.stringify({ key: 'archive', description: ARCHIVE_DESCRIPTION }, null, 2));
       return;
     }
-    console.log(hint);
+    console.log(ARCHIVE_DESCRIPTION);
   } catch (error) {
     spinner?.stop();
     throw error;

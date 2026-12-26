@@ -339,10 +339,9 @@ describe('generic Instruction pages', () => {
     );
 
     expect(artifact.exitCode).toBe(0);
-    expect(JSON.parse(artifact.stdout)).toMatchObject({
-      changeName: 'same-key',
-      artifactId: 'task.dependency',
-      schemaName: 'same-name',
+    expect(JSON.parse(artifact.stdout)).toEqual({
+      key: 'task.dependency',
+      description: 'Artifact with the same spelling as a semantic key.',
     });
     const artifactDetail = await runCLI(
       [

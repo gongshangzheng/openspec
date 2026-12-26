@@ -888,12 +888,13 @@ describe('task tree and compact read contracts', () => {
     expect(await fs.readdir(changeDir)).toEqual(filesBefore);
   });
 
-  it('slims instructions to one line and reads details by key', async () => {
+  it('slims instructions to one line description and keeps JSON to key and description', async () => {
     const before = await fs.readFile(tasksPath);
     const proposal = await cli(['instructions', 'proposal', '--change', 'demo']);
     expect(proposal.exitCode, proposal.stdout + proposal.stderr).toBe(0);
     expect(proposal.stdout.trim().split('\n')).toHaveLength(1);
-    expect(proposal.stdout).toContain('--detail <key>');
+    expect(proposal.stdout.trim().length).toBeGreaterThan(0);
+    expect(proposal.stdout).not.toContain('--detail');
     expect(proposal.stdout).not.toContain('<rules>');
     expect(proposal.stdout).not.toContain('<template>');
     expect(proposal.stdout).not.toContain('PROJECT_CONTEXT_SENTINEL');
@@ -901,27 +902,43 @@ describe('task tree and compact read contracts', () => {
 
     const apply = await cli(['instructions', 'apply', '--change', 'demo']);
     expect(apply.exitCode, apply.stdout + apply.stderr).toBe(0);
-    expect(apply.stdout).toContain('--detail <key>');
-    expect(apply.stdout).toContain('Role Contract');
+    expect(apply.stdout.trim().split('\n')).toHaveLength(1);
+    expect(apply.stdout).not.toContain('--detail');
+    expect(apply.stdout).not.toContain('Role Contract');
 
     const archive = await cli(['instructions', 'archive', '--change', 'demo']);
     expect(archive.exitCode, archive.stdout + archive.stderr).toBe(0);
     expect(archive.stdout.trim().split('\n')).toHaveLength(1);
-    expect(archive.stdout).toContain('--detail <key>');
+    expect(archive.stdout).not.toContain('--detail');
 
     const json = await cli(['instructions', 'proposal', '--change', 'demo', '--json']);
     expect(json.exitCode, json.stdout + json.stderr).toBe(0);
     const payload = JSON.parse(json.stdout);
-    expect(payload.artifactId).toBe('proposal');
-    expect(payload.changeName).toBe('demo');
-    expect(payload.hint).toContain('--detail <key>');
-    expect(payload.detailPath).toContain('--detail <key>');
-    expect(payload.details).toEqual(expect.arrayContaining(['instruction', 'rules', 'template']));
-    expect(payload.rules).toBeUndefined();
-    expect(payload.template).toBeUndefined();
-    expect(payload.context).toBeUndefined();
+    expect(Object.keys(payload).sort()).toEqual(['description', 'key']);
+    expect(payload.key).toBe('proposal');
+    expect(typeof payload.description).toBe('string');
+    expect(payload.description).toBe(proposal.stdout.trim());
     expect(json.stdout).not.toContain('PROJECT_CONTEXT_SENTINEL');
     expect(json.stdout).not.toContain('PROJECT_RULE_SENTINEL');
+
+    const applyJson = await cli(['instructions', 'apply', '--change', 'demo', '--json']);
+    expect(applyJson.exitCode, applyJson.stdout + applyJson.stderr).toBe(0);
+    expect(JSON.parse(applyJson.stdout)).toEqual({
+      key: 'apply',
+      description: apply.stdout.trim(),
+    });
+
+    const archiveJson = await cli(['instructions', 'archive', '--change', 'demo', '--json']);
+    expect(archiveJson.exitCode, archiveJson.stdout + archiveJson.stderr).toBe(0);
+    expect(JSON.parse(archiveJson.stdout)).toEqual({
+      key: 'archive',
+      description: archive.stdout.trim(),
+    });
+
+    const pageContent = await cli(['instructions', 'clarify', '--content', '--json']);
+    expect(pageContent.exitCode, pageContent.stdout + pageContent.stderr).toBe(0);
+    expect(JSON.parse(pageContent.stdout).key).toBe('clarify');
+    expect(typeof JSON.parse(pageContent.stdout).content).toBe('string');
 
     const details = await cli(['instructions', 'proposal', '--change', 'demo', '--detail', 'rules', '--json']);
     expect(details.exitCode, details.stdout + details.stderr).toBe(0);
