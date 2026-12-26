@@ -374,7 +374,7 @@ Accepted by graph-export-verifier after independent verification.
 :END:
 覆盖 Scenario: 旧读取命令调用方迁移、Scenario: 旧校验开关调用方迁移；迁移后 task-verify-state 使用 task tree、task list、task show 与 change validate --no-cache，change-quick 保留 task tree 边界守卫，全仓生效指引不再推荐退役入口。
 
-* VERIFY 接入 change validate 的 no-cache 与 spec validate 清理
+* DONE 接入 change validate 的 no-cache 与 spec validate 清理
 :PROPERTIES:
 :ID: 9f58ae4a-dbea-40d9-b4ca-91c14f02da4a
 :HANDLE: validate-no-cache-spec-cleanup
@@ -400,6 +400,25 @@ Accepted by graph-export-verifier after independent verification.
 :RECORDED_AT: 2026-12-26T16:00:18.292Z
 :END:
 Audited src/cli/commands/change.ts, src/cli/commands/spec.ts, src/cli/command-definitions/registry.ts, src/commands/validate.ts, src/core/validation/validator.ts, and src/core/validation/incremental-cache.ts on base cdd09a2e (after 10a17eac). Production code already satisfies entry-16 with zero legacy fallbacks: change validate registers --no-cache (rejecting --full and --cache) and bypasses reading the incremental cache snapshot; spec validate rejects --requirement, --requirements, --no-scenarios, and --full as unknown options without printing bodies or modifying files. Added unmocked tests in test/commands/validate-incremental.test.ts (poisoned matching-SHA cache bypass in JSON and text modes; invalidation on baseline FSM change, identical-byte FSM path rename, .tspec.yaml task_model metadata change, spec edit, and directory move; fixed stale bare Org command markup in VALID_SPEC_ORG), test/cli-e2e/task-tree-and-cli-slimming.test.ts (all retired spec/change validate options in text and JSON modes asserting no sentinel leaks and unchanged files), and test/cli/command-definitions.test.ts (registry/buildCommand contract). Verified: pnpm run build exit 0, pnpm exec tsc --noEmit exit 0, focused eslint on 6 src/ files exit 0, vitest 4/4 files 62/62 tests passed (validate-incremental 9/9, plus validate, command-definitions, task-tree-and-cli-slimming 53/53), and change validate --all --strict --no-cache 32/32 passed.
+*** [PASS] 2026-12-26T16:04:54.181Z Independent verification PASS on 1c143080 (including 503c110e)
+:PROPERTIES:
+:ID: 7e0182aa-d9e3-4d5b-90b6-011a04eee04d
+:SLUG: record-2
+:RESULT: pass
+:CRITERIA_SHA256: 4d433545aefab7d56cfcdcd1313c7cd9fabae12b03a7f2de62242e7d1f527cf9
+:RECORDED_AT: 2026-12-26T16:04:54.181Z
+:END:
+Independent verification by validate-entry16-verifier on HEAD 1c143080 (Merge commit 1c143080 including rebased 503c110e for 30890530). Reviewed 503c110e (test/commands/validate-incremental.test.ts, test/cli-e2e/task-tree-and-cli-slimming.test.ts, test/cli/command-definitions.test.ts, tspec/changes/task-tree-and-cli-slimming/tasks.org) plus production validation code (src/cli/commands/change.ts, src/cli/commands/spec.ts, src/cli/command-definitions/registry.ts, src/commands/validate.ts, src/core/validation/validator.ts, src/core/validation/incremental-cache.ts) against entry-16 and specs/change-lifecycle/spec.org. Zero legacy fallbacks: change validate registers --no-cache (rejecting --full and --cache) and bypasses reading previousSnapshot and reusing model/graph domains; spec validate rejects --requirement, --requirements, --no-scenarios, --full, and --no-cache as unknown options without outputting bodies or mutating files. Zero mocks (no vi.mock, vi.spyOn, stubs, or monkeypatching) in the three reviewed test files (only vi.setConfig for timeout). Checks: pnpm run build exit 0, pnpm exec tsc --noEmit exit 0, vitest 3/3 files 39/39 tests passed (validate-incremental 12/12, task-tree-and-cli-slimming 18/18, command-definitions 9/9), and node bin/tspec.js change validate --all --strict --no-cache exit 0 (32/32 passed). Non-blocking notes: (1) metadata change test in validate-incremental.test.ts uses unsupported task_model value (workflow-v1 is the sole model), triggering incremental: undefined from changeArtifactFormat before graph hashing; (2) directory move test uses fs.cp rather than fs.rename while still exercising a new canonical path cache miss.
+*** [PASS] 2026-12-26T16:04:54.417Z Accepted by validate-entry16-verifier
+:PROPERTIES:
+:ID: b966dd8e-20c1-4960-b3c0-52fdbbca9970
+:SLUG: record-3
+:RESULT: pass
+:CRITERIA_SHA256: 4d433545aefab7d56cfcdcd1313c7cd9fabae12b03a7f2de62242e7d1f527cf9
+:RECORDED_AT: 2026-12-26T16:04:54.417Z
+:RECORDER: validate-entry16-verifier
+:END:
+Accepted by validate-entry16-verifier after independent verification.
 * TODO 补齐只读精简契约的端到端测试
 :PROPERTIES:
 :ID: cdaf4ca4-c709-463e-a8db-388229bec953
