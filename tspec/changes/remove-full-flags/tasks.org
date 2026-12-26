@@ -242,7 +242,7 @@ Independent verification by guidance-docs-verifier on HEAD 1093fde7178006bf41c38
 :END:
 Accepted by guidance-docs-verifier after independent verification.
 
-* VERIFY 清理退役命令与输出投影契约测试
+* DONE 清理退役命令与输出投影契约测试
 :PROPERTIES:
 :ID: 7a2e6b9c-4d5f-4c1a-b3e7-8f4d1a6c3b76
 :HANDLE: retired-command-contract-tests
@@ -262,3 +262,22 @@ Accepted by guidance-docs-verifier after independent verification.
 :RECORDED_AT: 2026-12-26T16:09:19.140Z
 :END:
 Fast-forwarded branch from af276c2d to main 182e3605 (after e76a1d0a accepted 6f1d5a8b as DONE). Confirmed zero legacy --full compatibility fallbacks in src/ (only automation show retains --full), zero done or task graph registration in src/cli/ (top-level graph remains), spec validate omits --full and --no-cache, and zero mocks across all cited contract test files (task-tree-and-cli-slimming, graph, org-task-acceptance, validate-incremental, command-definitions). Expanded test/cli-e2e/task-tree-and-cli-slimming.test.ts to: (1) reject task done alongside current and graph (asserting unknown_command in JSON, absence from task --help, and unchanged tasks.org/changeDir); (2) add instructions proposal --full and spec validate --no-cache (text and JSON) to the rejection matrix with proposal.org/spec.org/tasks.org/changeDir immutability assertions; and (3) add cross-platform path.join diagnostics tests for spec show (CLI JSON and cwd-based SpecCommand) and task show (missing selector and missing tasks.org) using realpathSync.native(workspace) plus targeted reads with zero file mutation. Baseline vitest passed 8/8 files (82/82 tests): graph.test.ts, org-task-acceptance.test.ts, validate-incremental.test.ts, task-tree-and-cli-slimming.test.ts, command-definitions.test.ts, fsm-and-spec-query.test.ts, change-command.show-validate.test.ts, spec-command.security.test.ts. Post-edit checks passed: pnpm run build (exit 0), pnpm exec tsc --noEmit (exit 0), pnpm exec eslint test/cli-e2e/task-tree-and-cli-slimming.test.ts (exit 0), pnpm exec vitest run test/cli-e2e/task-tree-and-cli-slimming.test.ts (1/1 file, 19/19 tests), and node bin/tspec.js change validate --all --strict --no-cache (32/32 passed).
+*** [PASS] 2026-12-26T16:11:43.357Z Independent verifier (retired-contract-verifier) pass on 473ab15c (f7ee4151)
+:PROPERTIES:
+:ID: c80a0572-043f-4aeb-ab90-6a7c5731f0d0
+:SLUG: record-2
+:RESULT: pass
+:CRITERIA_SHA256: 3f9927c41f5b7692bcb6ba0bdb18e1fd8aceb04ac3b5e866b9f98a352170c6ee
+:RECORDED_AT: 2026-12-26T16:11:43.357Z
+:END:
+Independent verification by retired-contract-verifier on HEAD 473ab15c (merge of f7ee4151). Reviewed f7ee4151 (test/cli-e2e/task-tree-and-cli-slimming.test.ts and tspec/changes/remove-full-flags/tasks.org) against every Criterion of 7a2e6b9c, proposal.org, design.org, and .tspec.yaml (skip_specs: true; no specs/ deltas). Confirmed zero legacy --full compatibility fallbacks in src/ (only automation show retains --full; FSM mode and --report full|findings are unrelated), zero retired task done/graph/current CLI registrations in src/cli/commands/task.ts (top-level graph remains in src/cli/commands/graph.ts; task batch allows start/cancel/abort only), and zero mocks in test/cli-e2e/task-tree-and-cli-slimming.test.ts. Verified: pnpm run build (exit 0), pnpm exec tsc --noEmit (exit 0), pnpm exec vitest run test/cli-e2e/task-tree-and-cli-slimming.test.ts (1/1 file, 19/19 tests passed), and node bin/tspec.js change validate --all --strict --no-cache (32 passed, 0 failed). Note: Scenario independent acceptance and top-level ~tspec graph --no-open~ live in test/commands/org-task-acceptance.test.ts and test/commands/graph.test.ts, not re-run in this pass.
+*** [PASS] 2026-12-26T16:11:43.734Z Accepted by retired-contract-verifier
+:PROPERTIES:
+:ID: f366471a-2eca-4aa2-a906-f03247260944
+:SLUG: record-3
+:RESULT: pass
+:CRITERIA_SHA256: 3f9927c41f5b7692bcb6ba0bdb18e1fd8aceb04ac3b5e866b9f98a352170c6ee
+:RECORDED_AT: 2026-12-26T16:11:43.734Z
+:RECORDER: retired-contract-verifier
+:END:
+Accepted by retired-contract-verifier after independent verification.
