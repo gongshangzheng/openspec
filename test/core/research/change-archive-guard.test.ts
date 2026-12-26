@@ -1,9 +1,15 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
 
 import {
   checkResearchArchiveReadiness,
+  collectResearchArchiveBaseline,
   computeResearchArchiveBaselineHash,
+  diffResearchArchiveBaselines,
   resumeResearchArchive,
+  validateChangeResearchArchive,
   type ResearchArchiveBaseline,
   type ResearchArchiveJournal,
   type ResearchArchiveReadinessInput,
@@ -683,5 +689,256 @@ describe('research archive recovery', () => {
       code: 'research_archive_lock_state_unknown',
       next: 'confirm the lock owner exited or obtain operator confirmation before reclaiming',
     });
+  });
+
+  it('lists exact added, removed, and modified baseline files when recovery detects an out-of-band edit', () => {
+    const previous = baseline('records-v1');
+    const edited: ResearchArchiveBaseline = {
+      root: previous.root,
+      files: [
+        ...previous.files.filter((file) => file.path !== 'tspec/fsms/hypothesis.mmd').map((file) =>
+          file.path === 'research/audio/records.org'
+            ? { ...file, content: 'records-hand-edited' }
+            : file
+        ),
+        { category: 'domain', path: 'research/audio/extra.org', content: 'extra-domain' },
+      ],
+    };
+    expect(diffResearchArchiveBaselines(previous, edited)).toEqual({
+      added: ['research/audio/extra.org'],
+      removed: ['tspec/fsms/hypothesis.mmd'],
+      modified: ['research/audio/records.org'],
+    });
+
+    const expectedHash = computeResearchArchiveBaselineHash(previous);
+    const result = resumeResearchArchive(recoveryInput({
+      journal: journal({ baseline_hash: expectedHash, next_step: 'move_change' }),
+      expected_baseline: previous,
+      baseline: edited,
+      lock: {
+        held: true,
+        owner: 'current',
+        operator_confirmed_reclaim: false,
+        baseline_hash: expectedHash,
+      },
+    }));
+    expect(result.valid).toBe(false);
+    expect(result.baseline_diff).toEqual({
+      added: ['research/audio/extra.org'],
+      removed: ['tspec/fsms/hypothesis.mmd'],
+      modified: ['research/audio/records.org'],
+    });
+    expect(result.diagnostics[0]?.missing).toContain('added: research/audio/extra.org');
+    expect(result.diagnostics[0]?.missing).toContain('removed: tspec/fsms/hypothesis.mmd');
+    expect(result.diagnostics[0]?.missing).toContain('modified: research/audio/records.org');
+  });
+});
+
+describe('research archive multi-experiment and inconclusive Answer closure', () => {
+  const SECOND_EXP_ID = '912f945b-5180-4cf6-a52f-970c763f6f43';
+  const THIRD_EVENT_ID = 'a3333333-3333-4333-8333-333333333333';
+
+  it('accepts a refuted HYP whose independent judgment cites the second completed experiment', () => {
+    const content = [
+      node('QUESTION', 'Does disabling cross-frame attention increase WER?', [
+        `:ID: ${QUESTION_ID}`,
+        `:DOMAIN_ID: ${DOMAIN_ID}`,
+        ':QUESTION: Does disabling cross-frame attention increase WER?',
+        `:METRIC_REF: ${DEF_ID}`,
+        ':STOP_CONDITION: accept support, refutation, or inconclusive',
+        ':VERSION: 1',
+        ':SCOPE: synthetic-noisy-speech@2026-12',
+        ':READERS: owner,research-agent',
+      ]),
+      node('DEF', 'Word error rate', [
+        `:ID: ${DEF_ID}`,
+        ':SOURCE: repo:asr-eval:docs/wer.org@audio-v1',
+        ':SCOPE: synthetic-noisy-speech@2026-12',
+        ':READERS: owner,research-agent',
+      ]),
+      node('HYP', 'Removing cross-frame attention increases WER', [
+        `:ID: ${HYP_ID}`,
+        ':STATE: refuted',
+        `:QUESTION: ${QUESTION_ID}`,
+        ':AUTHOR_ID: research-agent@1',
+        `:BY: ${EXP_ID},${SECOND_EXP_ID}`,
+        ':SCOPE: synthetic-noisy-speech@2026-12',
+        ':READERS: owner,research-agent',
+      ]),
+      node('EXP', 'Initial ablation', [
+        `:ID: ${EXP_ID}`,
+        ':STATE: completed',
+        `:HYP: ${HYP_ID}`,
+        ':AUTHOR_ID: experiment-runner@1',
+        ':SCOPE: synthetic-noisy-speech@2026-12',
+        ':READERS: owner,research-agent',
+      ]),
+      node('EXP', 'Replication ablation', [
+        `:ID: ${SECOND_EXP_ID}`,
+        ':STATE: completed',
+        `:HYP: ${HYP_ID}`,
+        ':AUTHOR_ID: experiment-runner@1',
+        ':SCOPE: synthetic-noisy-speech@2026-12',
+        ':READERS: owner,research-agent',
+      ]),
+      node('CONC', 'Negative result backed by second run', [
+        `:ID: ${CONC_ID}`,
+        `:HYP: ${HYP_ID}`,
+        `:FROM: ${SECOND_EXP_ID}`,
+        ':AUTHOR_ID: research-agent@1',
+        ':SCOPE: synthetic-noisy-speech@2026-12',
+        ':READERS: owner,research-agent',
+      ]),
+      node('JUDGMENT', 'Independent negative judgment citing second run', [
+        `:ID: ${JUDGMENT_ID}`,
+        ':JUDGE_KIND: human',
+        ':JUDGE_ID: owner@1',
+        `:TARGET: ${HYP_ID}`,
+        `:EVIDENCE: ${SECOND_EXP_ID}`,
+        ':VERDICT: refute',
+        ':SCOPE: synthetic-noisy-speech@2026-12',
+        ':READERS: owner,research-agent',
+      ]),
+    ].join('\n\n');
+    const documents = [doc(content)];
+    const result = checkResearchArchiveReadiness(readinessInput({
+      documents,
+      plan_mode: {
+        metadata: { plan_mode: 'research' },
+        proposalPresent: false,
+        research_documents: documents,
+      },
+      events: [
+        event(EXP_ID, undefined, EVENT_ID),
+        event(SECOND_EXP_ID, undefined, SECOND_EVENT_ID),
+        event(HYP_ID, 'refuted', THIRD_EVENT_ID),
+      ],
+    }));
+    expect(result.valid).toBe(true);
+    expect(result.diagnostics).toEqual([]);
+  });
+
+  it('validates inconclusive Answer CONC verdict matching without rewriting to confirmed or refuted', () => {
+    const answerNode = node('CONC', 'Inconclusive audio answer', [
+      `:ID: ${ANSWER_ID}`,
+      `:HYP: ${HYP_ID}`,
+      `:FROM: ${EXP_ID}`,
+      `:ANSWER_FOR: ${QUESTION_ID}`,
+      ':ANSWER_KIND: inconclusive',
+      ':AUTHOR_ID: research-agent@1',
+      ':SCOPE: synthetic-noisy-speech@2026-12',
+      ':READERS: owner,research-agent',
+    ]);
+    const matchingJudgment = node('JUDGMENT', 'Independent inconclusive answer judgment', [
+      `:ID: ${ANSWER_JUDGMENT_ID}`,
+      ':JUDGE_KIND: human',
+      ':JUDGE_ID: owner@1',
+      `:TARGET: ${ANSWER_ID}`,
+      `:EVIDENCE: ${EXP_ID}`,
+      ':VERDICT: inconclusive',
+      ':SCOPE: synthetic-noisy-speech@2026-12',
+      ':READERS: owner,research-agent',
+    ]);
+    const okDocs = [baseNodes('inconclusive', [answerNode, matchingJudgment])];
+    const ok = checkResearchArchiveReadiness(readinessInput({
+      documents: okDocs,
+      plan_mode: {
+        metadata: { plan_mode: 'research' },
+        proposalPresent: false,
+        research_documents: okDocs,
+      },
+      publication_roots: [ANSWER_ID],
+      events: [event(EXP_ID), event(HYP_ID, 'inconclusive', SECOND_EVENT_ID)],
+    }));
+    expect(ok.valid).toBe(true);
+
+    const mismatchedJudgment = node('JUDGMENT', 'Wrong verdict judgment', [
+      `:ID: ${ANSWER_JUDGMENT_ID}`,
+      ':JUDGE_KIND: human',
+      ':JUDGE_ID: owner@1',
+      `:TARGET: ${ANSWER_ID}`,
+      `:EVIDENCE: ${EXP_ID}`,
+      ':VERDICT: support',
+      ':SCOPE: synthetic-noisy-speech@2026-12',
+      ':READERS: owner,research-agent',
+    ]);
+    const badDocs = [baseNodes('inconclusive', [answerNode, mismatchedJudgment])];
+    const bad = checkResearchArchiveReadiness(readinessInput({
+      documents: badDocs,
+      plan_mode: {
+        metadata: { plan_mode: 'research' },
+        proposalPresent: false,
+        research_documents: badDocs,
+      },
+      publication_roots: [ANSWER_ID],
+      events: [event(EXP_ID), event(HYP_ID, 'inconclusive', SECOND_EVENT_ID)],
+    }));
+    expect(bad.valid).toBe(false);
+    expect(bad.diagnostics).toContainEqual({
+      code: 'research_archive_negative_invalid',
+      entity_uuid: ANSWER_ID,
+      missing: 'independent inconclusive JUDGMENT',
+      next: 'bind the Answer to its independent judgment verdict',
+    });
+  });
+});
+
+describe('validateChangeResearchArchive on disk', () => {
+  const tempRoots: string[] = [];
+
+  afterEach(() => {
+    for (const root of tempRoots.splice(0)) {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('collects domain, reasoning, spec, and fsm baseline files and detects duplicate UUID conflicts', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'tspec-archive-guard-disk-'));
+    tempRoots.push(root);
+    const planningRoot = path.join(root, 'tspec');
+    const changeDir = path.join(planningRoot, 'changes', 'dup-study');
+    fs.mkdirSync(path.join(planningRoot, 'research'), { recursive: true });
+    fs.mkdirSync(path.join(planningRoot, 'specs', 'audio'), { recursive: true });
+    fs.mkdirSync(path.join(planningRoot, 'fsms'), { recursive: true });
+    fs.mkdirSync(path.join(changeDir, 'research'), { recursive: true });
+
+    const domainDoc = [
+      `#+TYP_TODO: ${RESEARCH_TYP_TODO_VALUE}`,
+      `#+DOMAIN_ID: ${DOMAIN_ID}`,
+      '#+DOMAIN_VERSION: audio-v1',
+      '#+DOMAIN_SCOPE: audio-attention',
+      '#+DOMAIN_READERS: owner,research-agent',
+      '',
+      node('QUESTION', 'Global question', [
+        `:ID: ${QUESTION_ID}`,
+        `:DOMAIN_ID: ${DOMAIN_ID}`,
+        ':QUESTION: Does disabling cross-frame attention increase WER?',
+        ':METRIC_REF: wer',
+        ':STOP_CONDITION: support, refutation, or inconclusive',
+        ':VERSION: 1',
+        ':SCOPE: synthetic-noisy-speech@2026-12',
+        ':READERS: owner,research-agent',
+      ]),
+    ].join('\n');
+    fs.writeFileSync(path.join(planningRoot, 'research', 'audio.org'), domainDoc, 'utf-8');
+    fs.writeFileSync(path.join(planningRoot, 'specs', 'audio', 'spec.org'), '* Purpose\nAudio.\n', 'utf-8');
+    fs.writeFileSync(path.join(planningRoot, 'fsms', 'audio.mmd'), 'stateDiagram-v2\n  [*] --> A\n', 'utf-8');
+    fs.writeFileSync(path.join(changeDir, 'research', 'dup.org'), domainDoc, 'utf-8');
+
+    const collected = collectResearchArchiveBaseline(planningRoot);
+    expect(collected.files.map((file) => [file.category, file.path])).toEqual([
+      ['fsm', 'fsms/audio.mmd'],
+      ['domain', 'research/audio.org'],
+      ['spec', 'specs/audio/spec.org'],
+    ]);
+
+    const result = validateChangeResearchArchive({
+      changeDir,
+      planningRoot,
+      mode: 'research',
+    });
+    expect(result.valid).toBe(false);
+    expect(result.diagnostics.some((entry) => entry.code === 'research_archive_graph_invalid')).toBe(true);
+    expect(result.diagnostics.some((entry) => entry.missing?.includes('duplicate UUID'))).toBe(true);
   });
 });

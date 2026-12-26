@@ -30,7 +30,17 @@ import {
 } from './models-apply.js';
 import { evaluateOrgTaskExecution } from './org-task-execution.js';
 import { OrgTaskParseError, parseOrgTasksDocument } from './parsers/org-tasks.js';
-import { validateChangePlanModeForDirectory } from './research/change-workflow.js';
+import {
+  diffResearchArchiveBaselines,
+  formatResearchArchiveBaselineDiff,
+  validateChangeResearchArchive,
+  type ChangeResearchArchiveResult,
+  type ResearchArchiveDiagnostic,
+} from './research/change-archive-guard.js';
+import {
+  validateChangePlanModeForDirectory,
+  type ChangePlanMode,
+} from './research/change-workflow.js';
 import chalk from 'chalk';
 import {
   emitStoreRootBanner,
@@ -392,6 +402,12 @@ async function validateChangeOrgGraphForArchive(
 function formatArchiveValidationIssue(issue: ValidationIssue): string {
   const location = issue.line !== undefined ? `${issue.path}:${issue.line}` : issue.path;
   return location ? `${location}: ${issue.message}` : issue.message;
+}
+
+function formatResearchArchiveDiagnostic(entry: ResearchArchiveDiagnostic): string {
+  const target = entry.entity_uuid === undefined ? '' : ` [${entry.entity_uuid}]`;
+  const missing = entry.missing === undefined ? '' : ` (${entry.missing})`;
+  return `${entry.code}${target}${missing}: ${entry.next}`;
 }
 
 /**
@@ -1675,6 +1691,7 @@ export class ArchiveCommand {
         : /^##\s+(ADDED|MODIFIED|REMOVED|RENAMED)\s+Requirements/im;
 
     const skipValidation = options.validate === false || options.noValidate === true;
+    let researchArchiveSnapshot: { mode: ChangePlanMode; result: ChangeResearchArchiveResult } | undefined;
 
     // Validate specs and change before archiving
     if (!skipValidation) {
@@ -1865,11 +1882,14 @@ export class ArchiveCommand {
       }
 
       const discoveredSpecIds = (await discoverSpecFiles(changeSpecsDir, specFilename)).map((entry) => entry.id);
-      const planModeIssues = validateChangePlanModeForDirectory(changeDir, {
+      const planModeResult = validateChangePlanModeForDirectory(changeDir, {
         projectRoot,
         format: changeFormat,
         specDeltaIds: discoveredSpecIds,
-      }).issues.filter((issue) => !reportedIssueKeys.has(`${issue.level}:${issue.message}`));
+      });
+      const planModeIssues = planModeResult.issues.filter(
+        (issue) => !reportedIssueKeys.has(`${issue.level}:${issue.message}`)
+      );
       if (planModeIssues.length > 0) {
         const hasPlanModeErrors = planModeIssues.some((issue) => issue.level === 'ERROR');
         if (hasPlanModeErrors) {
@@ -1893,6 +1913,33 @@ export class ArchiveCommand {
               console.log(chalk.yellow(`  ⚠ ${formatArchiveValidationIssue(issue)}`));
             }
           }
+        }
+      }
+
+      if (
+        (planModeResult.mode === 'research' || planModeResult.mode === 'mixed') &&
+        !planModeIssues.some((issue) => issue.level === 'ERROR')
+      ) {
+        const researchResult = validateChangeResearchArchive({
+          changeDir,
+          planningRoot: openspecDir,
+          mode: planModeResult.mode,
+        });
+        if (!researchResult.valid) {
+          hasValidationErrors = true;
+          const messages = researchResult.diagnostics.map(formatResearchArchiveDiagnostic);
+          validationErrorSummaries.push(...messages);
+          if (!json) {
+            console.log(chalk.red('\nValidation errors in research archive closure:'));
+            for (const message of messages) {
+              console.log(chalk.red(`  ✗ ${message}`));
+            }
+          }
+        } else {
+          researchArchiveSnapshot = {
+            mode: planModeResult.mode,
+            result: researchResult,
+          };
         }
       }
 
@@ -2112,6 +2159,46 @@ export class ArchiveCommand {
     await fs.mkdir(archiveDir, { recursive: true });
     const claimPath = archiveClaimPath(archivePath, archiveName);
     let archiveClaim: ArchiveClaim | undefined;
+
+    const assertResearchBaselineUnchanged = (excludedSelfPaths: ReadonlySet<string> = new Set()): void => {
+      if (researchArchiveSnapshot === undefined) return;
+      const fresh = validateChangeResearchArchive({
+        changeDir,
+        planningRoot: openspecDir,
+        mode: researchArchiveSnapshot.mode,
+      });
+      const filterExternal = (files: ChangeResearchArchiveResult['baseline']['files']) =>
+        excludedSelfPaths.size === 0 ? files : files.filter((file) => !excludedSelfPaths.has(file.path));
+      const expectedExternal = {
+        root: researchArchiveSnapshot.result.baseline.root,
+        files: filterExternal(researchArchiveSnapshot.result.baseline.files),
+      };
+      const actualExternal = {
+        root: fresh.baseline.root,
+        files: filterExternal(fresh.baseline.files),
+      };
+      const diff = diffResearchArchiveBaselines(expectedExternal, actualExternal);
+      const changed = diff.added.length > 0 || diff.removed.length > 0 || diff.modified.length > 0;
+      if (changed) {
+        const summary = formatResearchArchiveBaselineDiff(diff);
+        const detailSuffix = fresh.valid
+          ? ''
+          : `; revalidation diagnostics: ${fresh.diagnostics.map(formatResearchArchiveDiagnostic).join('; ')}`;
+        throw new ArchiveBlockedError(
+          'research_archive_baseline_changed',
+          `Research archive baseline changed before commit (${summary})${detailSuffix}.`,
+          `Review the changed baseline files and rerun ${withStoreFlag(root, `tspec archive ${changeName}`)} to revalidate.`
+        );
+      }
+      if (!fresh.valid) {
+        const details = fresh.diagnostics.map(formatResearchArchiveDiagnostic).join('; ');
+        throw new ArchiveBlockedError(
+          'research_archive_revalidation_failed',
+          `Research archive revalidation failed before commit: ${details}`,
+          `Resolve the research diagnostics and rerun ${withStoreFlag(root, `tspec archive ${changeName}`)}.`
+        );
+      }
+    };
 
     try {
       // Handle spec updates unless skipSpecs flag is set
@@ -2475,6 +2562,7 @@ export class ArchiveCommand {
           const mutationAttempts = new Set<string>();
           const fsmTxs = createFsmTxs();
           try {
+            assertResearchBaselineUnchanged();
             // All validations passed; write files and display counts
             const writeTotals = { added: 0, modified: 0, removed: 0, renamed: 0 };
             let wroteAny = false;
@@ -2736,6 +2824,11 @@ export class ArchiveCommand {
               await fsmTx.apply();
             }
             await options.beforeArchiveMove?.();
+            const selfWrittenPaths = new Set<string>([
+              ...mutations.map((entry) => path.relative(openspecDir, entry.update.target).split(path.sep).join('/')),
+              ...fsmTxs.map((tx) => path.relative(openspecDir, tx.plan.targetPath).split(path.sep).join('/')),
+            ]);
+            assertResearchBaselineUnchanged(selfWrittenPaths);
             await moveDirectory(changeDir, archivePath, {
               verifyCopiedDestination: verifyArchivedDeltas,
             });
@@ -2824,12 +2917,17 @@ export class ArchiveCommand {
 
         const fsmTxs = createFsmTxs();
         try {
+          assertResearchBaselineUnchanged();
           for (const fsmTx of fsmTxs) {
             await fsmTx.apply();
           }
           // Create archive directory if needed
           await fs.mkdir(archiveDir, { recursive: true });
           await options.beforeArchiveMove?.();
+          const selfWrittenPaths = new Set<string>(
+            fsmTxs.map((tx) => path.relative(openspecDir, tx.plan.targetPath).split(path.sep).join('/'))
+          );
+          assertResearchBaselineUnchanged(selfWrittenPaths);
 
           // Move change to archive (uses copy+remove on EPERM/EXDEV, e.g. Windows)
           await moveDirectory(changeDir, archivePath);

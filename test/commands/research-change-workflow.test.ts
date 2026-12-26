@@ -5,12 +5,27 @@ import * as path from 'node:path';
 
 import { runCLI } from '../helpers/run-cli.js';
 import { cleanupTempPath } from '../helpers/temp-cleanup.js';
+import { ArchiveCommand } from '../../src/core/archive.js';
 import { computeCriteriaSha256 } from '../../src/core/org-task-evidence.js';
 import { RESEARCH_TYP_TODO_VALUE } from '../../src/core/research/org-entity-model.js';
 
 const DOMAIN_ID = '1e0a6d51-6f31-4d78-942f-068cf9ad08f1';
+const OTHER_DOMAIN_ID = '2e0a6d51-6f31-4d78-942f-068cf9ad08f2';
 const QUESTION_ID = '74a84219-8c95-4660-a0b7-875ef557b4ba';
 const CHANGE_QUESTION_ID = '84a84219-8c95-4660-a0b7-875ef557b4bb';
+const DEF_ID = '39f7a233-24dd-4d29-925f-936b3b74439f';
+const HYP_ID = '79e74372-2cc4-4b41-a0b4-ba5ce3ec6c94';
+const UNRELATED_HYP_ID = '6e96e39f-54f2-48b8-97ad-2b8d1d8f8a7c';
+const PLANNED_EXP_ID = '912f945b-5180-4cf6-a52f-970c763f6f43';
+const EXP_ID = '902f945b-5180-4cf6-a52f-970c763f6f42';
+const OBS_ID = '55bda36f-9988-4992-a1c8-48e6f0473ee3';
+const ANOMALY_ID = '56bda36f-9988-4992-a1c8-48e6f0473ee4';
+const CONC_ID = '4e946e50-068a-4f76-a34a-a2a89c09e5e9';
+const JUDGMENT_ID = '7e96e39f-54f2-48b8-97ad-2b8d1d8f8a7d';
+const ANSWER_JUDGMENT_ID = '8e96e39f-54f2-48b8-97ad-2b8d1d8f8a7e';
+const REFUTE_JUDGMENT_ID = '9e96e39f-54f2-48b8-97ad-2b8d1d8f8a7f';
+const EVENT_1 = 'a1111111-1111-4111-8111-111111111111';
+const EVENT_2 = 'a2222222-2222-4222-8222-222222222222';
 
 function researchOrg(questionId: string): string {
   return [
@@ -328,5 +343,423 @@ describe('research change workflow CLI enforcement', () => {
     const disabledArchive = await runCLI(['archive', 'explicit-mode', '--yes', '--json'], { cwd: root });
     expect(disabledArchive.exitCode).toBe(1);
     expect(disabledArchive.stdout).toContain('research_disabled');
+  });
+
+  function audioStudyOrg(state: 'refuted' | 'inconclusive', extraNodes: string[] = []): string {
+    const answerBlock = state === 'inconclusive'
+      ? [
+          `:ANSWER_FOR: ${QUESTION_ID}`,
+          ':ANSWER_KIND: inconclusive',
+        ]
+      : [];
+    const judgmentBlock = state === 'inconclusive'
+      ? [
+          '** JUDGMENT Independent inconclusive judgment',
+          ':PROPERTIES:',
+          `:ID: ${ANSWER_JUDGMENT_ID}`,
+          ':JUDGE_KIND: human',
+          ':JUDGE_ID: owner@1',
+          `:TARGET: ${CONC_ID}`,
+          `:EVIDENCE: ${EXP_ID}`,
+          ':VERDICT: inconclusive',
+          ':SCOPE: synthetic-noisy-speech@2026-12',
+          ':READERS: owner,research-agent',
+          ':END:',
+        ]
+      : [
+          '** JUDGMENT Independent negative judgment',
+          ':PROPERTIES:',
+          `:ID: ${JUDGMENT_ID}`,
+          ':JUDGE_KIND: human',
+          ':JUDGE_ID: owner@1',
+          `:TARGET: ${HYP_ID}`,
+          `:EVIDENCE: ${EXP_ID}`,
+          ':VERDICT: refute',
+          ':SCOPE: synthetic-noisy-speech@2026-12',
+          ':READERS: owner,research-agent',
+          ':END:',
+        ];
+    return [
+      `#+TYP_TODO: ${RESEARCH_TYP_TODO_VALUE}`,
+      `#+DOMAIN_ID: ${DOMAIN_ID}`,
+      '#+DOMAIN_VERSION: audio-v1',
+      '#+DOMAIN_SCOPE: audio-attention',
+      '#+DOMAIN_READERS: owner,research-agent',
+      '',
+      '** DEF Word error rate',
+      ':PROPERTIES:',
+      `:ID: ${DEF_ID}`,
+      ':SOURCE: repo:asr-eval:docs/wer.org@audio-v1',
+      ':SCOPE: synthetic-noisy-speech@2026-12',
+      ':READERS: owner,research-agent',
+      ':END:',
+      '',
+      '** HYP Disabling cross-frame attention improves WER',
+      ':PROPERTIES:',
+      `:ID: ${HYP_ID}`,
+      `:STATE: ${state}`,
+      `:QUESTION: ${QUESTION_ID}`,
+      ':AUTHOR_ID: research-agent@1',
+      `:BY: ${EXP_ID}`,
+      ':SCOPE: synthetic-noisy-speech@2026-12',
+      ':READERS: owner,research-agent',
+      ':END:',
+      '',
+      '** EXP Cross-frame attention ablation',
+      ':PROPERTIES:',
+      `:ID: ${EXP_ID}`,
+      ':STATE: completed',
+      `:HYP: ${HYP_ID}`,
+      ':AUTHOR_ID: experiment-runner@1',
+      ':SCOPE: synthetic-noisy-speech@2026-12',
+      ':READERS: owner,research-agent',
+      ':END:',
+      '',
+      '** OBS No WER improvement observed',
+      ':PROPERTIES:',
+      `:ID: ${OBS_ID}`,
+      ':ATTR: expected',
+      ':AUTHOR_ID: research-agent@1',
+      ':SOURCE: artifact:audio-ablation-run@2026-12',
+      ':OBSERVED_AT: 2026-12-24T09:00:00Z',
+      `:EXP: ${EXP_ID}`,
+      ':SCOPE: synthetic-noisy-speech@2026-12',
+      ':READERS: owner,research-agent',
+      ':END:',
+      '',
+      '** CONC Audio negative conclusion',
+      ':PROPERTIES:',
+      `:ID: ${CONC_ID}`,
+      `:HYP: ${HYP_ID}`,
+      `:FROM: ${EXP_ID}`,
+      ...answerBlock,
+      ':AUTHOR_ID: research-agent@1',
+      ':SCOPE: synthetic-noisy-speech@2026-12',
+      ':READERS: owner,research-agent',
+      ':END:',
+      '',
+      ...judgmentBlock,
+      ...extraNodes,
+      '',
+    ].join('\n');
+  }
+
+  function audioStudyEvents(state: 'refuted' | 'inconclusive'): string {
+    return [
+      '#+TITLE: Research Events',
+      '',
+      '* EVENT exp-completed',
+      ':PROPERTIES:',
+      `:ID: ${EVENT_1}`,
+      `:ENTITY: ${EXP_ID}`,
+      ':REVISION: 1',
+      ':EVENT: state_transition',
+      ':STATE: completed',
+      ':END:',
+      '',
+      '* EVENT hyp-settled',
+      ':PROPERTIES:',
+      `:ID: ${EVENT_2}`,
+      `:ENTITY: ${HYP_ID}`,
+      ':REVISION: 1',
+      ':EVENT: state_transition',
+      ':STATE: ' + state,
+      ':END:',
+      '',
+    ].join('\n');
+  }
+
+  it('archives audio refuted and inconclusive studies while ignoring unrelated open HYP and pending anomalies', async () => {
+    const root = createProject({ researchEnabled: true });
+    roots.push(root);
+    fs.writeFileSync(
+      path.join(root, 'tspec', 'research', 'other-domain.org'),
+      [
+        `#+TYP_TODO: ${RESEARCH_TYP_TODO_VALUE}`,
+        `#+DOMAIN_ID: ${OTHER_DOMAIN_ID}`,
+        '#+DOMAIN_VERSION: other-v1',
+        '#+DOMAIN_SCOPE: other-domain',
+        '#+DOMAIN_READERS: owner,research-agent',
+        '',
+        '** HYP Unrelated open hypothesis',
+        ':PROPERTIES:',
+        `:ID: ${UNRELATED_HYP_ID}`,
+        ':STATE: open',
+        `:QUESTION: ${QUESTION_ID}`,
+        ':AUTHOR_ID: research-agent@2',
+        ':SCOPE: other-scope@2026-12',
+        ':READERS: owner,research-agent',
+        ':END:',
+        '',
+        '** EXP Unrelated planned experiment',
+        ':PROPERTIES:',
+        `:ID: ${PLANNED_EXP_ID}`,
+        ':STATE: planned',
+        `:HYP: ${UNRELATED_HYP_ID}`,
+        ':AUTHOR_ID: experiment-runner@2',
+        ':SCOPE: other-scope@2026-12',
+        ':READERS: owner,research-agent',
+        ':END:',
+        '',
+        '** OBS Unrelated pending anomaly',
+        ':PROPERTIES:',
+        `:ID: ${ANOMALY_ID}`,
+        ':ATTR: anomaly',
+        ':AUTHOR_ID: research-agent@2',
+        ':SOURCE: artifact:other-anomaly@2026-12',
+        ':OBSERVED_AT: 2026-12-25T10:00:00Z',
+        ':SCOPE: other-scope@2026-12',
+        ':READERS: owner,research-agent',
+        ':END:',
+        '',
+      ].join('\n'),
+      'utf-8'
+    );
+
+    const refutedDir = writeChange(root, 'audio-refuted', {
+      metadata: 'schema: spec-driven-org\nplan_mode: research\n',
+      researchEntry: true,
+      researchContent: audioStudyOrg('refuted'),
+      tasks: true,
+    });
+    fs.writeFileSync(
+      path.join(refutedDir, 'research', 'audio', 'audio.events.org'),
+      audioStudyEvents('refuted'),
+      'utf-8'
+    );
+    const refutedValidate = await runCLI(['change', 'validate', 'audio-refuted', '--strict', '--json'], { cwd: root });
+    expect(refutedValidate.exitCode, refutedValidate.stdout + refutedValidate.stderr).toBe(0);
+    const refutedArchive = await runCLI(['archive', 'audio-refuted', '--yes', '--json'], { cwd: root });
+    expect(refutedArchive.exitCode, refutedArchive.stdout + refutedArchive.stderr).toBe(0);
+    const archivedInfo = (JSON.parse(refutedArchive.stdout) as { archive: { path: string } }).archive;
+    const archivedStudy = fs.readFileSync(path.join(archivedInfo.path, 'research', 'audio', 'question.org'), 'utf-8');
+    expect(archivedStudy).toContain(':STATE: refuted');
+    expect(archivedStudy).toContain('No WER improvement observed');
+    expect(fs.existsSync(path.join(root, 'tspec', 'publication'))).toBe(false);
+
+    const incRoot = createProject({ researchEnabled: true });
+    roots.push(incRoot);
+    const incDir = writeChange(incRoot, 'audio-inconclusive', {
+      metadata: 'schema: spec-driven-org\nplan_mode: research\n',
+      researchEntry: true,
+      researchContent: audioStudyOrg('inconclusive'),
+      tasks: true,
+    });
+    fs.writeFileSync(
+      path.join(incDir, 'research', 'audio', 'audio.events.org'),
+      audioStudyEvents('inconclusive'),
+      'utf-8'
+    );
+    const incArchive = await runCLI(['archive', 'audio-inconclusive', '--yes', '--json'], { cwd: incRoot });
+    expect(incArchive.exitCode, incArchive.stdout + incArchive.stderr).toBe(0);
+    const incArchivedInfo = (JSON.parse(incArchive.stdout) as { archive: { path: string } }).archive;
+    const incStudy = fs.readFileSync(path.join(incArchivedInfo.path, 'research', 'audio', 'question.org'), 'utf-8');
+    expect(incStudy).toContain(':STATE: inconclusive');
+    expect(incStudy).toContain(':ANSWER_KIND: inconclusive');
+  });
+
+  it('rejects legacy bridge properties in tasks.org, specs, and research documents', async () => {
+    const root = createProject({ researchEnabled: true });
+    roots.push(root);
+    const criteria = 'Entry checks pass.';
+    const sha = computeCriteriaSha256(criteria)!;
+    const changeDir = writeChange(root, 'legacy-bridge-change', {
+      metadata: 'schema: spec-driven-org\nplan_mode: research\n',
+      researchEntry: true,
+    });
+    fs.writeFileSync(
+      path.join(changeDir, 'tasks.org'),
+      [
+        '#+TITLE: Tasks',
+        '#+TSPEC_TASK_MODEL: workflow-v1',
+        '#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED',
+        '',
+        '* DONE Record entry',
+        ':PROPERTIES:',
+        ':ID: legacy-1',
+        ':SPEC_SCENARIOS: spec-1',
+        ':ACCEPTANCE_DEPENDS_ON: hyp-1',
+        ':REASONING_REFS: conc-1',
+        ':END:',
+        'Legacy fields.',
+        '** Criteria',
+        criteria,
+        '** Evidences',
+        '*** [PASS] 2026-12-26T12:00:00.000Z Verified',
+        ':PROPERTIES:',
+        ':ID: abe403a0-8119-5971-a3e2-82926ce6f783',
+        ':SLUG: rec-01',
+        ':RESULT: pass',
+        `:CRITERIA_SHA256: ${sha}`,
+        ':RECORDED_AT: 2026-12-26T12:00:00.000Z',
+        ':END:',
+        'passed',
+        '',
+      ].join('\n'),
+      'utf-8'
+    );
+
+    const validate = await runCLI(['change', 'validate', 'legacy-bridge-change', '--json'], { cwd: root });
+    expect(validate.exitCode).toBe(1);
+    expect(validate.stdout).toContain('SPEC_SCENARIOS');
+    expect(validate.stdout).toContain('ACCEPTANCE_DEPENDS_ON');
+    expect(validate.stdout).toContain('REASONING_REFS');
+
+    const archive = await runCLI(['archive', 'legacy-bridge-change', '--yes', '--json'], { cwd: root });
+    expect(archive.exitCode).toBe(1);
+    expect(archive.stdout).toContain('SPEC_SCENARIOS');
+  });
+
+  it('aborts mixed archive on concurrent baseline change or manual edit without half-applying specs', async () => {
+    const root = createProject({ researchEnabled: true });
+    roots.push(root);
+    const changeDir = writeChange(root, 'mixed-concurrent', {
+      metadata: 'schema: spec-driven-org\nplan_mode: mixed\n',
+      proposal: true,
+      specDelta: true,
+      researchEntry: true,
+      researchContent: audioStudyOrg('refuted'),
+      tasks: true,
+    });
+    fs.writeFileSync(
+      path.join(changeDir, 'research', 'audio', 'audio.events.org'),
+      audioStudyEvents('refuted'),
+      'utf-8'
+    );
+    const mainSpecPath = path.join(root, 'tspec', 'specs', 'audio-behavior', 'spec.org');
+    fs.mkdirSync(path.dirname(mainSpecPath), { recursive: true });
+    const originalSpec = [
+      '#+TITLE: Audio behavior',
+      '',
+      '* Purpose',
+      'Audio behavior contract.',
+      '',
+      '* Requirements',
+      '',
+      '** Requirement: Existing audio rule',
+      'The system SHALL preserve existing behavior.',
+      '',
+      '*** Scenario: Existing check',
+      '- *WHEN* existing check runs',
+      '- *THEN* existing behavior holds',
+      '',
+    ].join('\n');
+    fs.writeFileSync(mainSpecPath, originalSpec, 'utf-8');
+
+    const globalAudioPath = path.join(root, 'tspec', 'research', 'audio.org');
+    const originalGlobal = fs.readFileSync(globalAudioPath, 'utf-8');
+    const concurrentGlobal = [
+      originalGlobal,
+      '',
+      '** JUDGMENT Manual refutation added outside change',
+      ':PROPERTIES:',
+      `:ID: ${REFUTE_JUDGMENT_ID}`,
+      ':JUDGE_KIND: human',
+      ':JUDGE_ID: owner@2',
+      `:TARGET: ${CONC_ID}`,
+      ':VERDICT: refute',
+      ':SCOPE: synthetic-noisy-speech@2026-12',
+      ':READERS: owner,research-agent',
+      ':END:',
+      '',
+    ].join('\n');
+
+    const prevCwd = process.cwd();
+    const prevExitCode = process.exitCode;
+    process.chdir(root);
+    try {
+      await expect(
+        new ArchiveCommand().execute('mixed-concurrent', {
+          yes: true,
+          beforeArchiveMove: async () => {
+            fs.writeFileSync(globalAudioPath, concurrentGlobal, 'utf-8');
+          },
+        })
+      ).rejects.toThrow(/modified: research\/audio\.org/u);
+    } finally {
+      process.chdir(prevCwd);
+      process.exitCode = prevExitCode;
+    }
+
+    expect(fs.readFileSync(globalAudioPath, 'utf-8')).toBe(concurrentGlobal);
+    expect(fs.readFileSync(mainSpecPath, 'utf-8')).toBe(originalSpec);
+    expect(fs.existsSync(changeDir)).toBe(true);
+    expect(fs.existsSync(path.join(root, 'tspec', 'publication'))).toBe(false);
+  });
+
+  it('reports both baseline diff and conflict diagnostics when a manual edit introduces a duplicate UUID', async () => {
+    const root = createProject({ researchEnabled: true });
+    roots.push(root);
+    const changeDir = writeChange(root, 'mixed-dup-race', {
+      metadata: 'schema: spec-driven-org\nplan_mode: mixed\n',
+      proposal: true,
+      specDelta: true,
+      researchEntry: true,
+      researchContent: audioStudyOrg('refuted'),
+      tasks: true,
+    });
+    fs.writeFileSync(
+      path.join(changeDir, 'research', 'audio', 'audio.events.org'),
+      audioStudyEvents('refuted'),
+      'utf-8'
+    );
+    const globalAudioPath = path.join(root, 'tspec', 'research', 'audio.org');
+    const duplicateGlobal = [
+      fs.readFileSync(globalAudioPath, 'utf-8'),
+      '',
+      '** DEF Duplicate metric',
+      ':PROPERTIES:',
+      `:ID: ${DEF_ID}`,
+      ':SOURCE: repo:asr-eval:docs/wer.org@audio-v1',
+      ':SCOPE: synthetic-noisy-speech@2026-12',
+      ':READERS: owner,research-agent',
+      ':END:',
+      '',
+    ].join('\n');
+
+    const prevCwd = process.cwd();
+    const prevExitCode = process.exitCode;
+    process.chdir(root);
+    try {
+      await expect(
+        new ArchiveCommand().execute('mixed-dup-race', {
+          yes: true,
+          beforeArchiveMove: async () => {
+            fs.writeFileSync(globalAudioPath, duplicateGlobal, 'utf-8');
+          },
+        })
+      ).rejects.toThrow(/modified: research\/audio\.org\); revalidation diagnostics:.*duplicate UUID/u);
+    } finally {
+      process.chdir(prevCwd);
+      process.exitCode = prevExitCode;
+    }
+
+    expect(fs.readFileSync(globalAudioPath, 'utf-8')).toBe(duplicateGlobal);
+    expect(fs.existsSync(changeDir)).toBe(true);
+    expect(fs.existsSync(path.join(root, 'tspec', 'specs', 'audio-behavior', 'spec.org'))).toBe(false);
+    expect(fs.existsSync(path.join(root, 'tspec', 'publication'))).toBe(false);
+  });
+
+  it('archives a clean mixed change without falsely flagging its own spec write as a baseline change', async () => {
+    const root = createProject({ researchEnabled: true });
+    roots.push(root);
+    const changeDir = writeChange(root, 'mixed-clean', {
+      metadata: 'schema: spec-driven-org\nplan_mode: mixed\n',
+      proposal: true,
+      specDelta: true,
+      researchEntry: true,
+      researchContent: audioStudyOrg('refuted'),
+      tasks: true,
+    });
+    fs.writeFileSync(
+      path.join(changeDir, 'research', 'audio', 'audio.events.org'),
+      audioStudyEvents('refuted'),
+      'utf-8'
+    );
+
+    const archived = await runCLI(['archive', 'mixed-clean', '--yes', '--json'], { cwd: root });
+    expect(archived.exitCode, archived.stdout + archived.stderr).toBe(0);
+    expect(fs.existsSync(path.join(root, 'tspec', 'specs', 'audio-behavior', 'spec.org'))).toBe(true);
+    expect(fs.existsSync(path.join(root, 'tspec', 'publication'))).toBe(false);
   });
 });
