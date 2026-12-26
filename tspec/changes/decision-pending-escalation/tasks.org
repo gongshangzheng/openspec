@@ -91,7 +91,7 @@ Independent verification by decision-outcomes-verifier on HEAD 8e058f70 (merge o
 :RECORDER: decision-outcomes-verifier
 :END:
 Accepted by decision-outcomes-verifier after independent verification.
-* VERIFY Verify cross-platform decision flow
+* DONE Verify cross-platform decision flow
 :PROPERTIES:
 :ID: b918393a-6414-493c-b4c5-8b626a91e12a
 :HANDLE: cross-platform-decision-flow
@@ -116,3 +116,22 @@ The isolated end-to-end tests pass on the local platform and Windows path assert
 :RECORDED_AT: 2026-12-26T16:24:06.292Z
 :END:
 Added unmocked E2E suite test/cli-e2e/decision-pending-escalation-cross-platform.test.ts covering both LF default planning root (tspec) and UTF-8 BOM+CRLF overridden planning root (.torcho/tspec via TSPEC_DIR) resolved through findRepoPlanningRootSync, resolveCurrentPlanningHomeSync, getChangeDir, and resolveChangeDecisionsPath from a nested subdirectory. Each fixture runs suspendOrgDecisionTask, direct and upstream ~tspec task next --json~ / ~--runnable --waves~ projection, escalateChangeDecision, rejected mismatched ~tspec decide --json~ replay (needs_you_mismatch with unchanged decisions.yaml bytes), valid human replay, resumeOrgDecisionTask preserving BOM/EOL, and post-resume runnable state. Also asserts Windows path joins via path.win32.join/resolve/relative for default and overridden planning roots. Verified on macOS: pnpm run build (exit 0), pnpm exec tsc --noEmit (exit 0), vitest run 3/3 files 15/15 passed (decision-pending-escalation-cross-platform 3/3, decision-pending-escalation 9/9, org-workflow-v1-cross-platform 3/3), and ~tspec change validate --all --strict --no-cache~ (32/32 passed, 0 failed). Note: Windows and Linux CI hosts were not run on this macOS host.
+*** [PASS] 2026-12-26T16:25:09.407Z Independent verifier (decision-xplat-verifier) pass on 209f80a0 (ff0c2427)
+:PROPERTIES:
+:ID: 8753b2ed-a937-4d21-b921-b9fcc6a0a9bc
+:SLUG: record-2
+:RESULT: pass
+:CRITERIA_SHA256: fd0993bebf1281615c403bbd26df03020200f2f4f578237f1842bd419440ce89
+:RECORDED_AT: 2026-12-26T16:25:09.407Z
+:END:
+Independent verification by decision-xplat-verifier on HEAD 209f80a0 (merge of ff0c2427). Reviewed test/cli-e2e/decision-pending-escalation-cross-platform.test.ts and tspec/changes/decision-pending-escalation/tasks.org against Criterion cross-platform-decision-flow-checks of b918393a and decision-pending-escalation specs. Confirmed zero mocks across all 3 test files, full end-to-end coverage for both LF default planning root (tspec) and UTF-8 BOM+CRLF overridden planning root (.torcho/tspec via TSPEC_DIR) resolved from a nested subdirectory, covering suspendOrgDecisionTask, direct/upstream ~tspec task next --json~ and ~--runnable --waves~ projection, escalateChangeDecision, rejected mismatched ~tspec decide --json~ replay (needs_you_mismatch with unchanged decisions.yaml), valid human replay, resumeOrgDecisionTask preserving BOM/EOL, post-resume runnable state, and path.win32.join/resolve/relative path assertions. Note: Windows and Linux CI hosts were not run on this macOS host, and the path.win32 test exercises path.win32 helpers directly rather than running live path resolvers on Windows. Verified on macOS: pnpm run build exit 0, pnpm exec tsc --noEmit exit 0, vitest 3/3 files 15/15 tests (decision-pending-escalation-cross-platform 3/3, decision-pending-escalation 9/9, org-workflow-v1-cross-platform 3/3), and ~tspec change validate --all --strict --no-cache~ (32 passed, 0 failed).
+*** [PASS] 2026-12-26T16:25:09.573Z Accepted by decision-xplat-verifier
+:PROPERTIES:
+:ID: 7860fca5-d8bb-4956-b26c-9f24864d3493
+:SLUG: record-3
+:RESULT: pass
+:CRITERIA_SHA256: fd0993bebf1281615c403bbd26df03020200f2f4f578237f1842bd419440ce89
+:RECORDED_AT: 2026-12-26T16:25:09.573Z
+:RECORDER: decision-xplat-verifier
+:END:
+Accepted by decision-xplat-verifier after independent verification.
