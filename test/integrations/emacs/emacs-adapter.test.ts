@@ -82,7 +82,7 @@ describe('Emacs Org host adapter integration', () => {
   it('verifies adapters.emacs.enabled switch and CLI preview/stale-hash contract on Node', async () => {
     expect((await runCLI(['init', '--tools', 'none'], { cwd: tempDir })).exitCode).toBe(0);
     await fs.writeFile(
-      path.join(tempDir, 'openspec', 'config.yaml'),
+      path.join(tempDir, 'tspec', 'config.yaml'),
       ['schema: spec-driven-org', 'adapters:', '  emacs:', '    enabled: false'].join('\n') + '\n',
       'utf-8'
     );
@@ -100,16 +100,18 @@ describe('Emacs Org host adapter integration', () => {
     const tasksPath = path.join(changeDir, 'tasks.org');
     const initialTasks = [
       '#+TITLE: Tasks',
-      '#+OPENSPEC_TASK_MODEL: workflow-v1',
-      '#+TODO: TODO DOING | DONE CANCELLED',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
+      '#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED',
       '',
       '* TODO Implementation',
       ':PROPERTIES:',
       ':ID: impl',
+      ':HANDLE: implementation',
       ':END:',
       '** TODO Initial task',
       ':PROPERTIES:',
       ':ID: t1',
+      ':HANDLE: initial-task',
       ':END:',
       'Baseline task.',
       '*** Criteria',
@@ -119,7 +121,7 @@ describe('Emacs Org host adapter integration', () => {
     await fs.writeFile(tasksPath, initialTasks, 'utf-8');
 
     await fs.writeFile(
-      path.join(tempDir, 'openspec', 'config.yaml'),
+      path.join(tempDir, 'tspec', 'config.yaml'),
       ['schema: spec-driven-org', 'adapters:', '  emacs:', '    enabled: true'].join('\n') + '\n',
       'utf-8'
     );
@@ -196,7 +198,7 @@ describe('Emacs Org host adapter integration', () => {
       );
 
       const combined = `${stdout}\n${stderr}`;
-      expect(combined).toContain('Ran 6 tests, 6 results as expected, 0 unexpected');
+      expect(combined).toContain('Ran 12 tests, 12 results as expected, 0 unexpected');
     },
     60_000
   );
