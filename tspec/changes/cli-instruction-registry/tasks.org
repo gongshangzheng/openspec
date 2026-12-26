@@ -73,11 +73,12 @@ Independently verified by verify-auditor on HEAD 07d3f64a: cited commits fa18283
 :RECORDER: verify-auditor
 :END:
 Accepted by verify-auditor after independent verification.
-* TODO 分离状态机提示与 instructions 查询
+* VERIFY 分离状态机提示与 instructions 查询
 :PROPERTIES:
 :ID: 78d238fc-8c7c-4596-ae58-ea13db023d32
 :HANDLE: fsm-hints-instruction-query
 :DEPENDS_ON: b477d0e4-7c17-41f7-a58e-295e80c8e09e
+:DRIVER: orca
 :END:
 把状态转移、角色限制和验收要求保留在相关任务输出，让 ~tspec instructions <key>~ 默认只返回描述，显式 ~--content~ 才返回正文；命令面由 ~tspec-cli-entity-discovery~ 拥有。
 ** Criteria
@@ -88,6 +89,16 @@ Accepted by verify-auditor after independent verification.
 :VERIFIER: intelligence
 :END:
 覆盖 Scenario: 任务输出保留状态机上下文、Scenario: instructions 不重复 task next。
+** Evidences
+*** [PASS] 2026-12-26T15:37:22.387Z Verified FSM hints and instructions query separation
+:PROPERTIES:
+:ID: b996ba66-2f13-46c6-a621-24d405d1fa6a
+:SLUG: record-1
+:RESULT: pass
+:CRITERIA_SHA256: 57b056632974bf041d62b5091fa6ae16b767591ac4fb0faaece18182bbf9364b
+:RECORDED_AT: 2026-12-26T15:37:22.387Z
+:END:
+Removed default next candidate leakage from applyInstructionsCommand in src/commands/workflow/instructions.ts (keeping explicit --detail next, pending-decision, research-blocker, and roleContract surfaces intact) and removed the task next --start reference from instructions/role-contract/solo.md. Added unmocked E2E tests in test/cli-e2e/fsm-hints-instruction-separation.test.ts (2/2) covering Scenario: 任务输出保留状态机上下文 (DOING/VERIFY task next --start, task next --runnable, task submit reminder, and non-duplication across instruction pages) and Scenario: instructions 不重复 task next (default instructions <artifact> and instructions apply JSON/text outputs vs explicit --detail next). Verified: pnpm run build exit 0, pnpm exec tsc --noEmit exit 0, eslint src/commands/workflow/instructions.ts exit 0, and vitest (9/9 files, 173/173 tests).
 * TODO 补 Org literal 与跨平台路径检查
 :PROPERTIES:
 :ID: 17a7bd9a-a364-42ca-a864-f1e8a9aecca5

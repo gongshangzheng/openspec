@@ -1207,7 +1207,6 @@ export async function applyInstructionsCommand(options: ApplyInstructionsOptions
             hint,
             details: detailKeys,
             detailPath,
-            ...(instructions.next ? { next: instructions.next } : {}),
             ...(instructions.role ? { role: instructions.role } : {}),
             ...(instructions.roleContract ? { roleContract: instructions.roleContract } : {}),
             root: toRootOutput(root),
