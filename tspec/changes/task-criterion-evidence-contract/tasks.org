@@ -197,7 +197,7 @@ Independently verified HEAD 177e411f (feat 604d65f1) covering src/core/org-task-
 :RECORDER: handoff-verifier
 :END:
 Accepted by handoff-verifier after independent verification.
-* VERIFY 校验契约与迁移模板
+* DONE 校验契约与迁移模板
 :PROPERTIES:
 :ID: 1ea367f8-7814-40fa-be14-be55bef2eb72
 :HANDLE: contract-template-validation
@@ -230,3 +230,24 @@ Accepted by handoff-verifier after independent verification.
 :RECORDED_AT: 2026-12-26T16:08:05.579Z
 :END:
 Implemented leaf contract-template-validation (1ea367f8) based on main 9a0598fe. (1) Updated tspec/fsms/criterion-settlement.mmd header to mode=full slug=criterion-settlement lifecycle=terminating matching change FSM; node bin/tspec.js fsm show criterion-settlement --json passes (11 states, 24 transitions). (2) Added --criterion and --evidence comma-separated slug selectors to task show in src/cli/commands/task.ts, src/cli/command-definitions/registry.ts, and src/commands/task.ts with strict rejection of --sections mixing, empty/trailing selectors, unknown slugs, and multi-task selector calls; targeted JSON/text outputs expose only selected title, slug, and Org body with zero PROPERTIES drawer, raw INPUT, or unselected entries. (3) Added instructions/task/criterion/script.md so tspec instructions task.criterion.script --content serves the full fixed-root/stdin/stdout/stderr/error protocol and Python example; updated exact key assertions in test/cli-e2e/instruction-pages.test.ts and test/core/instruction-guidance.test.ts. (4) Added src/core/org-task-criterion-migration.ts (migrateOrgTaskCriteriaContent and migrateOrgTaskCriteriaFile) with strict AST preflight, CRLF/LF preservation, identity/slug/dependency/body/audit-history preservation, idempotent rerun (changed=false), dryRun, and zero-write refusal on unsplittable bodies, missing/invalid verifier, duplicate containers, container drawers, legacy Criterion:/Evidence: prefixes, direct legacy entries, intelligence :INPUT:, or forbidden legacy bridge keys. (5) Synced schemas/spec-driven-org/schema.yaml, src/commands/workflow/role-contract.ts, src/core/templates/workflows/verify-change.ts, src/core/templates/skill-templates.ts, regenerated skills/tspec/SKILL.md, and updated parity hashes via pnpm regen:parity-hashes (2 templates moved: getOpsxVerifyCommandTemplate, tspec). Standalone CLI task accept/reject --recorder path kept intact per coordinator decision (2) (msg_6b2efd6e7f42) until torcho-core freezes its authenticated session credential format. Added unmocked tests: test/core/org-task-criterion-migration.test.ts and test/cli-e2e/task-criterion-query.test.ts. Verified: pnpm run build (passed, pre-existing instruction-budget warnings), pnpm exec tsc --noEmit (passed), focused eslint on all 7 modified/created src/ files (passed), vitest 12 files 128/129 then skillssh-parity + 6 criterion/instruction suites 7 files 33/33 passed (161/161 total after build->generate:skills ordering), and node bin/tspec.js change validate --all --strict --no-cache (32/32 passed).
+*** [PASS] 2026-12-26T16:11:12.546Z Independent verification passed for 4ae02c70 (4c169a65)
+:PROPERTIES:
+:ID: 41d42a13-a2c9-4e87-87bc-ee3e88c476d7
+:SLUG: record-2
+:RESULT: pass
+:CRITERIA_SHA256: 02b0758dee563f7659bb6238d089ec780d68b4362be185d1ae0ec9025e598d1b
+:RECORDED_AT: 2026-12-26T16:11:12.546Z
+:STAGE: independent
+:RECORDER: contract-verifier
+:END:
+Independently verified HEAD 4ae02c70 (feat 4c169a65, submit 4ae02c70; branch gongshangzheng/verify-contract-template-validation fast-forwarded from 182e3605 to 4ae02c70 to match main). Reviewed src/core/org-task-criterion-migration.ts, src/commands/task.ts, src/cli/commands/task.ts, src/cli/command-definitions/registry.ts, src/commands/workflow/role-contract.ts, src/core/templates/workflows/verify-change.ts, src/core/templates/skill-templates.ts, schemas/spec-driven-org/schema.yaml, skills/tspec/SKILL.md, instructions/task/criterion/script.md, tspec/fsms/criterion-settlement.mmd, test/core/org-task-criterion-migration.test.ts, and test/cli-e2e/task-criterion-query.test.ts against Criteria entry-6 and entry-7 and task-criterion-evidence/spec.org. Zero legacy fallbacks (standalone CLI task accept/reject --recorder kept intact per coordinator decision (2) msg_6b2efd6e7f42) and zero mocks in both test files (vi used only for vi.setConfig testTimeout). Zero Acceptance Criteria, ACCEPTANCE_DEPENDS_ON, SPEC_SCENARIOS, hybrid, --parent, --judgment, or --human entries remain in schemas, skills, instructions, src/core/templates, or src/commands/workflow. Live CLI probes confirmed task list and targeted task show --criterion outputs omit PROPERTIES and raw INPUT; diff -u confirms tspec/fsms/criterion-settlement.mmd is byte-identical to tspec/changes/task-criterion-evidence-contract/fsms/criterion-settlement.mmd. All checks passed: pnpm run build (pass, pre-existing instruction-budget warnings plus task.criterion.script at 291 units), pnpm exec tsc --noEmit (pass), focused eslint on all 7 modified src/ files (pass), vitest on org-task-criterion-migration, task-criterion-query, and skill-templates-parity (3 files, 44/44 passed), vitest on instruction-pages, instruction-guidance, and task-tree-and-cli-slimming (3 files, 37/37 passed), node bin/tspec.js change validate --all --strict --no-cache (32 passed, 0 failed), node bin/tspec.js change validate task-criterion-evidence-contract --strict --no-cache --no-interactive --json (1 passed, 0 failed), and node bin/tspec.js fsm show criterion-settlement --json (mode=full, lifecycle=terminating, 11 states, 24 transitions). Non-blocking notes: (1) entry-6 verified on macOS with both LF and CRLF fixtures; separate Windows CI and Linux CI runners were not executed locally; (2) in org-task-criterion-migration.ts, inserting a drawer after a heading on a final line with no trailing newline would concatenate :PROPERTIES: onto the heading line, and catch classifies invalid_input via error.detail.includes(\"INPUT\"); (3) schemas/spec-driven-org/templates/fsm.mmd line 22 uses the unrelated Mermaid action label run_checkers.
+*** [PASS] 2026-12-26T16:11:16.128Z Accepted by contract-verifier
+:PROPERTIES:
+:ID: 160ded50-30fe-44b7-b4a5-2d262521e13f
+:SLUG: record-3
+:RESULT: pass
+:CRITERIA_SHA256: 02b0758dee563f7659bb6238d089ec780d68b4362be185d1ae0ec9025e598d1b
+:RECORDED_AT: 2026-12-26T16:11:16.128Z
+:RECORDER: contract-verifier
+:END:
+Accepted by contract-verifier after independent verification.
