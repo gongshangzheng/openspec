@@ -650,7 +650,7 @@ describe('org-task two-file commit failure matrix and crash recovery', () => {
         expect(text.match(/Subprocess verified body/g)).toHaveLength(1);
       },
       assertCliReadyAndNext: (nextJson, readyJson, graph) => {
-        expect(nextJson.next).toMatchObject({ state: 'ready', id: 'a1', taskState: 'DOING' });
+        expect(nextJson.groups).toEqual([{ change: 'recovery-case', tasks: [] }]);
         expect(readyJson.ready).toBe(false);
         expect(graph.nodes.find((n) => n.taskId === 'a1')?.delivery.evidence).toMatchObject({
           status: 'verified_pass',
@@ -676,7 +676,7 @@ describe('org-task two-file commit failure matrix and crash recovery', () => {
         expect(text.match(/Subprocess atomic reopen reason/g)).toHaveLength(2);
       },
       assertCliReadyAndNext: (nextJson, readyJson, graph) => {
-        expect(nextJson.next).toMatchObject({ state: 'ready', id: 'a1', taskState: 'DOING' });
+        expect(nextJson.groups).toEqual([{ change: 'recovery-case', tasks: [] }]);
         expect(readyJson.ready).toBe(false);
         expect(graph.nodes.find((n) => n.taskId === 'a1')).toMatchObject({
           state: 'DOING',
@@ -704,7 +704,7 @@ describe('org-task two-file commit failure matrix and crash recovery', () => {
         expect(text).toContain('** DOING Primary Leaf\n');
       },
       assertCliReadyAndNext: (nextJson, readyJson, graph) => {
-        expect(nextJson.next).toMatchObject({ state: 'ready', id: 'a1', taskState: 'DOING' });
+        expect(nextJson.groups).toEqual([{ change: 'recovery-case', tasks: [] }]);
         expect(readyJson.ready).toBe(false);
         expect(graph.nodes.find((n) => n.taskId === 'a1')?.state).toBe('DOING');
       },
@@ -765,20 +765,17 @@ describe('org-task two-file commit failure matrix and crash recovery', () => {
       });
       expect(nextRes.exitCode, nextRes.stderr + nextRes.stdout).toBe(0);
 
-      // CLI built matching OS cache and never replayed the committed source change or wrote repo graph files.
+      // `task next` queries with mode: readonly, so it never writes the OS cache, replays the committed source change, or writes repo graph files.
       expect(Buffer.compare(await fs.readFile(sourcePath), committedBytes)).toBe(0);
       crashCase.assertSourceOnce(await fs.readFile(sourcePath, 'utf-8'));
       expect((await fs.readdir(changeDir)).sort()).toEqual(cleanEntries);
+      await expect(fs.access(committedPaths.graphPath)).rejects.toMatchObject({ code: 'ENOENT' });
 
-      const validated = validatePersistedOrgTaskGraph(
-        await fs.readFile(committedPaths.graphPath, 'utf-8'),
-        {
-          sourcePath: 'tasks.org',
-          sourceSha256: committedSha,
-        }
-      );
-      expect(validated.valid).toBe(true);
-      if (!validated.valid) throw new Error(validated.message);
+      const rebuilt = await loadOrgTaskGraph({ changeDir, sourcePath, mode: 'readonly' });
+      expect(rebuilt.missing).toBe(false);
+      if (rebuilt.missing) throw new Error('expected rebuilt graph');
+      expect(rebuilt.source).toBe('rebuilt');
+      expect(rebuilt.persisted).toBe(false);
 
       const readyRes = await runCLI(['task', 'ready', '--change', 'recovery-case', '--json'], {
         cwd: rootDir,
@@ -788,7 +785,7 @@ describe('org-task two-file commit failure matrix and crash recovery', () => {
       crashCase.assertCliReadyAndNext(
         JSON.parse(nextRes.stdout),
         JSON.parse(readyRes.stdout),
-        validated.graph
+        rebuilt.graph
       );
     },
     30_000

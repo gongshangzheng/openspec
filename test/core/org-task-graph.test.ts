@@ -237,7 +237,7 @@ describe('org-task-graph projection', () => {
       { parentId: 'p-top-sibling', childId: 'l-cancel', kind: 'owns' },
     ]);
 
-    // Explicit edges reflect all 4 endpoint combinations: parent->leaf, leaf->leaf, parent->parent, leaf->parent.
+    // Explicit edges reflect all 4 endpoint combinations plus explicit parent links emitted per child node.
     expect(graph.edges).toEqual([
       { declaration: 'l-direct', fromTaskId: 'p-mid', toTaskId: 'l-direct', kind: 'depends_on', resolved: true, fromRole: 'parent', toRole: 'leaf' },
       { declaration: 'l-direct', fromTaskId: 'l-mid', toTaskId: 'l-direct', kind: 'depends_on', resolved: true, fromRole: 'leaf', toRole: 'leaf' },
@@ -245,6 +245,13 @@ describe('org-task-graph projection', () => {
       { declaration: 'l-direct', fromTaskId: 'l-accept', toTaskId: 'l-direct', kind: 'depends_on', resolved: true, fromRole: 'leaf', toRole: 'leaf' },
       { declaration: 'p-mid', fromTaskId: 'l-accept', toTaskId: 'p-mid', kind: 'depends_on', resolved: true, fromRole: 'leaf', toRole: 'parent' },
       { declaration: 'p-root', fromTaskId: 'l-solo', toTaskId: 'p-root', kind: 'depends_on', resolved: true, fromRole: 'leaf', toRole: 'parent' },
+      { fromTaskId: 'l-direct', toTaskId: 'p-root', kind: 'parent', resolved: true, fromRole: 'leaf', toRole: 'parent' },
+      { fromTaskId: 'p-mid', toTaskId: 'p-root', kind: 'parent', resolved: true, fromRole: 'parent', toRole: 'parent' },
+      { fromTaskId: 'l-mid', toTaskId: 'p-mid', kind: 'parent', resolved: true, fromRole: 'leaf', toRole: 'parent' },
+      { fromTaskId: 'p-deep', toTaskId: 'p-mid', kind: 'parent', resolved: true, fromRole: 'parent', toRole: 'parent' },
+      { fromTaskId: 'l-deep', toTaskId: 'p-deep', kind: 'parent', resolved: true, fromRole: 'leaf', toRole: 'parent' },
+      { fromTaskId: 'l-accept', toTaskId: 'p-root', kind: 'parent', resolved: true, fromRole: 'leaf', toRole: 'parent' },
+      { fromTaskId: 'l-cancel', toTaskId: 'p-top-sibling', kind: 'parent', resolved: true, fromRole: 'leaf', toRole: 'parent' },
     ]);
     expect(graph.diagnostics).toEqual([]);
   });
@@ -525,8 +532,11 @@ describe('org-task-graph projection', () => {
       { declaration: 'a-1', fromTaskId: 'd-1', toTaskId: 'a-1', kind: 'depends_on', resolved: true, fromRole: 'leaf', toRole: 'leaf' },
       { declaration: 'p-1', fromTaskId: 'd-1', toTaskId: 'p-1', kind: 'depends_on', resolved: true, fromRole: 'leaf', toRole: 'parent' },
       { declaration: 'b-1', fromTaskId: 'd-1', toTaskId: 'b-1', kind: 'depends_on', resolved: true, fromRole: 'leaf', toRole: 'leaf' },
+      { fromTaskId: 'g-1', toTaskId: 'p-2', kind: 'parent', resolved: true, fromRole: 'leaf', toRole: 'parent' },
+      { fromTaskId: 'b-1', toTaskId: 'p-1', kind: 'parent', resolved: true, fromRole: 'leaf', toRole: 'parent' },
+      { fromTaskId: 'a-1', toTaskId: 'p-1', kind: 'parent', resolved: true, fromRole: 'leaf', toRole: 'parent' },
     ]);
-    expect(beforeGraph.edges).toHaveLength(3);
+    expect(beforeGraph.edges).toHaveLength(6);
   });
 
   it('reuses validated OS-cached task graph and rebuilds cleanly across CRLF+BOM, in-place edits, and unwritable cache dirs', async () => {
@@ -643,6 +653,22 @@ describe('org-task-graph projection', () => {
         fromTaskId: 'l-2',
         toTaskId: 'p-1',
         kind: 'depends_on',
+        resolved: true,
+        fromRole: 'leaf',
+        toRole: 'parent',
+      },
+      {
+        fromTaskId: 'l-1',
+        toTaskId: 'p-1',
+        kind: 'parent',
+        resolved: true,
+        fromRole: 'leaf',
+        toRole: 'parent',
+      },
+      {
+        fromTaskId: 'l-2',
+        toTaskId: 'p-1',
+        kind: 'parent',
         resolved: true,
         fromRole: 'leaf',
         toRole: 'parent',
