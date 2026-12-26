@@ -24,7 +24,7 @@ Targeted task graph and task next tests pass for the spec scenarios named Struct
 :ID: 311880c4-5c33-4acf-a49a-bd816c76dc9e
 :SLUG: record-1
 :RESULT: pass
-:CRITERIA_SHA256: 875b528da5c941249a2cf3d0a19fc535f0c02889b898ac587c4e7c8bd9d16397
+:CRITERIA_SHA256: e16343c1ccc3f40540ccbcd5dcf648412afd2a26318a277fa6c52e5ce6ed9b79
 :RECORDED_AT: 2026-12-26T06:22:26.692Z
 :END:
 At 0f11632b (landed via a3022823 and ccc4f282), org-task-graph and task next project typed pendingDecisions summaries with fail-closed validation and single-active-pending checks. test/core/decision-pending-escalation.test.ts (7/7) passed; closed-decision-outcomes and cross-platform-decision-flow remain TODO pending the torcho-core needs_you_id contract.
@@ -33,7 +33,7 @@ At 0f11632b (landed via a3022823 and ccc4f282), org-task-graph and task next pro
 :ID: e6ed2981-e4a4-40e7-bc9a-ddbe5ee5cc6c
 :SLUG: record-2
 :RESULT: pass
-:CRITERIA_SHA256: 875b528da5c941249a2cf3d0a19fc535f0c02889b898ac587c4e7c8bd9d16397
+:CRITERIA_SHA256: e16343c1ccc3f40540ccbcd5dcf648412afd2a26318a277fa6c52e5ce6ed9b79
 :RECORDED_AT: 2026-12-26T07:01:55.019Z
 :END:
 Independently verified by verify-auditor on HEAD 07d3f64a: cited commits a3022823/ccc4f282 are ancestors of 0f11632b; pendingDecisions wired in org-task-graph.ts and task-next-groups.ts; test/core/decision-pending-escalation.test.ts (7/7) passed (24/24 files, 430/430 tests); strict change validate passed.
@@ -42,7 +42,7 @@ Independently verified by verify-auditor on HEAD 07d3f64a: cited commits a302282
 :ID: fc606a9d-f9cf-4ede-b6a2-52f42ed1fbe5
 :SLUG: record-3
 :RESULT: pass
-:CRITERIA_SHA256: 875b528da5c941249a2cf3d0a19fc535f0c02889b898ac587c4e7c8bd9d16397
+:CRITERIA_SHA256: e16343c1ccc3f40540ccbcd5dcf648412afd2a26318a277fa6c52e5ce6ed9b79
 :RECORDED_AT: 2026-12-26T07:01:55.299Z
 :RECORDER: verify-auditor
 :END:

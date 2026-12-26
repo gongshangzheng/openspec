@@ -6,15 +6,16 @@ import { execFileSync } from 'child_process';
 describe('spec show (interactive behavior)', () => {
   const projectRoot = process.cwd();
   const testDir = path.join(projectRoot, 'test-spec-show-tmp');
-  const specsDir = path.join(testDir, 'openspec', 'specs');
-  const bin = path.join(projectRoot, 'bin', 'openspec.js');
-
+  const tspecDir = path.join(testDir, 'tspec');
+  const specsDir = path.join(tspecDir, 'specs');
+  const bin = path.join(projectRoot, 'bin', 'tspec.js');
 
   beforeEach(async () => {
     await fs.mkdir(specsDir, { recursive: true });
-    const content = `## Purpose\nX\n\n## Requirements\n\n### Requirement: R\nText`;
+    await fs.writeFile(path.join(tspecDir, 'config.yaml'), 'schema: spec-driven-org\n');
+    const content = `#+TITLE: S1\n\n* Purpose\nX\n\n* Requirements\n\n** Requirement: R\nText\n`;
     await fs.mkdir(path.join(specsDir, 's1'), { recursive: true });
-    await fs.writeFile(path.join(specsDir, 's1', 'spec.md'), content, 'utf-8');
+    await fs.writeFile(path.join(specsDir, 's1', 'spec.org'), content, 'utf-8');
   });
 
   afterEach(async () => {
