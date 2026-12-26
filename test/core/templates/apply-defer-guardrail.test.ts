@@ -69,7 +69,7 @@ describe('apply instructions defer to the CLI role contract (3.2)', () => {
       // A dispatched worker must not be told to close its own task.
       expect(content, label).toContain('do not own task state');
       expect(content, label).toContain(
-        'never run `tspec task evidence`, `done`, `abort`, or `reopen`'
+        'never run `tspec task evidence`, `submit`, `accept`, `reject`, `abort`, or `reopen`'
       );
       // The solo/planner path still records evidence before completion.
       expect(content, label).toMatch(/As `solo` or `planner` you own task state/);

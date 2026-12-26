@@ -2206,6 +2206,102 @@ artifacts:
       expect(contractLines.length).toBeLessThanOrEqual(10);
       expect(json).not.toHaveProperty('syntaxHint');
     });
+
+    it('keeps default short hints, reads single details by key, rejects unknown keys, and preserves roleContract and pendingDecision inline', async () => {
+      await createOrgChange('instr-guidance-contract');
+
+      const artifactDefault = await runCLI(
+        ['instructions', 'design', '--change', 'instr-guidance-contract', '--json'],
+        { cwd: tempDir }
+      );
+      expect(artifactDefault.exitCode, getOutput(artifactDefault)).toBe(0);
+      const artifactJson = JSON.parse(artifactDefault.stdout);
+      expect(artifactJson).toMatchObject({
+        changeName: 'instr-guidance-contract',
+        artifactId: 'design',
+        source: canonical(path.join(tempDir, 'tspec', 'changes', 'instr-guidance-contract')),
+      });
+      expect(typeof artifactJson.hint).toBe('string');
+      expect(artifactJson.detailPath).toContain('--detail <key>');
+      expect(Array.isArray(artifactJson.details)).toBe(true);
+      for (const expandedKey of ['instruction', 'template', 'context', 'rules', 'syntaxHint']) {
+        expect(artifactJson).not.toHaveProperty(expandedKey);
+      }
+
+      const singleDetail = await runCLI(
+        ['instructions', 'design', '--change', 'instr-guidance-contract', '--detail', 'instruction', '--json'],
+        { cwd: tempDir }
+      );
+      expect(singleDetail.exitCode, getOutput(singleDetail)).toBe(0);
+      const singleDetailJson = JSON.parse(singleDetail.stdout);
+      expect(singleDetailJson.detail.key).toBe('instruction');
+      expect(typeof singleDetailJson.detail.value).toBe('string');
+      expect(singleDetailJson.detail.value.length).toBeGreaterThan(0);
+      for (const expandedKey of ['template', 'context', 'rules', 'syntaxHint']) {
+        expect(singleDetailJson).not.toHaveProperty(expandedKey);
+      }
+
+      const unknownDetail = await runCLI(
+        ['instructions', 'design', '--change', 'instr-guidance-contract', '--detail', 'noSuchKey', '--json'],
+        { cwd: tempDir }
+      );
+      expect(unknownDetail.exitCode).toBe(1);
+      expect(getOutput(unknownDetail)).toContain("Unknown artifact detail key 'noSuchKey'");
+      expect(getOutput(unknownDetail)).toContain('Available keys:');
+
+      const applyWithRole = await runCLI(
+        ['instructions', 'apply', '--change', 'instr-guidance-contract', '--role', 'executor', '--json'],
+        { cwd: tempDir }
+      );
+      expect(applyWithRole.exitCode, getOutput(applyWithRole)).toBe(0);
+      const applyJson = JSON.parse(applyWithRole.stdout);
+      expect(applyJson.role).toBe('executor');
+      expect(applyJson.roleContract).toContain(
+        'Never run tspec task accept, reject, abort, reopen, or evidence; an independent acceptance role records the verdict.'
+      );
+      expect(applyJson).not.toHaveProperty('instruction');
+      expect(applyJson).not.toHaveProperty('contextFiles');
+
+      const suspend = await runCLI(
+        [
+          'decide',
+          '--pending',
+          '--change',
+          'instr-guidance-contract',
+          '--question',
+          'Which boundary owns permission checks?',
+          '--reason',
+          'awaiting owner confirmation',
+          '--resume-state',
+          'Executing',
+          '--option',
+          'torcho-core:torcho-core owns permission checks',
+          '--option',
+          'trusted-channel:External trusted channel owns permission checks',
+          '--json',
+        ],
+        { cwd: tempDir }
+      );
+      expect(suspend.exitCode, getOutput(suspend)).toBe(0);
+
+      for (const surface of ['design', 'apply', 'archive']) {
+        const suspended = await runCLI(
+          ['instructions', surface, '--change', 'instr-guidance-contract', '--json'],
+          { cwd: tempDir }
+        );
+        expect(suspended.exitCode, `${surface}: ${getOutput(suspended)}`).toBe(0);
+        const suspendedJson = JSON.parse(suspended.stdout);
+        expect(suspendedJson.suspended, surface).toBe(true);
+        expect(suspendedJson.pendingDecision, surface).toMatchObject({
+          question: 'Which boundary owns permission checks?',
+          options: [
+            { slug: 'torcho-core', summary: 'torcho-core owns permission checks' },
+            { slug: 'trusted-channel', summary: 'External trusted channel owns permission checks' },
+          ],
+        });
+        expect(typeof suspendedJson.next, surface).toBe('string');
+      }
+    }, 60_000);
   });
 
   describe('instructions archive command', () => {

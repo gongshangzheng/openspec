@@ -152,9 +152,9 @@ That is the *change* list - work in flight. It does not include the project's du
 \`\`\`bash
 tspec spec list
 \`\`\`
-Add \`--json\` for ids and requirement counts, and append \`--store "<id>"\` only for a registered standalone store. This is the inventory of what the project already claims to do, and \`tspec change list\` on its own never shows it. To look at one, run \`tspec spec show "<spec-id>" --json\` for the requirement catalog, add \`--req <name>\` to expand one requirement's text and scenarios (same \`--store\` rule), and \`--type spec\` stops a change of the same name from making it ambiguous.
+Add \`--json\` for ids and requirement counts, and append \`--store "<id>"\` only for a registered standalone store. This is the inventory of what the project already claims to do, and \`tspec change list\` on its own never shows it. To look at one, run \`tspec spec show "<spec-id>" --json\` for the requirement catalog, and add \`--req <name>\` to expand one requirement's text and scenarios (same \`--store\` rule).
 
-The filtered read is only an overview. Before deciding what is already covered or what should change, read each relevant spec in full, including scenarios, with \`tspec spec show "<spec-id>"\` (same \`--store\` rule).
+The catalog is only an overview. Before deciding what is already covered or what should change, expand each relevant requirement and its scenarios with \`tspec spec show "<spec-id>" --req <name>\` (same \`--store\` rule).
 
 Then read the project's own context from the resolved root - \`<root.path>/tspec/config.yaml\` (or \`config.yml\`). Use the \`root.path\` returned above, and skip this if neither file exists:
 - \`context\`: project background - tech stack, conventions, constraints
@@ -488,9 +488,9 @@ That is the *change* list - work in flight. It does not include the project's du
 \`\`\`bash
 tspec spec list
 \`\`\`
-Add \`--json\` for ids and requirement counts, and append \`--store "<id>"\` only for a registered standalone store. This is the inventory of what the project already claims to do, and \`tspec change list\` on its own never shows it. To look at one, run \`tspec spec show "<spec-id>" --json\` for the requirement catalog, add \`--req <name>\` to expand one requirement's text and scenarios (same \`--store\` rule), and \`--type spec\` stops a change of the same name from making it ambiguous.
+Add \`--json\` for ids and requirement counts, and append \`--store "<id>"\` only for a registered standalone store. This is the inventory of what the project already claims to do, and \`tspec change list\` on its own never shows it. To look at one, run \`tspec spec show "<spec-id>" --json\` for the requirement catalog, and add \`--req <name>\` to expand one requirement's text and scenarios (same \`--store\` rule).
 
-The filtered read is only an overview. Before deciding what is already covered or what should change, read each relevant spec in full, including scenarios, with \`tspec spec show "<spec-id>"\` (same \`--store\` rule).
+The catalog is only an overview. Before deciding what is already covered or what should change, expand each relevant requirement and its scenarios with \`tspec spec show "<spec-id>" --req <name>\` (same \`--store\` rule).
 
 Then read the project's own context from the resolved root - \`<root.path>/tspec/config.yaml\` (or \`config.yml\`). Use the \`root.path\` returned above, and skip this if neither file exists:
 - \`context\`: project background - tech stack, conventions, constraints

@@ -651,6 +651,8 @@ tspec change quick <name> [--summary <text>] [--spec <capability>] [--fsm <name>
 
 `change list --sort` accepts `recent` (default), `name`, or `priority`; any other value exits non-zero listing those three values. With `--sort priority`, `tspec` reads top-level `priority` from each change's `.tspec.yaml` (`high`, `normal`, or `low`; omitted counts as `normal`), breaks ties by change name ascending without consulting modification times, emits `priority` in `--json` only when declared, and exits non-zero without partial table or JSON output if any listed change declares an invalid `priority`. Default `recent` and `name` neither read nor emit `priority`. `tspec change validate` reports invalid change-level `priority` as an `ERROR` on `.tspec.yaml` while leaving `status`, `instructions`, and `archive` unaffected. Minimum CLI version for priority support: `0.1.0`; older CLI versions were not tested and may silently ignore priority declarations without error.
 
+`change show <change-name>` prints the change summary, proposal section headings, and delta counts by default; add `--section <heading>` to read one proposal section or `--diff` for delta diffs. `change validate --no-cache` replaces the removed `change validate --full` option: it bypasses the incremental validation cache and re-runs all applicable checkers while keeping default cached runs and `--report full|findings` unchanged.
+
 ## spec
 
 Manage specifications.
@@ -661,6 +663,8 @@ tspec spec show <spec-id> [--json] [--req <name>]
 tspec spec validate [spec-id] [--all] [--strict] [--json] [--report full|findings]
 tspec spec search <query> [--json]
 ```
+
+`spec show <spec-id>` prints the requirement catalog by default; add `--req <name>` to expand one requirement and its scenarios. `spec validate` always checks all selected specs directly without an incremental cache: the unused `--full` option was removed, and `--no-cache` is rejected as an unknown option.
 
 ## tspec archive
 
@@ -1583,7 +1587,7 @@ tspec task next --change add-rate-limit --runnable --waves
 tspec task next --change add-rate-limit --start --role executor
 tspec task show 1.2 --change add-rate-limit --json
 tspec task evidence 4.1 --result pass --report-file /tmp/report.md
-tspec task batch --action done --task id:0d1f… --task id:5c2a…
+tspec task batch --action start --task id:0d1f… --task id:5c2a…
 ```
 
 **Subcommands**
@@ -1599,7 +1603,9 @@ tspec task batch --action done --task id:0d1f… --task id:5c2a…
 | `start <selector>` | Start a task and print its scope before implementation. |
 | `evidence <task-id>` | Append verification evidence without changing state. |
 | `batch` | Apply one gate to several leaves in one atomic write. |
-| `done <task-id>` | Close a task after checking its evidence and dependencies. |
+| `submit <task-id>` | Submit a `DOING` task for independent acceptance (`VERIFY`). |
+| `accept <task-id>` | Accept a `VERIFY` task with `--recorder` distinct from `:DRIVER:` (`DONE`). |
+| `reject <task-id>` | Reject a `VERIFY` task back to `DOING` with `--reason` and `--recorder`. |
 | `reopen`, `cancel`, `abort`, `unstart` | Undo delivery, cancel unfinished work, record a failed attempt, or return a `DOING`/`ABORTED` leaf to `TODO`. |
 | `ready` | Check that every task is DONE with passing evidence. |
 
@@ -1660,13 +1666,13 @@ Applies one gate to two or more leaves as a single locked write.
 
 | Flag | Effect |
 |---|---|
-| `--action <start\|done>` | Gate to apply. Required. |
+| `--action <start\|cancel\|abort>` | Batch gate to apply. Required. |
 | `--task <selector>` | Stable leaf selector `id:<org-id>`. Repeat once per member; at least one is required. |
 
 Positions are rejected: a batch must name identities it can re-resolve after the file changes, and `--task 4.1` fails with `batch_position_selector_rejected`. Members all succeed or none does. A rejected member returns `applied: false`, the per-item reason and fix, and leaves the file byte-identical. Success serializes once and writes once.
 
 ```bash
-tspec task batch --change add-rate-limit --action done \
+tspec task batch --change add-rate-limit --action start \
   --task id:0d1f… --task id:5c2a… --preview
 ```
 
@@ -1895,7 +1901,7 @@ tspec fsm show <slug> --event <name>
 tspec fsm show <slug> --json
 ```
 
-By default `fsm show <slug>` prints the lifecycle, state list and state/transition counts. Add `--state <id>` or `--event <name>` to expand matching transitions and their referenced states.
+By default `fsm show <slug>` prints the lifecycle, state list and state/transition counts. Add `--state <id>` or `--event <name>` to expand matching transitions and their referenced states (intersected when both are set).
 
 ## tspec automation
 
