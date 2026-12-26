@@ -178,15 +178,26 @@ Independent verification by diag-verifier at ffe2fb05 (includes 389d3291). Revie
 :RECORDER: diag-verifier
 :END:
 Accepted by diag-verifier after independent verification.
-* TODO Criterion/Evidence 正文链接与 Research 检查集成
+* VERIFY Criterion/Evidence 正文链接与 Research 检查集成
 :PROPERTIES:
 :ID: cd239be1-b775-4a54-8763-ce53dac42cc1
 :HANDLE: criterion-evidence-research-links
 :DEPENDS_ON: b9411c9f-8590-4b04-8caa-794402022d4a, f2006a0a-4412-46d3-a782-afebae0738fc
+:DRIVER: orca
 :END:
 引用上游 Criterion/Evidence 契约，实现旧桥接键拒绝、Org 正文链接解析、授权分段、未解析链接诊断和 Research 自身检查边界；不新增替代字段或验收门禁参数。
 ** Criteria
 验证 ~通用 Criterion 与 Evidence 契约引用~、~Research 正文链接只读投影~、~Research 自身检查边界~ 全部场景；覆盖 research/spec/report 三类链接、无权链接停止、目标缺失诊断、旧字段拒绝、有效 CONC 缺 JUDGMENT 时链接不结算以及上游契约独立拥有 Criterion/Evidence。
+** Evidences
+*** [PASS] 2026-12-26T14:10:01.340Z Verified legacy bridge key rejection, authorized link projection counts, and Research check boundary on e0ef0d0d (based on 344f1b51)
+:PROPERTIES:
+:ID: 5528893b-4a5c-4f99-89c5-c6c75fbfd062
+:SLUG: record-1
+:RESULT: pass
+:CRITERIA_SHA256: ef3aa1d80729d5ac7a7f97b5738d1f5ee5427b3ec3cdcb89bd98ae404b7179b1
+:RECORDED_AT: 2026-12-26T14:10:01.340Z
+:END:
+On commit e0ef0d0d (based on 344f1b51), src/core/research/acceptance-mapping.ts exports FORBIDDEN_LEGACY_BRIDGE_KEYS and validateLegacyBridgeProperties() returning unknown_property across task, Criterion, Evidence, and Spec Scenario drawers (and wired into validateResearchAcceptance via optional orgDocuments), normalizes research canonical targets with deterministic linkId/targetKind/validityStatus while closing domain and entity existence oracles behind unauthorized_target and tracking authorizedSourceLinkCount per projection, reports linked_target_unresolved for missing authorized research/spec/report/invalid targets, supports optional readers authorization checks on spec/report summaries, and fails supportChain closed when derivedStatus is needs_reverification or pending_review while keeping settlement not_settled. src/commands/research.ts extends SPEC_BODY_LINK_REGEX and readLinkedSpecTargets() to resolve 4-segment spec:<change>:<capability>:<requirement>:<scenario> links with containment checks. Unmocked tests: test/core/research/acceptance-mapping.test.ts (14/14) and test/commands/research-query.test.ts (10/10). Verified: pnpm run build exit 0, pnpm exec tsc --noEmit exit 0, eslint src/core/research/acceptance-mapping.ts src/commands/research.ts exit 0, vitest run test/core/research/ test/commands/research-query.test.ts test/commands/research-diagnostics.test.ts (17/17 files, 241/241 tests), and node bin/tspec.js change validate --all --strict (32/32).
 * TODO Agent 引导、Skill、CLI next 与链接摘要入口
 :PROPERTIES:
 :ID: 0c7bbaf1-17a1-4611-ab94-a4e5243a58c2
