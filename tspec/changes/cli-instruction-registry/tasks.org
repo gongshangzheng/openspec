@@ -73,7 +73,7 @@ Independently verified by verify-auditor on HEAD 07d3f64a: cited commits fa18283
 :RECORDER: verify-auditor
 :END:
 Accepted by verify-auditor after independent verification.
-* VERIFY 分离状态机提示与 instructions 查询
+* DONE 分离状态机提示与 instructions 查询
 :PROPERTIES:
 :ID: 78d238fc-8c7c-4596-ae58-ea13db023d32
 :HANDLE: fsm-hints-instruction-query
@@ -99,6 +99,25 @@ Accepted by verify-auditor after independent verification.
 :RECORDED_AT: 2026-12-26T15:37:22.387Z
 :END:
 Removed default next candidate leakage from applyInstructionsCommand in src/commands/workflow/instructions.ts (keeping explicit --detail next, pending-decision, research-blocker, and roleContract surfaces intact) and removed the task next --start reference from instructions/role-contract/solo.md. Added unmocked E2E tests in test/cli-e2e/fsm-hints-instruction-separation.test.ts (2/2) covering Scenario: 任务输出保留状态机上下文 (DOING/VERIFY task next --start, task next --runnable, task submit reminder, and non-duplication across instruction pages) and Scenario: instructions 不重复 task next (default instructions <artifact> and instructions apply JSON/text outputs vs explicit --detail next). Verified: pnpm run build exit 0, pnpm exec tsc --noEmit exit 0, eslint src/commands/workflow/instructions.ts exit 0, and vitest (9/9 files, 173/173 tests).
+*** [PASS] 2026-12-26T15:40:26.639Z Independent verification PASS on 5b399421 by cli-verifier
+:PROPERTIES:
+:ID: 6ba90530-3bf0-481b-a611-d1eb92d00fbd
+:SLUG: record-2
+:RESULT: pass
+:CRITERIA_SHA256: 57b056632974bf041d62b5091fa6ae16b767591ac4fb0faaece18182bbf9364b
+:RECORDED_AT: 2026-12-26T15:40:26.639Z
+:END:
+Independently verified by cli-verifier on HEAD 5b399421 (merging 6531529e over 83995462). Reviewed diff for src/commands/workflow/instructions.ts, instructions/role-contract/solo.md, and test/cli-e2e/fsm-hints-instruction-separation.test.ts against Criterion entry-3 and both spec scenarios (Scenario: 任务输出保留状态机上下文, Scenario: instructions 不重复 task next). Checks passed: pnpm run build (exit 0 after retry following transient ENOTEMPTY on dist), pnpm exec tsc --noEmit (exit 0), pnpm exec eslint src/commands/workflow/instructions.ts (exit 0), pnpm exec vitest run test/cli-e2e/fsm-hints-instruction-separation.test.ts (1/1 file, 2/2 tests passed), and node bin/tspec.js change validate --all --strict (32/32 passed). Live CLI probes confirmed instructions apply --json omits next/instruction while keeping role/roleContract and --detail next, and instructions role-contract.solo returns only description by default and content without task next under --content. Note: instructionsCommand JSON still carries artifact-graph status.next (not task next candidate selection).
+*** [PASS] 2026-12-26T15:40:27.107Z Accepted by cli-verifier
+:PROPERTIES:
+:ID: bbfe1dcb-ae71-41bd-a719-d33acf407e70
+:SLUG: record-3
+:RESULT: pass
+:CRITERIA_SHA256: 57b056632974bf041d62b5091fa6ae16b767591ac4fb0faaece18182bbf9364b
+:RECORDED_AT: 2026-12-26T15:40:27.107Z
+:RECORDER: cli-verifier
+:END:
+Accepted by cli-verifier after independent verification.
 * TODO 补 Org literal 与跨平台路径检查
 :PROPERTIES:
 :ID: 17a7bd9a-a364-42ca-a864-f1e8a9aecca5
