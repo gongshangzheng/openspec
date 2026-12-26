@@ -91,10 +91,11 @@ Independent verification by decision-outcomes-verifier on HEAD 8e058f70 (merge o
 :RECORDER: decision-outcomes-verifier
 :END:
 Accepted by decision-outcomes-verifier after independent verification.
-* TODO Verify cross-platform decision flow
+* VERIFY Verify cross-platform decision flow
 :PROPERTIES:
 :ID: b918393a-6414-493c-b4c5-8b626a91e12a
 :HANDLE: cross-platform-decision-flow
+:DRIVER: orca
 :END:
 Run an isolated workflow-v1 end-to-end case that covers direct and upstream pending summaries, escalation recording, human replay, and path handling through the planning-root resolver.
 ** Criteria
@@ -105,3 +106,13 @@ Run an isolated workflow-v1 end-to-end case that covers direct and upstream pend
 :VERIFIER: intelligence
 :END:
 The isolated end-to-end tests pass on the local platform and Windows path assertions cover Node.js path joins for the planning root and change directory; ~tspec change validate decision-pending-escalation --strict --no-interactive~ passes.
+** Evidences
+*** [PASS] 2026-12-26T16:24:06.292Z Cross-platform LF/CRLF and path.win32.join decision flow E2E verified locally on macOS
+:PROPERTIES:
+:ID: aa3f3b68-0241-41df-a4f4-71ea227a6d57
+:SLUG: record-1
+:RESULT: pass
+:CRITERIA_SHA256: fd0993bebf1281615c403bbd26df03020200f2f4f578237f1842bd419440ce89
+:RECORDED_AT: 2026-12-26T16:24:06.292Z
+:END:
+Added unmocked E2E suite test/cli-e2e/decision-pending-escalation-cross-platform.test.ts covering both LF default planning root (tspec) and UTF-8 BOM+CRLF overridden planning root (.torcho/tspec via TSPEC_DIR) resolved through findRepoPlanningRootSync, resolveCurrentPlanningHomeSync, getChangeDir, and resolveChangeDecisionsPath from a nested subdirectory. Each fixture runs suspendOrgDecisionTask, direct and upstream ~tspec task next --json~ / ~--runnable --waves~ projection, escalateChangeDecision, rejected mismatched ~tspec decide --json~ replay (needs_you_mismatch with unchanged decisions.yaml bytes), valid human replay, resumeOrgDecisionTask preserving BOM/EOL, and post-resume runnable state. Also asserts Windows path joins via path.win32.join/resolve/relative for default and overridden planning roots. Verified on macOS: pnpm run build (exit 0), pnpm exec tsc --noEmit (exit 0), vitest run 3/3 files 15/15 passed (decision-pending-escalation-cross-platform 3/3, decision-pending-escalation 9/9, org-workflow-v1-cross-platform 3/3), and ~tspec change validate --all --strict --no-cache~ (32/32 passed, 0 failed). Note: Windows and Linux CI hosts were not run on this macOS host.
