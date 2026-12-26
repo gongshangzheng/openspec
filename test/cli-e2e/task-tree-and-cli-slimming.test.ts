@@ -3,6 +3,7 @@ import { promises as fs, realpathSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { SpecCommand } from '../../src/commands/spec.js';
+import { INDEPENDENT_ACCEPTANCE_REMINDER } from '../../src/commands/task.js';
 import { loadProjectedOrgTaskGraph } from '../../src/core/org-task-graph.js';
 import { runCLI } from '../helpers/run-cli.js';
 
@@ -1368,6 +1369,14 @@ describe('legacy reading and validation caller migration (b1e1d6f2)', () => {
       expect(text, label).toMatch(/task list.*--sections/);
     }
     expect(cliDoc).toContain('Global selector-less `task list`, `task current`, and `task graph` are rejected');
+    expect(cliDoc).toContain('### tspec task submit, accept, and reject');
+    expect(cliDoc).toContain('TODO → DOING → VERIFY → DONE');
+    expect(cliDoc).toContain('VERIFY → DOING');
+    expect(cliDoc).toContain('The former `task done` command and `--attempt` option have been removed');
+    expect(cliDoc).toContain('Option A');
+    expect(cliDoc).toContain('torcho-core');
+    expect(cliDoc).toContain('--criterion <slug>');
+    expect(cliDoc).toContain(INDEPENDENT_ACCEPTANCE_REMINDER);
   });
 
   it('keeps task-verify-state, change-quick, and human-decision-authorization-contract aligned with slim commands', async () => {

@@ -1600,9 +1600,9 @@ tspec task batch --action start --task id:0d1f… --task id:5c2a…
 | `start <selector>` | Start a task and print its scope before implementation. |
 | `evidence <task-id>` | Append verification evidence without changing state. |
 | `batch` | Apply one gate to several leaves in one atomic write. |
-| `submit <task-id>` | Submit a `DOING` task for independent acceptance (`VERIFY`). |
-| `accept <task-id>` | Accept a `VERIFY` task with `--recorder` distinct from `:DRIVER:` (`DONE`). |
-| `reject <task-id>` | Reject a `VERIFY` task back to `DOING` with `--reason` and `--recorder`. |
+| `submit <task-id>` | Submit a `DOING` task for independent acceptance (`DOING → VERIFY`). |
+| `accept <task-id>` | Accept a `VERIFY` task with `--recorder` distinct from `:DRIVER:` (`VERIFY → DONE`). |
+| `reject <task-id>` | Reject a `VERIFY` task back to `DOING` with `--reason` and `--recorder` (`VERIFY → DOING`). |
 | `reopen`, `cancel`, `abort`, `unstart` | Undo delivery, cancel unfinished work, record a failed attempt, or return a `DOING`/`ABORTED` leaf to `TODO`. |
 | `ready` | Check that every task is DONE with passing evidence. |
 
@@ -1636,6 +1636,35 @@ Prints the next leaf task to work on; `--start` also starts it and prints its sc
 ```
 
 The text form prints `Runnable` sections followed by one `Wave <n>:` block per wave.
+
+### tspec task submit, accept, and reject
+
+Org leaf tasks follow the state flow `TODO → DOING → VERIFY → DONE`. Rejection returns the leaf via `VERIFY → DOING` and appends a `fail` record that invalidates prior `pass` records without auto-redispatching. The former `task done` command and `--attempt` option have been removed and are rejected as unknown.
+
+```bash
+tspec task submit <task-id> --change add-rate-limit [--input <json> | --input-file <path>]
+tspec task accept <task-id> --change add-rate-limit --recorder <id> [--recorded-at <iso>]
+tspec task reject <task-id> --change add-rate-limit --reason "<why>" --recorder <id> [--recorded-at <iso>]
+```
+
+| Command | Flag | Effect |
+|---|---|---|
+| `submit <task-id>` | `--input <json>` / `--input-file <path>` | Optional submit payload (`report` and `verifier` only; mutually exclusive). Moves `DOING → VERIFY`; requires a non-empty `:DRIVER:` on the task. |
+| `accept <task-id>` | `--recorder <id>` | Independent acceptance recorder; must differ from `:DRIVER:`. Moves `VERIFY → DONE` and appends a `CRITERIA_SHA256`-bound `pass` record in the same write. |
+| `accept <task-id>` | `--recorded-at <iso>` | Optional ISO-8601 timestamp. |
+| `reject <task-id>` | `--reason <text>` | Required non-empty rejection reason. Moves `VERIFY → DOING` and appends a `fail` record that invalidates older `pass` records. |
+| `reject <task-id>` | `--recorder <id>` | Independent acceptance recorder; must differ from `:DRIVER:`. |
+| `reject <task-id>` | `--recorded-at <iso>` | Optional ISO-8601 timestamp. |
+
+**Standalone CLI vs `torcho-core` boundary**
+
+- Standalone CLI retains `--recorder <id>` on `accept` and `reject` (Option A) until `torcho-core` authenticated session integration binds the independent recorder directly (and adds `--criterion <slug>` for per-criterion rejection binding).
+- `tspec` performs offline structural validation only (`:DRIVER:` required on `submit`, `:RECORDER:` must differ from `:DRIVER:`). It does not authenticate the caller's principal identity; runtime principal verification and self-verification denial are enforced by `torcho-core`.
+- On a successful `submit` (`DOING → VERIFY`) and when `accept` is rejected from a non-`VERIFY` state (such as `DOING`), `tspec` emits one independent acceptance reminder line:
+
+```text
+Independent acceptance reminder: a recorder other than the task :DRIVER: must verify the acceptance criteria with tspec task accept --recorder <name> or tspec task reject --reason "<why>" --recorder <name>; torcho-core enforces this at runtime.
+```
 
 ### tspec task evidence
 

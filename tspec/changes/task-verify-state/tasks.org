@@ -286,12 +286,13 @@ Accepted by verify-cli-verifier after independent verification.
 :VERIFIER: intelligence
 :END:
 用例覆盖 ~submit~、~accept~、~reject~ 的全部合法与非法来源状态、Core 授权与交付主体的组合、~task done~ 已删除、自报记录者入口已删除、提醒行只在指定场景出现；~pnpm exec vitest run test/core/org-task-verify-state.test.ts test/core/org-task-editor.test.ts test/core/org-task-evidence.test.ts test/cli-e2e/org-task-editing.test.ts~ 全部通过，期望路径用 ~path.join~ 构造。
-** TODO 文档更新为新状态与命令面
+** VERIFY 文档更新为新状态与命令面
 :PROPERTIES:
 :ID: 84a4725b-7aec-49d5-b69b-6ef46f1055ea
 :HANDLE: docs-verify-command-surface
 :DEPENDS_ON: 3ac45327-ecd2-46b3-a53a-cbb399652e52
 :FILES: docs/cli.md,docs-lab/reference/cli.md
+:DRIVER: orca
 :END:
 在 ~docs/cli.md~ 与 ~docs-lab/reference/cli.md~ 删除 ~task done~、~--recorder~ 与 ~--attempt~ 条目，记录 ~task submit~、~task accept~、~task reject --criterion --reason~、独立验收提醒行，以及 ~tspec~ 只做结构校验、主体强制由 ~torcho-core~ 完成的边界。
 *** Criteria
@@ -302,6 +303,16 @@ Accepted by verify-cli-verifier after independent verification.
 :VERIFIER: intelligence
 :END:
 两处文档都列出三条新命令与两个选项，说明提醒行与运行期强制边界，并且不再把 ~task done~ 描述为可用命令；文档中的状态流转写作 ~TODO → DOING → VERIFY → DONE~ 且打回回到 ~DOING~。
+*** Evidences
+**** [PASS] 2026-12-26T16:55:49.617Z Documented task submit/accept/reject, Option A --recorder boundary, reminder line, and VERIFY flow in docs-lab/reference/cli.md
+:PROPERTIES:
+:ID: aa28c10d-a4d8-4613-9d9a-1b4333cb5369
+:SLUG: record-1
+:RESULT: pass
+:CRITERIA_SHA256: 2576a892d6705b2cd9dccbeaf512e928e00456480cc55dbae3146367464195a0
+:RECORDED_AT: 2026-12-26T16:55:49.617Z
+:END:
+Updated ~docs-lab/reference/cli.md~ (the sole live CLI reference; legacy ~docs/cli.md~ was deleted in ~a85914d1~) with state flow ~TODO → DOING → VERIFY → DONE~ and rejection ~VERIFY → DOING~ (no auto-redispatch), added a dedicated ~### tspec task submit, accept, and reject~ section documenting all three commands and flags accurately under Option A (standalone CLI retains ~--recorder <id>~ until ~torcho-core~ authenticated session integration binds the recorder and adds ~--criterion <slug>~), stated ~task done~ and ~--attempt~ are removed, quoted ~INDEPENDENT_ACCEPTANCE_REMINDER~ verbatim, and described the ~tspec~ offline structural check vs ~torcho-core~ runtime principal enforcement boundary. Added doc-contract assertions in ~test/cli-e2e/task-tree-and-cli-slimming.test.ts~ importing ~INDEPENDENT_ACCEPTANCE_REMINDER~ from ~src/commands/task.ts~. No ~src/~ or ~skill-templates.ts~ edits required. Verified: ~pnpm run build~ (exit 0), ~pnpm exec tsc --noEmit~ (exit 0), vitest 4/4 files 36/36 tests passed (~task-tree-and-cli-slimming~, ~init-store-docs-claims~, ~org-task-acceptance~, ~org-emphasis~), and ~node bin/tspec.js change validate --all --strict --no-cache~ (32/32 passed).
 ** TODO 独立复跑并记录验收证据
 :PROPERTIES:
 :ID: cc82e9b5-3f4e-4ad1-9aff-2fc58582cf6d
