@@ -17,25 +17,29 @@ let reportDir: string;
 let previousCwd: string;
 
 const source = [
-  '#+OPENSPEC_TASK_MODEL: workflow-v1',
-  '#+TODO: TODO DOING | DONE CANCELLED',
+  '#+TSPEC_TASK_MODEL: workflow-v1',
+  '#+TODO: TODO DOING VERIFY | DONE CANCELLED',
   '* TODO Report Target',
   ':PROPERTIES:',
   ':ID: report-target',
   ':END:',
-  '*** Acceptance Criteria',
+  '** Criteria',
   'Report criterion',
+  '** Evidences',
   '',
 ].join('\n');
 
 beforeEach(async () => {
   previousCwd = process.cwd();
-  cwd = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-task-evidence-report-'));
-  changeDir = path.join(cwd, 'openspec', 'changes', 'demo');
+  cwd = await fs.mkdtemp(path.join(os.tmpdir(), 'tspec-task-evidence-report-'));
+  changeDir = path.join(cwd, 'tspec', 'changes', 'demo');
   reportDir = path.join(cwd, 'reports');
   await fs.mkdir(changeDir, { recursive: true });
   await fs.mkdir(reportDir, { recursive: true });
-  await fs.writeFile(path.join(changeDir, '.tspec.yaml'), 'schema: spec-driven-org\n');
+  await fs.writeFile(
+    path.join(changeDir, '.tspec.yaml'),
+    'schema: spec-driven-org\ntask_model: workflow-v1\n'
+  );
   sourcePath = path.join(changeDir, 'tasks.org');
   await fs.writeFile(sourcePath, source);
   process.chdir(cwd);
