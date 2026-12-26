@@ -400,10 +400,26 @@ describe('end to end: a delta written as specs/<capability>.md', () => {
   it('apply warns, validate rejects, and archive refuses instead of archiving it unmerged', async () => {
     const c = await loginChange(['user-auth.md']);
 
-    const apply = JSON.parse(
+    const applyHandle = JSON.parse(
       (await c.cli(['instructions', 'apply', '--change', 'add-login', '--json'])).stdout
-    );
-    expect(apply.warnings?.join('\n')).toContain('specs/user-auth/spec.md');
+    ) as { details: string[] };
+    expect(applyHandle.details).toContain('warnings');
+
+    const warningsDetail = JSON.parse(
+      (
+        await c.cli([
+          'instructions',
+          'apply',
+          '--change',
+          'add-login',
+          '--detail',
+          'warnings',
+          '--json',
+        ])
+      ).stdout
+    ) as { detail: { key: string; value: string[] } };
+    expect(warningsDetail.detail.key).toBe('warnings');
+    expect(warningsDetail.detail.value.join('\n')).toContain('specs/user-auth/spec.md');
 
     const validated = await c.cli(['change', 'validate', 'add-login']);
     expect(validated.exitCode).not.toBe(0);
@@ -418,10 +434,10 @@ describe('end to end: a delta written as specs/<capability>.md', () => {
   it('control: specs/<capability>/spec.md validates, archives, and merges', async () => {
     const c = await loginChange(['user-auth', 'spec.md']);
 
-    const apply = JSON.parse(
+    const applyHandle = JSON.parse(
       (await c.cli(['instructions', 'apply', '--change', 'add-login', '--json'])).stdout
-    );
-    expect(apply.warnings).toBeUndefined();
+    ) as { details: string[] };
+    expect(applyHandle.details).not.toContain('warnings');
     expect((await c.cli(['change', 'validate', 'add-login'])).exitCode).toBe(0);
     expect((await c.cli(['archive', 'add-login', '--yes'])).exitCode).toBe(0);
     expect(await fs.readFile(c.mainSpec, 'utf-8')).toContain('Password Login');

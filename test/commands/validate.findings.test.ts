@@ -217,8 +217,9 @@ describe('validate findings reports', () => {
     const validateChange = vi.spyOn(Validator.prototype, 'validateChangeDeltaSpecs');
     const invalid: Array<[Options, string?]> = [
       [{ report }],
-      [{ report }, 'named-item'],
+      ...(report === 'full' ? [[{ report }, 'named-item'] as [Options, string]] : []),
       [{ report, all: true }, 'named-item'],
+      [{ report, archived: true }, 'named-item'],
       ...[{ all: true }, { changes: true }, { specs: true }].map((scope): [Options] => [{ ...scope, archived: true, report }]),
       [{ report: 'unsupported', all: true }],
       [{ report: '', all: true }],
@@ -292,13 +293,15 @@ describe('validate findings reports', () => {
       expect(result.stderr.join('\n')).not.toContain('at least one delta');
     });
 
-    it('replaces the delta-authoring next steps with the flat-layout fix', async () => {
+    it('gives the flat-layout fix in one-line triage without delta-authoring next steps', async () => {
       await seedNamespaceFolder();
 
       const result = await run({}, 'mobile');
 
       const output = result.stderr.join('\n');
-      expect(output).toContain('Move each nested change directly under tspec/changes/');
+      expect(output).toContain('Rename each nested change to a flat name');
+      expect(output).toContain('Fix: run change validation with --report findings');
+      expect(output).not.toContain('Next steps:');
       expect(output).not.toContain('ADDED/MODIFIED/REMOVED/RENAMED Requirements');
     });
 

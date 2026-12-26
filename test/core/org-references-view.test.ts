@@ -148,15 +148,39 @@ describe('Org references, tspec view, and completion discovery', () => {
       { cwd: tempDir, env }
     );
     expect(instructionsRes.exitCode, instructionsRes.stderr).toBe(0);
-    const instructions = JSON.parse(instructionsRes.stdout) as {
-      references: Array<{
-        store_id: string;
-        specs: Array<{ id: string; summary: string }>;
-        fetch: string;
-        status: unknown[];
-      }>;
+    const instructionsHandle = JSON.parse(instructionsRes.stdout) as {
+      details: string[];
     };
-    expect(instructions.references).toEqual([
+    expect(instructionsHandle.details).toContain('references');
+
+    const referencesRes = await runCLI(
+      [
+        'instructions',
+        'proposal',
+        '--change',
+        'ref-check',
+        '--store',
+        'org-planning',
+        '--detail',
+        'references',
+        '--json',
+      ],
+      { cwd: tempDir, env }
+    );
+    expect(referencesRes.exitCode, referencesRes.stderr).toBe(0);
+    const referencesDetail = JSON.parse(referencesRes.stdout) as {
+      detail: {
+        key: string;
+        value: Array<{
+          store_id: string;
+          specs: Array<{ id: string; summary: string }>;
+          fetch: string;
+          status: unknown[];
+        }>;
+      };
+    };
+    expect(referencesDetail.detail.key).toBe('references');
+    expect(referencesDetail.detail.value).toEqual([
       {
         store_id: 'org-standards',
         root: orgRefStore,
@@ -164,36 +188,38 @@ describe('Org references, tspec view, and completion discovery', () => {
           { id: 'cn-guide', summary: '跨仓中文规范索引说明。' },
           { id: 'org-guidelines', summary: 'Canonical Org workflow contracts.' },
         ],
-        fetch: 'tspec show <spec-id> --type spec --store org-standards',
+        fetch: 'tspec spec show <spec-id> --store org-standards',
         status: [],
       },
       {
         store_id: 'md-standards',
         root: mdRefStore,
         specs: [{ id: 'api-style', summary: 'REST conventions.' }],
-        fetch: 'tspec show <spec-id> --type spec --store md-standards',
+        fetch: 'tspec spec show <spec-id> --store md-standards',
         status: [],
       },
     ]);
 
-    const contextRes = await runCLI(['context', '--store', 'org-planning', '--json'], {
+    const doctorRes = await runCLI(['doctor', '--store', 'org-planning', '--json'], {
       cwd: tempDir,
       env,
     });
-    expect(contextRes.exitCode, contextRes.stderr).toBe(0);
-    const context = JSON.parse(contextRes.stdout) as {
-      members: Array<{ id: string; role: string; fetch?: string }>;
+    expect(doctorRes.exitCode, doctorRes.stderr).toBe(0);
+    const doctor = JSON.parse(doctorRes.stdout) as {
+      workingSet: {
+        members: Array<{ id: string; role: string; fetch?: string }>;
+      };
     };
-    expect(context.members).toEqual([
+    expect(doctor.workingSet.members).toEqual([
       expect.objectContaining({
         id: 'org-standards',
         role: 'referenced_store',
-        fetch: 'tspec show <spec-id> --type spec --store org-standards',
+        fetch: 'tspec spec show <spec-id> --store org-standards',
       }),
       expect.objectContaining({
         id: 'md-standards',
         role: 'referenced_store',
-        fetch: 'tspec show <spec-id> --type spec --store md-standards',
+        fetch: 'tspec spec show <spec-id> --store md-standards',
       }),
     ]);
   });
