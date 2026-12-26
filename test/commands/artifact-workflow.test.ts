@@ -4,6 +4,7 @@ import path from 'path';
 import os from 'os';
 import { runCLI } from '../helpers/run-cli.js';
 import { FileSystemUtils } from '../../src/utils/file-system.js';
+import { parseOrgTasksDocument } from '../../src/core/parsers/org-tasks.js';
 
 describe('artifact-workflow CLI commands', () => {
   let tempDir: string;
@@ -1000,6 +1001,308 @@ rules:
       expect(await fs.readFile(path.join(changeDir, 'tasks.org'), 'utf-8')).toBe(
         await fs.readFile(path.join(schemaTemplateDir, 'tasks.org'), 'utf-8')
       );
+      expect(await fs.readdir(changeDir)).not.toContain('proposal.md');
+      expect(await fs.readdir(changeDir)).not.toContain('design.md');
+      expect(await fs.readdir(changeDir)).not.toContain('tasks.md');
+
+      const tasksContent = await fs.readFile(path.join(changeDir, 'tasks.org'), 'utf-8');
+      const parsedTasks = parseOrgTasksDocument(tasksContent, 'tasks.org');
+      expect(parsedTasks.tasks.length).toBeGreaterThan(0);
+      expect(parsedTasks.tasks.every((entry) => entry.task.state === 'TODO')).toBe(true);
+      expect(tasksContent).not.toMatch(/^\*\*+ Evidences$/m);
+    });
+
+    it('generates requested markdown templates from spec-driven without prefilled completion', async () => {
+      const result = await runCLI(
+        [
+          'change', 'new', 'md-template-contract', '--clarified', '--schema', 'spec-driven',
+          '--artifacts', 'proposal,specs,design,tasks',
+        ],
+        { cwd: tempDir }
+      );
+      expect(result.exitCode, getOutput(result)).toBe(0);
+
+      const changeDir = path.join(changesDir, 'md-template-contract');
+      const schemaTemplateDir = path.join(__dirname, '../../schemas/spec-driven/templates');
+      expect(await fs.readFile(path.join(changeDir, 'proposal.md'), 'utf-8')).toBe(
+        await fs.readFile(path.join(schemaTemplateDir, 'proposal.md'), 'utf-8')
+      );
+      expect(await fs.readFile(path.join(changeDir, 'specs', 'md-template-contract', 'spec.md'), 'utf-8')).toBe(
+        await fs.readFile(path.join(schemaTemplateDir, 'spec.md'), 'utf-8')
+      );
+      expect(await fs.readFile(path.join(changeDir, 'design.md'), 'utf-8')).toBe(
+        await fs.readFile(path.join(schemaTemplateDir, 'design.md'), 'utf-8')
+      );
+      const tasksContent = await fs.readFile(path.join(changeDir, 'tasks.md'), 'utf-8');
+      expect(tasksContent).toBe(
+        await fs.readFile(path.join(schemaTemplateDir, 'tasks.md'), 'utf-8')
+      );
+      expect(tasksContent).not.toMatch(/^\s*-\s*\[[xX]\]/m);
+      expect(await fs.readdir(changeDir)).not.toContain('proposal.org');
+      expect(await fs.readdir(changeDir)).not.toContain('design.org');
+      expect(await fs.readdir(changeDir)).not.toContain('tasks.org');
+    });
+
+    it('keeps --artifacts proposal,specs,design,tasks zero-write when --clarified is omitted', async () => {
+      const before = await fs.readdir(changesDir);
+      const result = await runCLI(
+        [
+          'change', 'new', 'all-artifacts-unclarified', '--schema', 'spec-driven',
+          '--artifacts', 'proposal,specs,design,tasks', '--json',
+        ],
+        { cwd: tempDir }
+      );
+      expect(result.exitCode, getOutput(result)).toBe(0);
+      const payload = JSON.parse(result.stdout) as {
+        status: string;
+        create: string;
+        shape: { schema: string; artifacts: string[] };
+      };
+      expect(payload.status).toBe('clarification_required');
+      expect(payload.shape).toEqual({
+        schema: 'spec-driven',
+        artifacts: ['proposal', 'specs', 'design', 'tasks'],
+      });
+      expect(payload.create).toBe(
+        'tspec change new all-artifacts-unclarified --clarified --schema spec-driven --artifacts proposal,specs,design,tasks'
+      );
+      expect(await fs.readdir(changesDir)).toEqual(before);
+    });
+
+    it('uses the resolved custom schema directory and concrete specs filename', async () => {
+      const schemaDir = path.join(tempDir, 'tspec', 'schemas', 'custom-folder-schema');
+      await fs.mkdir(path.join(schemaDir, 'templates'), { recursive: true });
+      await fs.writeFile(
+        path.join(schemaDir, 'schema.yaml'),
+        `name: internal-custom-name
+version: 1
+artifacts:
+  - id: proposal
+    generates: proposal.org
+    description: Proposal
+    template: proposal.org
+    requires: []
+  - id: specs
+    generates: 'specs\\**\\capability.org'
+    description: Specs
+    template: spec-template.org
+    requires: [proposal]
+`
+      );
+      const customProposal = '#+TITLE: Custom Proposal Skeleton\n\n* Why\n# Custom why\n';
+      const customSpec = '#+TITLE: Custom Spec Skeleton\n\n* ADDED Requirements\n';
+      await fs.writeFile(path.join(schemaDir, 'templates', 'proposal.org'), customProposal);
+      await fs.writeFile(path.join(schemaDir, 'templates', 'spec-template.org'), customSpec);
+
+      const result = await runCLI(
+        [
+          'change', 'new', 'custom-real-template', '--clarified',
+          '--schema', 'custom-folder-schema', '--artifacts', 'proposal,specs',
+        ],
+        { cwd: tempDir }
+      );
+      expect(result.exitCode, getOutput(result)).toBe(0);
+
+      const changeDir = path.join(changesDir, 'custom-real-template');
+      expect(await fs.readFile(path.join(changeDir, 'proposal.org'), 'utf-8')).toBe(customProposal);
+      expect(await fs.readFile(path.join(changeDir, 'specs', 'custom-real-template', 'capability.org'), 'utf-8')).toBe(customSpec);
+    });
+
+    it('rejects empty and trailing-comma entries in --artifacts without writing', async () => {
+      const before = await fs.readdir(changesDir);
+      for (const value of ['', 'proposal,', 'proposal, ,specs']) {
+        const result = await runCLI(
+          ['change', 'new', 'empty-artifact-entry', '--clarified', '--artifacts', value, '--json'],
+          { cwd: tempDir }
+        );
+        expect(result.exitCode, `value=${JSON.stringify(value)}`).toBe(1);
+        expect(JSON.parse(result.stdout).status[0].message).toContain("Unknown artifact ''");
+      }
+      expect(await fs.readdir(changesDir)).toEqual(before);
+    });
+
+    it('rejects an artifact absent from the target schema with or without --clarified', async () => {
+      const schemaDir = path.join(tempDir, 'tspec', 'schemas', 'proposal-only');
+      await fs.mkdir(path.join(schemaDir, 'templates'), { recursive: true });
+      await fs.writeFile(
+        path.join(schemaDir, 'schema.yaml'),
+        `name: proposal-only
+version: 1
+artifacts:
+  - id: proposal
+    generates: proposal.org
+    description: Proposal
+    template: proposal.org
+    requires: []
+`
+      );
+      await fs.writeFile(path.join(schemaDir, 'templates', 'proposal.org'), '#+TITLE: Proposal\n');
+
+      const before = await fs.readdir(changesDir);
+      for (const extra of [[], ['--clarified']] as const) {
+        const result = await runCLI(
+          ['change', 'new', 'absent-artifact', '--schema', 'proposal-only', '--artifacts', 'proposal,specs', ...extra, '--json'],
+          { cwd: tempDir }
+        );
+        expect(result.exitCode, extra.join(' ')).toBe(1);
+        expect(JSON.parse(result.stdout).status[0].message).toContain(
+          "Unknown artifact 'specs' for schema 'proposal-only'. Available artifacts: proposal"
+        );
+      }
+      expect(await fs.readdir(changesDir)).toEqual(before);
+    });
+
+    it('rejects an unknown artifact with --clarified without writing', async () => {
+      const before = await fs.readdir(changesDir);
+      const result = await runCLI(
+        ['change', 'new', 'unknown-artifact-clarified', '--clarified', '--artifacts', 'proposal,unknown', '--json'],
+        { cwd: tempDir }
+      );
+      expect(result.exitCode).toBe(1);
+      expect(JSON.parse(result.stdout).status[0].message).toContain("Unknown artifact 'unknown'");
+      expect(await fs.readdir(changesDir)).toEqual(before);
+    });
+
+    it('rejects when a later requested artifact already exists and preserves original files', async () => {
+      const changeDir = path.join(changesDir, 'existing-artifact-change');
+      const existingSpecPath = path.join(changeDir, 'specs', 'existing-artifact-change', 'spec.org');
+      const sentinel = '#+TITLE: User Edited Spec\n';
+      await fs.mkdir(path.dirname(existingSpecPath), { recursive: true });
+      await fs.writeFile(existingSpecPath, sentinel);
+
+      const result = await runCLI(
+        [
+          'change', 'new', 'existing-artifact-change', '--clarified',
+          '--schema', 'spec-driven-org', '--artifacts', 'proposal,specs', '--json',
+        ],
+        { cwd: tempDir }
+      );
+      expect(result.exitCode).toBe(1);
+      expect(JSON.parse(result.stdout).status[0].message).toContain("Artifact 'specs' already exists");
+      expect(await fs.readFile(existingSpecPath, 'utf-8')).toBe(sentinel);
+      await expect(fs.lstat(path.join(changeDir, 'proposal.org'))).rejects.toMatchObject({
+        code: 'ENOENT',
+      });
+      await expect(fs.lstat(path.join(changeDir, '.tspec.yaml'))).rejects.toMatchObject({
+        code: 'ENOENT',
+      });
+    });
+
+    it('rejects a dangling symlink at an artifact output path without overwriting it', async () => {
+      const changeDir = path.join(changesDir, 'dangling-artifact-change');
+      const proposalPath = path.join(changeDir, 'proposal.org');
+      await fs.mkdir(changeDir, { recursive: true });
+      await fs.symlink(path.join(tempDir, 'does-not-exist.org'), proposalPath);
+
+      const result = await runCLI(
+        [
+          'change', 'new', 'dangling-artifact-change', '--clarified',
+          '--schema', 'spec-driven-org', '--artifacts', 'proposal', '--json',
+        ],
+        { cwd: tempDir }
+      );
+      expect(result.exitCode).toBe(1);
+      expect(JSON.parse(result.stdout).status[0].message).toContain('Cannot verify dangling symbolic link');
+      expect((await fs.lstat(proposalPath)).isSymbolicLink()).toBe(true);
+    });
+
+    it('rejects when a later template file is missing without leaving earlier artifacts', async () => {
+      const schemaDir = path.join(tempDir, 'tspec', 'schemas', 'missing-later-template');
+      await fs.mkdir(path.join(schemaDir, 'templates'), { recursive: true });
+      await fs.writeFile(
+        path.join(schemaDir, 'schema.yaml'),
+        `name: missing-later-template
+version: 1
+artifacts:
+  - id: proposal
+    generates: proposal.org
+    description: Proposal
+    template: proposal.org
+    requires: []
+  - id: tasks
+    generates: tasks.org
+    description: Tasks
+    template: tasks.org
+    requires: [proposal]
+`
+      );
+      await fs.writeFile(path.join(schemaDir, 'templates', 'proposal.org'), '#+TITLE: Proposal\n');
+
+      const before = await fs.readdir(changesDir);
+      const result = await runCLI(
+        [
+          'change', 'new', 'missing-later-change', '--clarified',
+          '--schema', 'missing-later-template', '--artifacts', 'proposal,tasks', '--json',
+        ],
+        { cwd: tempDir }
+      );
+      expect(result.exitCode).toBe(1);
+      expect(JSON.parse(result.stdout).status[0].message).toContain(
+        "Template file 'tasks.org' not found for artifact 'tasks'"
+      );
+      expect(await fs.readdir(changesDir)).toEqual(before);
+    });
+
+    it('rejects template paths escaping the schema templates directory', async () => {
+      const schemaDir = path.join(tempDir, 'tspec', 'schemas', 'escape-template');
+      await fs.mkdir(path.join(schemaDir, 'templates'), { recursive: true });
+      await fs.writeFile(path.join(schemaDir, 'outside.org'), '#+TITLE: Outside\n');
+      await fs.writeFile(
+        path.join(schemaDir, 'schema.yaml'),
+        `name: escape-template
+version: 1
+artifacts:
+  - id: proposal
+    generates: proposal.org
+    description: Proposal
+    template: ../outside.org
+    requires: []
+`
+      );
+
+      const before = await fs.readdir(changesDir);
+      const result = await runCLI(
+        [
+          'change', 'new', 'escape-template-change', '--clarified',
+          '--schema', 'escape-template', '--artifacts', 'proposal', '--json',
+        ],
+        { cwd: tempDir }
+      );
+      expect(result.exitCode).toBe(1);
+      expect(JSON.parse(result.stdout).status[0].message).toContain(
+        'template field must be a relative path inside its allowed directory'
+      );
+      expect(await fs.readdir(changesDir)).toEqual(before);
+    });
+
+    it('rejects non-specs glob outputs during template generation', async () => {
+      const schemaDir = path.join(tempDir, 'tspec', 'schemas', 'glob-design');
+      await fs.mkdir(path.join(schemaDir, 'templates'), { recursive: true });
+      await fs.writeFile(path.join(schemaDir, 'templates', 'design.org'), '#+TITLE: Design\n');
+      await fs.writeFile(
+        path.join(schemaDir, 'schema.yaml'),
+        `name: glob-design
+version: 1
+artifacts:
+  - id: design
+    generates: 'docs/**/*.org'
+    description: Design
+    template: design.org
+    requires: []
+`
+      );
+
+      const before = await fs.readdir(changesDir);
+      const result = await runCLI(
+        [
+          'change', 'new', 'glob-design-change', '--clarified',
+          '--schema', 'glob-design', '--artifacts', 'design', '--json',
+        ],
+        { cwd: tempDir }
+      );
+      expect(result.exitCode).toBe(1);
+      expect(JSON.parse(result.stdout).status[0].message).toContain('not supported by template generation');
+      expect(await fs.readdir(changesDir)).toEqual(before);
     });
 
     it('rejects an unknown artifact without writing', async () => {

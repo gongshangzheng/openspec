@@ -8,7 +8,7 @@
 import chalk from 'chalk';
 import type { Ora } from 'ora';
 import path from 'path';
-import { readFile, rm, stat } from 'node:fs/promises';
+import { lstat, readFile, rm, stat } from 'node:fs/promises';
 import { createChange, validateChangeName } from '../../utils/change-utils.js';
 import { FileSystemUtils } from '../../utils/file-system.js';
 import { formatChangeLocation } from '../../core/planning-home.js';
@@ -66,9 +66,7 @@ interface NewChangeOutput {
 }
 
 interface PlannedTemplate {
-  id: string;
   outputPath: string;
-  templatePath: string;
   content: string;
 }
 
@@ -78,7 +76,7 @@ function parseRequestedArtifacts(value: string | undefined): string[] {
     : Array.from(new Set(value.split(',').map((artifactId) => artifactId.trim())));
   const valid = new Set(['proposal', 'specs', 'design', 'tasks']);
   const unknown = requested.find((artifactId) => !valid.has(artifactId));
-  if (unknown) {
+  if (unknown !== undefined) {
     throw new Error(`Unknown artifact '${unknown}' in --artifacts. Valid artifact IDs: proposal, specs, design, tasks`);
   }
   return requested;
@@ -96,11 +94,13 @@ function resolveCreationOutputPath(
   if (artifact.id !== 'specs') {
     throw new Error(`Artifact '${artifact.id}' uses glob output '${generates}', which is not supported by template generation`);
   }
-  return path.join(
+  const generatesBase = path.posix.basename(generates);
+  const fileName = isGlobPattern(generatesBase)
+    ? path.posix.basename(FileSystemUtils.toPosixPath(artifact.template))
+    : generatesBase;
+  return resolveArtifactOutputPath(
     changeDir,
-    'specs',
-    fallbackName,
-    path.posix.basename(FileSystemUtils.toPosixPath(artifact.template))
+    path.join('specs', fallbackName, fileName)
   );
 }
 
@@ -124,13 +124,22 @@ async function planCreationTemplates(
     const outputPath = resolveCreationOutputPath(changeDir, artifact, changeName);
     const templatePath = path.join(templatesDir, artifact.template);
     FileSystemUtils.assertPathWithin(templatesDir, templatePath);
-    if (await stat(outputPath).then(() => true).catch(() => false)) {
+    let outputExists = false;
+    try {
+      await lstat(outputPath);
+      outputExists = true;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+        throw error;
+      }
+    }
+    if (outputExists) {
       throw new Error(`Artifact '${artifact.id}' already exists at ${outputPath}`);
     }
     try {
       await stat(templatePath);
       const template = await readFile(templatePath, 'utf-8');
-      planned.push({ id: artifact.id, outputPath, templatePath, content: template });
+      planned.push({ outputPath, content: template });
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
         throw new Error(`Template file '${artifact.template}' not found for artifact '${artifact.id}'`);
@@ -227,6 +236,12 @@ export async function newChangeCommand(name: string | undefined, options: NewCha
     const resolvedSchema = options.schema || (projectConfig?.schema ?? root.defaultSchema);
     const requestedArtifacts = parseRequestedArtifacts(options.artifacts);
     const schema = resolveSchema(resolvedSchema, projectRoot);
+    const availableArtifactIds = new Set(schema.artifacts.map((entry) => entry.id));
+    const missingFromSchema = requestedArtifacts.find((artifactId) => !availableArtifactIds.has(artifactId));
+    if (missingFromSchema !== undefined) {
+      const available = schema.artifacts.map((entry) => entry.id).join(', ');
+      throw new Error(`Unknown artifact '${missingFromSchema}' for schema '${schema.name}'. Available artifacts: ${available}`);
+    }
 
     if (!options.clarified) {
       const quoteFlagValue = (value: string): string =>
@@ -266,7 +281,7 @@ export async function newChangeCommand(name: string | undefined, options: NewCha
       spinner.start(`Creating change '${name}' with schema '${resolvedSchema}'...`);
     }
 
-    const schemaDir = getSchemaDir(schema.name, projectRoot);
+    const schemaDir = getSchemaDir(resolvedSchema.replace(/\.ya?ml$/, ''), projectRoot);
     if (!schemaDir) {
       throw new Error(`Schema '${schema.name}' template directory could not be resolved`);
     }
