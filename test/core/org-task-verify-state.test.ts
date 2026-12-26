@@ -8,6 +8,8 @@ import {
   evaluateOrgTaskEvidence,
 } from '../../src/core/org-task-evidence.js';
 import { parseOrgTasksDocument } from '../../src/core/parsers/org-tasks.js';
+import { evaluateOrgTaskExecution } from '../../src/core/org-task-execution.js';
+import { runCLI } from '../helpers/run-cli.js';
 
 const HEADER = [
   '#+TITLE: Tasks',
@@ -290,5 +292,93 @@ describe('org-task verify state machine', () => {
         taskIds: ['id:leaf'],
       })
     ).toThrow("Invalid batch action 'done': expected start, cancel, or abort.");
+  });
+
+  it('reads VERIFY via task tree, excludes it from task next --runnable, and separates split history from new leaf acceptance', async () => {
+    const changeDir = path.join(tempDir, 'tspec', 'changes', 'verify-demo');
+    await fs.mkdir(changeDir, { recursive: true });
+    await fs.writeFile(path.join(tempDir, 'tspec', 'config.yaml'), 'schema: spec-driven-org\n', 'utf-8');
+    await fs.writeFile(
+      path.join(changeDir, '.tspec.yaml'),
+      [
+        'schema: spec-driven-org',
+        'id: 11111111-1111-4111-8111-111111111111',
+        'slug: verify-demo',
+        'state: active',
+        'created: 2026-12-26',
+        '',
+      ].join('\n'),
+      'utf-8'
+    );
+    const parentId = '22222222-2222-4222-8222-222222222222';
+    const verifyLeafId = '33333333-3333-4333-8333-333333333333';
+    const todoLeafId = '44444444-4444-4444-8444-444444444444';
+    const tasksPath = path.join(changeDir, 'tasks.org');
+    await fs.writeFile(
+      tasksPath,
+      [
+        '#+TITLE: Verify Demo',
+        '#+TSPEC_TASK_MODEL: workflow-v1',
+        '#+TODO: TODO DOING | DONE CANCELLED',
+        '* TODO Parent Group',
+        ':PROPERTIES:',
+        `:ID: ${parentId}`,
+        ':HANDLE: parent-group',
+        ':END:',
+        '** VERIFY Pending Leaf',
+        ':PROPERTIES:',
+        `:ID: ${verifyLeafId}`,
+        ':HANDLE: pending-leaf',
+        ':DRIVER: driver-1',
+        ':END:',
+        '*** Criteria',
+        'Pending leaf verified.',
+        '** TODO Ready Sibling',
+        ':PROPERTIES:',
+        `:ID: ${todoLeafId}`,
+        ':HANDLE: ready-sibling',
+        ':DRIVER: driver-1',
+        ':END:',
+        '*** Criteria',
+        'Sibling verified.',
+        '',
+      ].join('\n'),
+      'utf-8'
+    );
+    const before = await fs.readFile(tasksPath, 'utf-8');
+
+    const execution = evaluateOrgTaskExecution(parseOrgTasksDocument(before, tasksPath));
+    expect(execution.byId.get(parentId)?.materializedState).toBe('DOING');
+    expect(execution.byId.get(verifyLeafId)?.materializedState).toBe('VERIFY');
+
+    const tree = await runCLI(['task', 'tree', '--depth', '2', '--change', 'verify-demo', '--json'], {
+      cwd: tempDir,
+    });
+    expect(tree.exitCode, tree.stdout + tree.stderr).toBe(0);
+    const treePayload = JSON.parse(tree.stdout);
+    expect(treePayload.nodes[0].children.map((child: { handle: string; state: string }) => [child.handle, child.state])).toEqual([
+      ['pending-leaf', 'VERIFY'],
+      ['ready-sibling', 'TODO'],
+    ]);
+
+    const runnable = await runCLI(['task', 'next', '--runnable', '--change', 'verify-demo', '--json'], {
+      cwd: tempDir,
+    });
+    expect(runnable.exitCode, runnable.stdout + runnable.stderr).toBe(0);
+    const runnablePayload = JSON.parse(runnable.stdout).runnable;
+    expect(runnablePayload.startable.map((t: { handle: string }) => t.handle)).toEqual(['ready-sibling']);
+    expect(runnablePayload.resumable).toEqual([]);
+    expect(runnablePayload.blocked.map((t: { handle: string }) => t.handle)).toContain('pending-leaf');
+    expect(await fs.readFile(tasksPath, 'utf-8')).toBe(before);
+
+    // Start ready sibling and confirm granularity/split check guidance.
+    const started = await runCLI(['task', 'start', `id:${todoLeafId}`, '--change', 'verify-demo', '--json'], {
+      cwd: tempDir,
+    });
+    expect(started.exitCode, started.stdout + started.stderr).toBe(0);
+    const startedPayload = JSON.parse(started.stdout);
+    expect(startedPayload.details.guidance).toMatchObject({ code: 'review_task_granularity' });
+    expect(startedPayload.details.guidance.message).toContain('Confirm leaf scope and criteria');
+    expect(startedPayload.hint).toContain('tspec task next --start');
   });
 });

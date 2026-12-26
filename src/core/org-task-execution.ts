@@ -1026,7 +1026,7 @@ function makeOrgLine(text: string, eol: string): OrgLine {
 
 function setHeadingStateLine(line: OrgLine, nextState: OrgTaskState, eol: '\r\n' | '\n'): OrgLine {
   const updated = line.text.replace(
-    /^(\*+[ \t]+)(?:TODO|DOING|WAITING|DONE|CANCELLED|ABORTED)(?=[ \t]|$)/,
+    /^(\*+[ \t]+)(?:TODO|DOING|VERIFY|WAITING|DONE|CANCELLED|ABORTED)(?=[ \t]|$)/,
     `$1${nextState}`
   );
   return makeOrgLine(updated, line.eol || eol);
