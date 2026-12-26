@@ -156,7 +156,7 @@ Independent verification by tree-verifier on HEAD e9d2783f (Merge commit 6d34241
 :END:
 Accepted by tree-verifier after independent verification.
 
-* VERIFY 实现跨 Change 的 task next 只读分组查询
+* DONE 实现跨 Change 的 task next 只读分组查询
 :PROPERTIES:
 :ID: 31e459af-4fe4-4f75-a63e-88fb3a21d011
 :HANDLE: cross-change-task-next
@@ -191,6 +191,25 @@ Accepted by tree-verifier after independent verification.
 :RECORDED_AT: 2026-12-26T15:59:29.716Z
 :END:
 Based on main (cdd09a2e, after 10a17eac). Cross-change read-only task next grouping was already landed in src/commands/task-next-groups.ts and src/commands/task-next-candidates.ts (6ac3cace); audited against entry-18 and entry-19 and fixed missing --change <name> repair hints in src/cli/index.ts (missingChangeFix for missingMandatoryOptionValue on required --change <id>, in both text stderr and JSON fix, preserving -- separator). Expanded unmocked CLI tests in test/commands/task-next-cli.test.ts with real 36-char UUIDs, duplicate/reversed --change order, empty/malformed --change rejection, hidden Change/task exclusion, SHA-256 recursive no-side-effect verification, and sole-active-Change refusal with --change <name> repair hint for task tree, task list, task show, and task start. Verified: pnpm run build (passed), pnpm exec tsc --noEmit (passed), focused eslint on src/cli/index.ts, src/commands/task-next-groups.ts, and src/commands/task-next-candidates.ts (passed), vitest (7 files, 40/40 tests passed), and node bin/tspec.js change validate --all --strict --no-cache (32/32 passed).
+*** [PASS] 2026-12-26T16:02:14.017Z Independent verification PASS on 49706d9f (including 8c86eb66)
+:PROPERTIES:
+:ID: af2b35a3-71f2-4db3-b627-d0cc2f3540c2
+:SLUG: record-2
+:RESULT: pass
+:CRITERIA_SHA256: 0ce862f50e138318a6e21428c433437a96eb2db5f38bfa0aa561a2b981f9923e
+:RECORDED_AT: 2026-12-26T16:02:14.017Z
+:END:
+Independent verification by cross-next-verifier on HEAD 49706d9f (Merge commit 49706d9f including 8c86eb66 on branch gongshangzheng/verify-cross-change-task). Reviewed commit 8c86eb66 (src/cli/index.ts, test/commands/task-next-cli.test.ts) plus existing cross-change grouping code (src/commands/task-next-groups.ts, src/commands/task-next-candidates.ts, src/cli/commands/task.ts, src/commands/task.ts) against entry-18, entry-19, design.org, and specs/task-graph/spec.org. Zero legacy fallbacks in 8c86eb66 (only requiredOption --change <id> in src/cli/commands/task.ts:56 triggers missingChangeFix); zero mocks in test/commands/task-next-cli.test.ts (the variable named legacy only creates an unmigrated .openspec.yaml fixture). Checks: pnpm run build exit 0, pnpm exec tsc --noEmit exit 0, pnpm exec eslint src/cli/index.ts exit 0, pnpm exec vitest run test/commands/task-next-cli.test.ts exit 0 (1/1 file, 4/4 tests), node bin/tspec.js change validate --all --strict --no-cache exit 0 (32/32 passed). Live probe confirmed grouped task next --change task-tree-and-cli-slimming --json emits handles without full UUIDs and task next --runnable emits id, handle, and shortId. Non-blocking notes: (1) missingChangeFix is invoked twice on the --json parse-error path (src/cli/index.ts:821 and inside parseErrorFix at line 833); (2) task-level visibility filtering beyond Change-level .hidden/archive exclusion is not yet implemented in src/commands/task-next-groups.ts; (3) grouped task next --change <name> --json returns {task, title} without a shortId field (shortId appears on --runnable); (4) pre-existing graph-demo and unmigrated tests in test/commands/task-next-cli.test.ts retain short synthetic :ID: strings from 6ac3cace.
+*** [PASS] 2026-12-26T16:02:14.856Z Accepted by cross-next-verifier
+:PROPERTIES:
+:ID: 46804271-4727-465e-9120-d6f6f863ddc2
+:SLUG: record-3
+:RESULT: pass
+:CRITERIA_SHA256: 0ce862f50e138318a6e21428c433437a96eb2db5f38bfa0aa561a2b981f9923e
+:RECORDED_AT: 2026-12-26T16:02:14.856Z
+:RECORDER: cross-next-verifier
+:END:
+Accepted by cross-next-verifier after independent verification.
 
 * VERIFY 保留任务图内部只读数据接口
 :PROPERTIES:
