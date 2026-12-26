@@ -3,14 +3,25 @@
 #+TSPEC_TASK_MODEL: workflow-v1
 #+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED
 
-* TODO 定义内核 JSON 契约与诊断
+* VERIFY 定义内核 JSON 契约与诊断
 :PROPERTIES:
 :ID: be28f9ec-d65a-453b-ad93-02e2e62be693
 :HANDLE: kernel-json-contract-diagnostics
+:DRIVER: orca
 :END:
 定义快照、响应、metadata、有限诊断、公理审计和版本字段；快照身份覆盖 UUID 与结构关系，title/description 只定位且排除出哈希。
 ** Criteria
 验证 ~结构化 JSON 接口~、~JUDGMENT JSON 契约~、~快照身份与 metadata 哈希~ 与 ~声明字段是唯一验证输入~ 全部场景；用音频结构样例、相同显示文本不同身份/端点、相同结构不同 title 的对照确认确定性。
+** Evidences
+*** [PASS] 2026-12-26T12:20:11.548Z Verified Lean kernel JSON contract and diagnostics on 9a4f9b55 (2da7d329)
+:PROPERTIES:
+:ID: 0f95a446-28f6-4b8b-bde8-fd4c9435871e
+:SLUG: record-1
+:RESULT: pass
+:CRITERIA_SHA256: de177e14466336d506080e29b443bbac20d204a26d088f27e5c3635643f11a51
+:RECORDED_AT: 2026-12-26T12:20:11.548Z
+:END:
+At 9a4f9b55 (src/core/research/lean-kernel-contract.ts landed in 2da7d329), structured JSON snapshot/response schemas, title/description metadata-only exclusion from snapshot hash, JUDGMENT independence derivation from target author_id, closed verdict checks, axiom auditing, and fail-closed engine/schema diagnostics are implemented. pnpm test test/core/research/ passed (13/13 files, 185/185 tests), including test/core/research/lean-kernel-contract.test.ts (11/11). Dependent leaf 2566d175 (candidate-selection-evaluation) remains TODO pending live Lean/Datalog benchmark runs and dependency satisfaction.
 * TODO 执行候选同数据选型评估
 :PROPERTIES:
 :ID: 2566d175-2d14-4626-8d27-8132b0979644

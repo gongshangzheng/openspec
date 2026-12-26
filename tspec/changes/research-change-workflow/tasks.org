@@ -3,14 +3,25 @@
 #+TSPEC_TASK_MODEL: workflow-v1
 #+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED
 
-* TODO 计划模式与研究入口
+* VERIFY 计划模式与研究入口
 :PROPERTIES:
 :ID: 46ddfd19-6be9-4cb4-9d45-f934207ca060
 :HANDLE: planning-mode-research-entry
+:DRIVER: orca
 :END:
 实现 research/spec/mixed 元数据、研究意图校验、纯研究免 Proposal、混合双增量分离和现有规格模式隔离。
 ** Criteria
 验证 ~三类计划模式与入口~ 全部场景；确认音频研究从 QUESTION 开始、混合研究不能替代规格或上游 Criterion/Evidence 结算、普通规格流程不出现研究负担。
+** Evidences
+*** [PASS] 2026-12-26T12:20:31.055Z Verified Change plan_mode validation core contract on 9a4f9b55 (51868169)
+:PROPERTIES:
+:ID: f3da1b06-ac2a-43b1-bf19-864315227f0a
+:SLUG: record-1
+:RESULT: pass
+:CRITERIA_SHA256: 2a67fe4bc7d1c91d1ac1dab822c7f0696bb27ee1d06ed827a2ecc0118e902316
+:RECORDED_AT: 2026-12-26T12:20:31.055Z
+:END:
+At 9a4f9b55 (src/core/research/change-workflow.ts landed in 51868169), validateChangePlanMode and deriveResearchEntryPoints enforce research/spec/mixed plan modes, proposal-free research entry from QUESTION/Domain/research-intent, spec mode isolation, mixed dual-entry checks, and invalid/missing mode diagnostics. pnpm test test/core/research/ passed (13/13 files, 185/185 tests), including test/core/research/change-workflow.test.ts (4/4). Note: core module only; CLI change-command wiring is not yet connected. Dependent leaf d425f6dd remains TODO due to unsatisfied_dependency.
 * TODO 合并归档、负面研究与恢复
 :PROPERTIES:
 :ID: d425f6dd-614d-4ba5-8e53-255ccb0e90b2
