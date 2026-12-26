@@ -85,8 +85,10 @@ describe('change/spec validate commands', () => {
 
     const result = await runCLI(['change', 'validate', 'marked-conflict'], { cwd: testDir });
     expect(result.exitCode).toBe(1);
-    expect(result.stderr).toContain('delete the files under specs/');
+    expect(result.stderr).toContain('ERROR notes/spec.md: No delta sections found.');
+    expect(result.stderr).toContain('Fix: run change validation with --report findings for every file and line.');
     expect(result.stderr).not.toContain('Ensure change has deltas in specs/');
+    expect(result.stderr).not.toContain('Next steps:');
   });
 
   it('leads with the metadata fix when the marker is unhonorable and no spec files exist', async () => {
@@ -98,8 +100,12 @@ describe('change/spec validate commands', () => {
 
     const result = await runCLI(['change', 'validate', 'marked-invalid'], { cwd: testDir });
     expect(result.exitCode).toBe(1);
-    expect(result.stderr).toContain('Fix .openspec.yaml so the skip_specs marker can be honored');
+    expect(result.stderr).toContain(
+      'ERROR .openspec.yaml: skip_specs is set but .openspec.yaml is not valid change metadata, so the marker is not honored.'
+    );
+    expect(result.stderr).toContain('Fix: run change validation with --report findings for every file and line.');
     expect(result.stderr).not.toContain('delete the files under specs/');
+    expect(result.stderr).not.toContain('Next steps:');
   });
 
   it('keeps delta-authoring next steps for a plain zero-delta change', async () => {
@@ -110,8 +116,10 @@ describe('change/spec validate commands', () => {
 
     const result = await runCLI(['change', 'validate', 'plain-empty'], { cwd: testDir });
     expect(result.exitCode).toBe(1);
-    expect(result.stderr).toContain('Ensure change has deltas in specs/');
+    expect(result.stderr).toContain('ERROR file: Change must have at least one delta.');
+    expect(result.stderr).toContain('Fix: run change validation with --report findings for every file and line.');
     expect(result.stderr).not.toContain('delete the files under specs/');
+    expect(result.stderr).not.toContain('Next steps:');
   });
 
   it('validates all with --all and outputs JSON summary', async () => {
