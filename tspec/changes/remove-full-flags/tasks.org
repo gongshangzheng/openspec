@@ -162,7 +162,7 @@ Independent verification by projection-verifier on HEAD f6495e29b53dc28e09c46640
 :END:
 Accepted by projection-verifier after independent verification.
 
-* VERIFY 迁移校验为显式全量复核
+* DONE 迁移校验为显式全量复核
 :PROPERTIES:
 :ID: 5e9c4f7a-2b3d-4a8e-9c1f-6d2b8e4a1f54
 :HANDLE: validate-no-cache-migration
@@ -182,6 +182,25 @@ Accepted by projection-verifier after independent verification.
 :RECORDED_AT: 2026-12-26T15:55:04.143Z
 :END:
 Audited src/cli/commands/change.ts, src/cli/commands/spec.ts, src/commands/validate.ts, src/core/validation/validator.ts, and src/core/archive.ts on main e9d2783f (after 278d14bd); removed redundant & { noCache?: boolean } intersection on deltaOptions in src/core/archive.ts. Confirmed zero legacy --full compatibility fallbacks on change validate and spec validate, and spec validate omits --no-cache. Updated test/commands/validate-incremental.test.ts (zero mocks): wrapped ~tspec change validate~ in VALID_SPEC_ORG to satisfy org-literal-cross-platform-paths strict check, and added 3 unmocked CLI integration tests covering spec validate rejecting --full and --no-cache with zero cache writes, --report findings and --report full staying independent of --no-cache while bypassing a real formatVersion 1 cached pass snapshot, and archive unconditionally running full validation despite a valid cached pass snapshot. Verified: pnpm run build (exit 0), pnpm exec tsc --noEmit (exit 0), eslint on src/core/archive.ts src/commands/validate.ts src/core/validation/validator.ts src/cli/commands/change.ts src/cli/commands/spec.ts (exit 0), vitest 7/7 files 108/108 tests (validate-incremental 10/10, validate 23/23, validate.findings 31/31, command-definitions 9/9, validate-findings 10/10, archive-org 7/7, task-tree-and-cli-slimming 18/18), and node bin/tspec.js change validate --all --strict --no-cache (32/32 passed).
+*** [PASS] 2026-12-26T15:56:44.385Z Independent verifier (validate-flag-verifier) pass on f473878f (c0f69e31)
+:PROPERTIES:
+:ID: c39b8bfb-c1ec-4ced-80de-6e5c196ca1a2
+:SLUG: record-2
+:RESULT: pass
+:CRITERIA_SHA256: 9f25686342d2565984cd7545e86f431851e65f4e8de7d3d0cbaf3b75808d4ac0
+:RECORDED_AT: 2026-12-26T15:56:44.385Z
+:END:
+Independent verification by validate-flag-verifier on HEAD f473878f2010390090337e00482238d473dbde0d (commit c0f69e31; verifier branch fast-forwarded from cdd09a2e to main f473878f). Reviewed commit c0f69e31 (src/core/archive.ts, test/commands/validate-incremental.test.ts) plus src/cli/commands/change.ts, src/cli/commands/spec.ts, src/cli/command-definitions/registry.ts, src/commands/validate.ts, and src/core/validation/validator.ts against every Criterion, proposal.org, and design.org (no specs/ delta exists for cli-output-projection in tspec/changes/remove-full-flags/ or tspec/specs/). Confirmed zero --full fallback on change validate and spec validate (registry retains --full only on automation show), spec validate omits --no-cache, archive.ts drops the redundant intersection on deltaOptions and passes noCache: true unconditionally, validate.ts forwards noCache across direct/interactive/bulk change validation while validateMainSpec takes no cache flag, and test/commands/validate-incremental.test.ts contains zero mocks. Verified: pnpm run build (exit 0), pnpm exec tsc --noEmit (exit 0), pnpm exec eslint src/core/archive.ts (exit 0), pnpm exec vitest run test/commands/validate-incremental.test.ts (1/1 file, 10/10 tests passed), and node bin/tspec.js change validate --all --strict --no-cache (32/32 passed).
+*** [PASS] 2026-12-26T15:56:44.536Z Accepted by validate-flag-verifier
+:PROPERTIES:
+:ID: 1607dd49-32a6-490f-af73-01a71862bb19
+:SLUG: record-3
+:RESULT: pass
+:CRITERIA_SHA256: 9f25686342d2565984cd7545e86f431851e65f4e8de7d3d0cbaf3b75808d4ac0
+:RECORDED_AT: 2026-12-26T15:56:44.536Z
+:RECORDER: validate-flag-verifier
+:END:
+Accepted by validate-flag-verifier after independent verification.
 
 * TODO 迁移指引、模板、schema 与文档
 :PROPERTIES:
