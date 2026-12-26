@@ -370,7 +370,7 @@ Independent verification by change-show-verifier on HEAD 69c3ccd9 (merge of 1326
 :END:
 Accepted by change-show-verifier after independent verification.
 
-* VERIFY 精简 fsm show 默认输出并保留定向筛选
+* DONE 精简 fsm show 默认输出并保留定向筛选
 :PROPERTIES:
 :ID: 5c780875-bcbb-4f1f-bd11-b32150a677e2
 :HANDLE: fsm-show-directed-filter
@@ -396,6 +396,25 @@ Accepted by change-show-verifier after independent verification.
 :RECORDED_AT: 2026-12-26T16:21:33.857Z
 :END:
 Based on main (670a608f): audited src/commands/fsm.ts, src/cli/index.ts, and src/cli/command-definitions/registry.ts against Criterion entry-12 and all three specs/single-skill-and-cli-contract/spec.org scenarios. Default ~tspec fsm show <name>~ text and JSON already emit only states plus stateCount/transitionCount without transitions or edge text; ~--state~ and ~--event~ filter matching transitions and referenced states (intersected when both are set) with unknown/empty value diagnostics and zero writes; retired ~--full~ is absent from CLI registration and rejected as unknown option. Added text-mode ~--full~ rejection assertion (no transition edges emitted) in test/commands/fsm-and-spec-query.test.ts; confirmed zero legacy fallbacks and zero mocks across the test files. Verified: pnpm run build exit 0, pnpm exec tsc --noEmit exit 0, focused eslint on src/commands/fsm.ts, src/cli/index.ts, and src/cli/command-definitions/registry.ts exit 0, vitest 3/3 files 40/40 tests passed (fsm-and-spec-query, task-tree-and-cli-slimming, command-definitions), and ~tspec change validate --all --strict --no-cache~ (32/32 passed). Set :DRIVER: orca.
+*** [PASS] 2026-12-26T16:23:04.278Z Independent verification PASS on 5b894cba (including 9fbaaa92)
+:PROPERTIES:
+:ID: a900ec03-74d1-434f-863d-42d34375a917
+:SLUG: record-2
+:RESULT: pass
+:CRITERIA_SHA256: 9e0164eae7551a7d6aff23f621d55ec88fd446aadd6ddabd77916eb64ea23140
+:RECORDED_AT: 2026-12-26T16:23:04.278Z
+:END:
+Independent verification by fsm-directed-verifier on HEAD/main 5b894cba (including 9fbaaa92). Reviewed commit 9fbaaa92 plus src/commands/fsm.ts, src/cli/index.ts, and src/cli/command-definitions/registry.ts against Criterion entry-12 and its 3 spec scenarios in specs/single-skill-and-cli-contract/spec.org. Verified: default fsm show text and JSON emit only states plus stateCount/transitionCount with no transitions array or edge text (-->); --state and --event trim/reject empty values, report available values or (none) on unknown inputs, intersect when both are set, emit matching transitions and referenced states (or matching state when only --state is set), and perform zero writes; retired --full is absent from CLI registration and registry and rejected with exit 1 and no edge output in both text and JSON modes; zero mocks in test/commands/fsm-and-spec-query.test.ts. Checks: pnpm run build exit 0, pnpm exec tsc --noEmit exit 0, pnpm exec vitest run 3/3 files 40/40 tests passed (test/commands/fsm-and-spec-query.test.ts 9/9, test/cli-e2e/task-tree-and-cli-slimming.test.ts 22/22, test/cli/command-definitions.test.ts 9/9), and node bin/tspec.js change validate --all --strict --no-cache 32/32 passed (0 failed).
+*** [PASS] 2026-12-26T16:23:04.613Z Accepted by fsm-directed-verifier
+:PROPERTIES:
+:ID: 5f16f62d-6f46-4660-aef4-9f0e9c6e4019
+:SLUG: record-3
+:RESULT: pass
+:CRITERIA_SHA256: 9e0164eae7551a7d6aff23f621d55ec88fd446aadd6ddabd77916eb64ea23140
+:RECORDED_AT: 2026-12-26T16:23:04.613Z
+:RECORDER: fsm-directed-verifier
+:END:
+Accepted by fsm-directed-verifier after independent verification.
 
 * TODO 精简 instructions 默认输出并衔接语义键查询
 :PROPERTIES:
