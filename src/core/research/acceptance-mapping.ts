@@ -1,14 +1,27 @@
+import { OrgDocument, readOrgPropertyDrawer, type Heading } from '../parsers/org-structure.js';
 import {
   validateReasoningGraph,
   type ReasoningDiagnostic,
   type ReasoningEvent,
+  type ReasoningGraphResult,
 } from './reasoning-records.js';
 import type { ResearchEntityType, ResearchOrgDocument, ResearchRecord } from './org-entity-model.js';
+import { stableRelationUuid } from './query-guidance.js';
 
 export const UPSTREAM_ACCEPTANCE_CONTRACT = {
   change: 'task-criterion-evidence-contract',
   capability: 'task-criterion-evidence',
 } as const;
+
+export const FORBIDDEN_LEGACY_BRIDGE_KEYS = [
+  'SPEC_SCENARIOS',
+  'ACCEPTANCE_DEPENDS_ON',
+  'REASONING_REFS',
+] as const;
+
+export type ForbiddenLegacyBridgeKey = (typeof FORBIDDEN_LEGACY_BRIDGE_KEYS)[number];
+
+const FORBIDDEN_LEGACY_BRIDGE_KEY_SET: ReadonlySet<string> = new Set(FORBIDDEN_LEGACY_BRIDGE_KEYS);
 
 export const ACCEPTANCE_ACTIONS = [
   'research.read',
@@ -114,13 +127,25 @@ export interface SpecTargetSummary {
   readonly capability: string;
   readonly requirement: string;
   readonly scenario?: string;
+  readonly readers?: readonly string[];
   readonly valid: boolean;
 }
 
 export interface ReportTargetSummary {
   readonly artifactId: string;
   readonly version: string;
+  readonly readers?: readonly string[];
   readonly valid: boolean;
+}
+
+export interface OrgSourceDocumentInput {
+  readonly sourcePath: string;
+  readonly content: string;
+}
+
+export interface LegacyBridgeValidationResult {
+  readonly valid: boolean;
+  readonly diagnostics: readonly ReasoningDiagnostic[];
 }
 
 export interface AcceptanceMaterial {
@@ -147,14 +172,23 @@ export interface AcceptanceProjectionResult {
   readonly links: readonly ParsedAcceptanceLink[];
 }
 
+export type AcceptanceLinkDiagnosticCode = 'unauthorized_target' | 'linked_target_unresolved';
+
 export interface AuthorizedAcceptanceProjection {
   readonly materialId: string;
   readonly materialKind: 'Criterion' | 'Evidence';
+  readonly authorizedSourceLinkCount: number;
+  readonly diagnostics: readonly AcceptanceLinkDiagnosticCode[];
   readonly links: readonly {
     readonly link: ParsedAcceptanceLink;
+    readonly linkId?: string;
+    readonly canonicalTarget?: string;
+    readonly targetKind?: 'spec' | 'report' | ResearchEntityType;
     readonly authorizationReachable: boolean;
     readonly resolution: 'resolved' | 'unresolved' | 'unauthorized';
+    readonly diagnostic?: AcceptanceLinkDiagnosticCode;
     readonly valid?: boolean;
+    readonly validityStatus?: 'valid' | 'invalid' | 'pending_review' | 'needs_reverification';
     readonly reasons?: readonly string[];
   }[];
 }
@@ -192,12 +226,14 @@ export interface ResearchAcceptanceSummary {
   readonly researchValidity: ResearchValiditySummary;
   readonly projections: readonly AuthorizedAcceptanceProjection[];
   readonly verification?: ResearchVerificationSummary;
+  readonly legacyBridgeDiagnostics?: readonly ReasoningDiagnostic[];
   readonly settlement: 'not_settled';
 }
 
 export interface ResearchAcceptanceInput {
   readonly documents: readonly ResearchOrgDocument[];
   readonly events?: readonly ReasoningEvent[];
+  readonly orgDocuments?: readonly OrgSourceDocumentInput[];
   readonly materials: readonly AcceptanceMaterial[];
   readonly contracts: AcceptanceContractView;
   readonly researchRead: ResearchReadQuery;
@@ -274,6 +310,42 @@ export function parseAcceptanceLinks(body: string): ParsedAcceptanceLink[] {
   return [...body.matchAll(ORG_LINK_REGEX)].map((match) => parseLink(match[1]));
 }
 
+export function validateLegacyBridgeProperties(
+  content: string,
+  sourcePath: string
+): LegacyBridgeValidationResult {
+  const doc = new OrgDocument(content);
+  const diagnostics: ReasoningDiagnostic[] = [];
+  const visit = (headings: Heading[]): void => {
+    for (const heading of headings) {
+      const drawer = readOrgPropertyDrawer(doc, heading);
+      if (drawer) {
+        for (const property of drawer.properties) {
+          if (!FORBIDDEN_LEGACY_BRIDGE_KEY_SET.has(property.key)) continue;
+          diagnostics.push({
+            code: 'unknown_property',
+            message: `unknown property :${property.key}: is a removed legacy bridge key on '${heading.title}'`,
+            sourcePath,
+            line: property.line,
+          });
+        }
+        for (const duplicate of drawer.duplicates) {
+          if (!FORBIDDEN_LEGACY_BRIDGE_KEY_SET.has(duplicate)) continue;
+          diagnostics.push({
+            code: 'unknown_property',
+            message: `unknown property :${duplicate}: is a removed legacy bridge key on '${heading.title}'`,
+            sourcePath,
+            line: heading.index + 1,
+          });
+        }
+      }
+      visit(heading.children);
+    }
+  };
+  visit(doc.roots);
+  return { valid: diagnostics.length === 0, diagnostics };
+}
+
 export function queryAuthorization(
   query: AuthorizationQuery,
   policies: readonly AuthorizationPolicy[]
@@ -335,6 +407,27 @@ function isReadable(document: ResearchOrgDocument, record: ResearchRecord, princ
   return document.domain?.domainReaders.includes(principal) === true && record.readers.includes(principal);
 }
 
+function hasDomainReadAuthorization(researchRead: ResearchReadQuery, domainId: string): boolean {
+  if (!nonEmpty(researchRead.principal) || !nonEmpty(researchRead.arbiter)) return false;
+  return researchRead.policies.some(
+    (policy) =>
+      policy.action === 'research.read' &&
+      policy.resource.toLowerCase() === domainId &&
+      policy.principals.includes(researchRead.principal) &&
+      ISO_TIMESTAMP_REGEX.test(policy.expiresAt) &&
+      !Number.isNaN(Date.parse(policy.expiresAt)) &&
+      Date.parse(policy.expiresAt) > Date.now() &&
+      nonEmpty(policy.reference)
+  );
+}
+
+function findDomainDocuments(
+  documents: readonly ResearchOrgDocument[],
+  domainId: string
+): ResearchOrgDocument[] {
+  return documents.filter((document) => document.domain?.domainId.toLowerCase() === domainId);
+}
+
 function findResearchTarget(
   documents: readonly ResearchOrgDocument[],
   domainId: string,
@@ -362,21 +455,42 @@ function specSummaryMatches(
 }
 
 function projectAuthorizedLink(
+  materialId: string,
   link: ParsedAcceptanceLink,
-  input: ResearchAcceptanceInput
+  input: ResearchAcceptanceInput,
+  graph: ReasoningGraphResult
 ): Omit<AuthorizedAcceptanceProjection['links'][number], 'link'> {
   if (link.kind === 'invalid') {
-    return { authorizationReachable: false, resolution: 'unresolved' };
+    return {
+      authorizationReachable: false,
+      resolution: 'unresolved',
+      diagnostic: 'linked_target_unresolved',
+    };
   }
 
   if (link.kind === 'spec') {
     const summary = specSummaryMatches(input.contracts.specs, link);
     if (summary === undefined) {
-      return { authorizationReachable: false, resolution: 'unresolved' };
+      return {
+        authorizationReachable: false,
+        resolution: 'unresolved',
+        diagnostic: 'linked_target_unresolved',
+      };
+    }
+    if (summary.readers !== undefined && !summary.readers.includes(input.researchRead.principal)) {
+      return {
+        authorizationReachable: false,
+        resolution: 'unauthorized',
+        diagnostic: 'unauthorized_target',
+      };
     }
     return {
+      linkId: stableRelationUuid(materialId, 'linked', link.target),
+      canonicalTarget: link.target,
+      targetKind: 'spec',
       authorizationReachable: summary.valid,
       resolution: summary.valid ? 'resolved' : 'unresolved',
+      ...(summary.valid ? {} : { diagnostic: 'linked_target_unresolved' as const }),
       valid: summary.valid,
       reasons: summary.valid ? [] : ['spec_target_invalid'],
     };
@@ -387,19 +501,60 @@ function projectAuthorizedLink(
       (candidate) => candidate.artifactId === link.artifactId && candidate.version === link.version
     );
     if (summary === undefined) {
-      return { authorizationReachable: false, resolution: 'unresolved' };
+      return {
+        authorizationReachable: false,
+        resolution: 'unresolved',
+        diagnostic: 'linked_target_unresolved',
+      };
+    }
+    if (summary.readers !== undefined && !summary.readers.includes(input.researchRead.principal)) {
+      return {
+        authorizationReachable: false,
+        resolution: 'unauthorized',
+        diagnostic: 'unauthorized_target',
+      };
     }
     return {
+      linkId: stableRelationUuid(materialId, 'linked', link.target),
+      canonicalTarget: link.target,
+      targetKind: 'report',
       authorizationReachable: summary.valid,
       resolution: summary.valid ? 'resolved' : 'unresolved',
+      ...(summary.valid ? {} : { diagnostic: 'linked_target_unresolved' as const }),
       valid: summary.valid,
       reasons: summary.valid ? [] : ['report_target_invalid'],
     };
   }
 
+  if (!hasDomainReadAuthorization(input.researchRead, link.domainId)) {
+    return {
+      authorizationReachable: false,
+      resolution: 'unauthorized',
+      diagnostic: 'unauthorized_target',
+    };
+  }
+
+  const domainDocuments = findDomainDocuments(input.documents, link.domainId);
+  if (
+    domainDocuments.length > 0 &&
+    domainDocuments.every(
+      (document) => document.domain?.domainReaders.includes(input.researchRead.principal) !== true
+    )
+  ) {
+    return {
+      authorizationReachable: false,
+      resolution: 'unauthorized',
+      diagnostic: 'unauthorized_target',
+    };
+  }
+
   const target = findResearchTarget(input.documents, link.domainId, link.entityId);
   if (target === undefined || !LINKABLE_RESEARCH_TYPES.has(target.record.type)) {
-    return { authorizationReachable: false, resolution: 'unresolved' };
+    return {
+      authorizationReachable: false,
+      resolution: 'unresolved',
+      diagnostic: 'linked_target_unresolved',
+    };
   }
 
   const authorization = queryAuthorization(
@@ -416,49 +571,90 @@ function projectAuthorizedLink(
     authorization.status !== 'authorized' ||
     !isReadable(target.document, target.record, input.researchRead.principal)
   ) {
-    return { authorizationReachable: false, resolution: 'unauthorized' };
+    return {
+      authorizationReachable: false,
+      resolution: 'unauthorized',
+      diagnostic: 'unauthorized_target',
+    };
   }
 
-  const graph = validateReasoningGraph(input.documents, input.events ?? []);
+  const canonicalTarget = `research:${link.domainId}:${link.entityId}`;
   const derivedStatus = graph.derivedStatuses.get(link.entityId);
   const targetDiagnostics = graph.diagnostics.filter(
     (diagnostic: ReasoningDiagnostic) => diagnostic.entityId === link.entityId
   );
+  const validityStatus =
+    !graph.valid || targetDiagnostics.length > 0
+      ? 'invalid'
+      : derivedStatus?.status === 'needs_reverification'
+        ? 'needs_reverification'
+        : derivedStatus?.status === 'pending_review'
+          ? 'pending_review'
+          : 'valid';
   return {
+    linkId: stableRelationUuid(materialId, 'linked', canonicalTarget),
+    canonicalTarget,
+    targetKind: target.record.type,
     authorizationReachable: true,
     resolution: 'resolved',
     valid: graph.valid && targetDiagnostics.length === 0 && derivedStatus?.status !== 'needs_reverification',
+    validityStatus,
     reasons: [
       ...targetDiagnostics.map((diagnostic) => diagnostic.code),
-      ...(derivedStatus?.status === 'needs_reverification' ? ['needs_reverification'] : []),
+      ...(derivedStatus?.status === 'needs_reverification'
+        ? ['needs_reverification']
+        : derivedStatus?.status === 'pending_review'
+          ? ['pending_review']
+          : []),
     ],
   };
 }
 
-export function projectAcceptanceMaterials(input: ResearchAcceptanceInput): AuthorizedAcceptanceProjection[] {
-  return input.materials.map((material) => ({
-    materialId: material.id,
-    materialKind: material.kind,
-    links: parseAcceptanceLinks(material.body).map((link) => ({
+function projectAcceptanceMaterialsWithGraph(
+  input: ResearchAcceptanceInput,
+  graph: ReasoningGraphResult
+): AuthorizedAcceptanceProjection[] {
+  return input.materials.map((material) => {
+    const links = parseAcceptanceLinks(material.body).map((link) => ({
       link,
-      ...projectAuthorizedLink(link, input),
-    })),
-  }));
+      ...projectAuthorizedLink(material.id, link, input, graph),
+    }));
+    const diagnostics = [...new Set(
+      links.flatMap((entry) => (entry.diagnostic === undefined ? [] : [entry.diagnostic]))
+    )];
+    return {
+      materialId: material.id,
+      materialKind: material.kind,
+      authorizedSourceLinkCount: links.filter((entry) => entry.resolution === 'resolved').length,
+      diagnostics,
+      links,
+    };
+  });
+}
+
+export function projectAcceptanceMaterials(input: ResearchAcceptanceInput): AuthorizedAcceptanceProjection[] {
+  const graph = validateReasoningGraph(input.documents, input.events ?? []);
+  return projectAcceptanceMaterialsWithGraph(input, graph);
 }
 
 function referencedIds(raw: string | undefined): Set<string> {
   return new Set((raw ?? '').split(',').map((value) => value.trim().toLowerCase()).filter(Boolean));
 }
 
-function summarizeVerification(input: ResearchAcceptanceInput, graph: ReturnType<typeof validateReasoningGraph>) {
+function summarizeVerification(
+  input: ResearchAcceptanceInput,
+  graph: ReasoningGraphResult,
+  researchValid: boolean
+) {
   const conclusionId = input.conclusionId;
   if (conclusionId === undefined) return undefined;
   const normalizedId = conclusionId.toLowerCase();
   const conclusion = graph.entities.get(normalizedId);
+  const derivedStatus = graph.derivedStatuses.get(normalizedId);
   const missingFields = new Set<AcceptanceMissingField>();
 
   if (input.contracts.upstreamAvailable === false) missingFields.add('upstream.contract');
-  if (graph.valid === false) missingFields.add('research.validity');
+  if (researchValid === false) missingFields.add('research.validity');
   if (conclusion?.type !== 'CONC') missingFields.add('verification.support_chain');
 
   const experimentId = conclusion?.properties.FROM?.split(',').map((value) => value.trim().toLowerCase()).find(
@@ -484,12 +680,14 @@ function summarizeVerification(input: ResearchAcceptanceInput, graph: ReturnType
   );
   if (!completedExperiment) missingFields.add('verification.completed_experiment');
 
+  const supportChainFresh = derivedStatus === undefined || derivedStatus.status === 'valid';
   const supportChain = Boolean(
     conclusion &&
     conclusion.properties.HYP &&
     experimentId &&
     independentJudgment &&
     completedExperiment &&
+    supportChainFresh &&
     judgments.some((judgment) => referencedIds(judgment.properties.EVIDENCE).has(experimentId))
   );
   if (!supportChain) missingFields.add('verification.support_chain');
@@ -521,11 +719,15 @@ function summarizeVerification(input: ResearchAcceptanceInput, graph: ReturnType
 
 export function validateResearchAcceptance(input: ResearchAcceptanceInput): ResearchAcceptanceSummary {
   const graph = validateReasoningGraph(input.documents, input.events ?? []);
+  const legacyBridgeDiagnostics = (input.orgDocuments ?? []).flatMap(
+    (doc) => validateLegacyBridgeProperties(doc.content, doc.sourcePath).diagnostics
+  );
+  const researchValid = graph.valid && legacyBridgeDiagnostics.length === 0;
   const normalizedConclusionId = input.conclusionId?.toLowerCase();
   const derivedStatus = normalizedConclusionId === undefined ? undefined : graph.derivedStatuses.get(normalizedConclusionId);
   const researchValidity: ResearchValiditySummary = {
-    valid: graph.valid,
-    diagnosticCount: graph.diagnostics.length,
+    valid: researchValid,
+    diagnosticCount: graph.diagnostics.length + legacyBridgeDiagnostics.length,
     ...(derivedStatus === undefined ? {} : {
       conclusionStatus: derivedStatus.status,
       conclusionReasons: derivedStatus.reasons,
@@ -539,8 +741,9 @@ export function validateResearchAcceptance(input: ResearchAcceptanceInput): Rese
       available: input.contracts.upstreamAvailable,
     },
     researchValidity,
-    projections: projectAcceptanceMaterials(input),
-    verification: summarizeVerification(input, graph),
+    projections: projectAcceptanceMaterialsWithGraph(input, graph),
+    verification: summarizeVerification(input, graph, researchValid),
+    ...(legacyBridgeDiagnostics.length === 0 ? {} : { legacyBridgeDiagnostics }),
     settlement: 'not_settled',
   };
 }

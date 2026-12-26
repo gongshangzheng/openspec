@@ -37,7 +37,7 @@ import {
 } from '../cli/commands/research.js';
 
 const RESEARCH_BODY_LINK_REGEX = /\[\[research:([0-9a-f-]{36}):([0-9a-f-]{36})\](?:\[[^\]]*\])?\]/giu;
-const SPEC_BODY_LINK_REGEX = /\[\[spec:([^\]|:]+):([^\]|:]+):([^\]|]+)\](?:\[[^\]]*\])?\]/gu;
+const SPEC_BODY_LINK_REGEX = /\[\[spec:([^\]|]+)\](?:\[[^\]]*\])?\]/gu;
 
 interface EnabledResearchContext {
   rootPath: string;
@@ -259,10 +259,12 @@ function readLinkedSpecTargets(
   const targets = new Map<string, ResearchLinkedTarget>();
   for (const source of linkedSources) {
     for (const match of source.text.matchAll(SPEC_BODY_LINK_REGEX)) {
-      const change = match[1] ?? '';
-      const capability = match[2] ?? '';
-      const requirement = match[3] ?? '';
-      const targetKey = `spec:${change}:${capability}:${requirement}`;
+      const sections = (match[1] ?? '').split(':');
+      if ((sections.length !== 3 && sections.length !== 4) || sections.some((part) => part.trim().length === 0)) {
+        continue;
+      }
+      const [change, capability, requirement, scenario] = sections;
+      const targetKey = `spec:${sections.join(':')}`;
       if (targets.has(targetKey)) continue;
 
       const changeSpecPath = path.join(changesRoot, change, 'specs', capability, 'spec.org');
@@ -279,6 +281,7 @@ function readLinkedSpecTargets(
         const doc = new OrgDocument(readFileSync(specPath, 'utf8'));
         const reqHeading = findRequirementHeading(doc.roots, requirement);
         if (!reqHeading) continue;
+        if (scenario !== undefined && !findScenarioHeading(reqHeading.children, scenario)) continue;
         const drawer = readOrgPropertyDrawer(doc, reqHeading);
         const readersRaw = drawer?.properties.find((prop) => prop.key === 'READERS')?.value;
         const readers = readersRaw
@@ -298,6 +301,16 @@ function findRequirementHeading(headings: Heading[], requirement: string): Headi
     const match = /^Requirement:[ \t]*(\S.*)$/i.exec(heading.title);
     if (match && match[1].trim() === requirement) return heading;
     const nested = findRequirementHeading(heading.children, requirement);
+    if (nested) return nested;
+  }
+  return undefined;
+}
+
+function findScenarioHeading(headings: Heading[], scenario: string): Heading | undefined {
+  for (const heading of headings) {
+    const match = /^Scenario:[ \t]*(\S.*)$/i.exec(heading.title);
+    if (match && match[1].trim() === scenario) return heading;
+    const nested = findScenarioHeading(heading.children, scenario);
     if (nested) return nested;
   }
   return undefined;

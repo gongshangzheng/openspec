@@ -318,6 +318,80 @@ describe('research query CLI', () => {
     expect(text.stdout).not.toContain('task-secret');
   });
 
+  it('resolves 4-segment spec links with scenario slugs and rejects missing scenario slugs', async () => {
+    const concId = '6e946e50-068a-4f76-a34a-a2a89c09e5ec';
+    const domainFile = path.join(root, 'tspec', 'research', 'audio.org');
+    const existing = await fs.readFile(domainFile, 'utf-8');
+    await fs.writeFile(
+      domainFile,
+      existing +
+        '\n\n' +
+        record('CONC', 'Scenario-linked conclusion', {
+          ID: concId,
+          HYP: HYP_ID,
+          AUTHOR_ID: 'research-agent@1',
+          SCOPE,
+          READERS: 'owner,research-agent',
+        }) +
+        '\nLinks [[spec:demo:audio:VisibleReq:ValidScenario][valid scenario]] and [[spec:demo:audio:VisibleReq:MissingScenario][missing scenario]].\n',
+      'utf-8'
+    );
+    const specDir = path.join(root, 'tspec', 'changes', 'demo', 'specs', 'audio');
+    await fs.mkdir(specDir, { recursive: true });
+    await fs.writeFile(
+      path.join(specDir, 'spec.org'),
+      [
+        '* ADDED Requirements',
+        '** Requirement: VisibleReq',
+        ':PROPERTIES:',
+        ':READERS: owner,research-agent',
+        ':END:',
+        'Visible spec requirement.',
+        '*** Scenario: ValidScenario',
+        '- *THEN* visible scenario resolves.',
+        '',
+      ].join('\n'),
+      'utf-8'
+    );
+
+    const res = await runCLI(
+      [
+        'research',
+        'query',
+        '--domain',
+        DOMAIN_ID,
+        '--viewer',
+        'research-agent',
+        '--entity',
+        concId,
+        '--expand',
+        'linked',
+        '--json',
+      ],
+      { cwd: root }
+    );
+    expect(res.exitCode, res.stderr).toBe(0);
+    const payload = JSON.parse(res.stdout) as {
+      expansions: Array<{ linked: Array<{ target: string; target_kind: string; valid: boolean }> }>;
+      diagnostics: Array<{ code: string; missing?: string }>;
+    };
+    expect(payload.expansions[0]!.linked).toEqual([
+      {
+        source_uuid: concId,
+        target: 'spec:demo:audio:VisibleReq:ValidScenario',
+        target_kind: 'spec',
+        valid: true,
+      },
+    ]);
+    expect(payload.diagnostics).toEqual([
+      {
+        code: 'linked_target_unresolved',
+        entity_uuid: concId,
+        missing: 'spec:demo:audio:VisibleReq:MissingScenario',
+      },
+    ]);
+  });
+
   it('excludes child subtask links and mismatched domain UUIDs from task projections', async () => {
     const otherDomainId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
     await fs.mkdir(path.join(root, 'tspec', 'changes', 'task-scope'), { recursive: true });
