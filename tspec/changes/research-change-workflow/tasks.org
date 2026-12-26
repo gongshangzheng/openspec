@@ -50,7 +50,7 @@ Verified commit d3b1aa9f (merging b9eecfb0 and 86f812b7 onto a01c14a8) read-only
 :RECORDER: turban-verifier
 :END:
 Accepted by turban-verifier after independent verification.
-* VERIFY 合并归档、负面研究与恢复
+* DONE 合并归档、负面研究与恢复
 :PROPERTIES:
 :ID: d425f6dd-614d-4ba5-8e53-255ccb0e90b2
 :HANDLE: merged-archive-negative-research
@@ -70,3 +70,22 @@ Accepted by turban-verifier after independent verification.
 :RECORDED_AT: 2026-12-26T15:34:41.007Z
 :END:
 Commit 04629ab2 (based on 2b1ade04) wires src/core/research/change-archive-guard.ts into src/core/archive.ts without reintroducing the removed publication/current.yaml manifest, journal, or exclusive lock mechanism. src/core/research/change-workflow.ts switches change-local parsing to parseReasoningDocument (supporting BY/ASSUMES/REFUTES/VERSION on JUDGMENT) and runs validateLegacyBridgeProperties across ~tasks.org~, ~specs/**/*.org~, and ~research/**/*.org~ when research is enabled and format is org. src/core/research/change-archive-guard.ts fixes multi-experiment independent judgment checking (matching any completed EXP instead of only index 0), adds collectResearchArchiveBaseline, diffResearchArchiveBaselines, formatResearchArchiveBaselineDiff, optional expected_baseline/baseline_diff on resumeResearchArchive, and validateChangeResearchArchive reusing buildMergedResearchView and closureDiagnostics. src/core/archive.ts validates merged research closure and negative research settlement (refuted and inconclusive hypotheses and Answer CONC), allows unrelated open HYP/planned EXP/pending anomalies outside closure, and re-hashes/revalidates baseline before spec/FSM writes and after beforeArchiveMove (excluding self-written spec/FSM paths) so concurrent edits fail closed with exact file diffs and roll back partial mixed writes. Verification: pnpm run build exit 0, pnpm exec tsc --noEmit exit 0, focused eslint on modified src/ files exit 0, vitest passed (test/core/research/ 14 files + test/commands/archive-org.test.ts + test/commands/research-change-workflow.test.ts 12/12; 16 files / 231 tests), and node bin/tspec.js change validate --all --strict passed 32/32. Note: publication/current.yaml manifest, journal, and lock remain removed per 2b1ade04; in-memory baseline snapshot + diff + revalidation runs without creating tspec/publication/.
+*** [PASS] 2026-12-26T15:37:30.561Z Independent verifier (workflow-verifier): PASS on 27b245e2 (04629ab2 + 9f129304)
+:PROPERTIES:
+:ID: d40088ad-8cca-46d9-8bd1-b788d7f8ba4a
+:SLUG: record-2
+:RESULT: pass
+:CRITERIA_SHA256: e04cae52bc8184f386f40f530feb09e3a27040cd4fd8fd718656b35566d3d3b7
+:RECORDED_AT: 2026-12-26T15:37:30.561Z
+:END:
+Independently verified commit 27b245e2 (including 04629ab2 and 9f129304) against every Criterion of d425f6dd and tspec/changes/research-change-workflow/specs/research-change-workflow/spec.org. Reviewed src/core/archive.ts, src/core/research/change-archive-guard.ts, src/core/research/change-workflow.ts, test/core/research/change-archive-guard.test.ts, and test/commands/research-change-workflow.test.ts. Confirmed zero reintroduction of removed publication/current.yaml manifest, journal, or exclusive lock mechanism (no filesystem writes in change-archive-guard.ts; tests verify tspec/publication does not exist) and zero legacy fallbacks; legacy bridge keys (SPEC_SCENARIOS, ACCEPTANCE_DEPENDS_ON, REASONING_REFS) are rejected across ~tasks.org~, ~specs/**/*.org~, and ~research/**/*.org~ when research is enabled and format is org. Verification: pnpm run build exit 0, pnpm exec tsc --noEmit exit 0, focused eslint on the 3 modified src/ files exit 0, vitest passed (16 files / 231 tests: test/core/research/ 14 files, test/commands/archive-org.test.ts 7/7, test/commands/research-change-workflow.test.ts 12/12), and node bin/tspec.js change validate --all --strict passed 32/32. Non-blocking notes: (1) selfWrittenPaths in src/core/archive.ts:2827-2831 includes already-synced mutation target paths; (2) validateChangeResearchArchive in src/core/research/change-archive-guard.ts:963-991 skips closureDiagnostics when localClosureRoots is empty to preserve QUESTION-only research entry changes from 46ddfd19; (3) pure in-memory contract functions in change-archive-guard.ts retain journal/lock/publication_roots types without creating on-disk tspec/publication/ state; (4) mixed-concurrent test hits baseline modification detection directly on research/audio.org.
+*** [PASS] 2026-12-26T15:37:31.276Z Accepted by workflow-verifier
+:PROPERTIES:
+:ID: 7aedd865-50cb-433f-93e1-f360f83737ca
+:SLUG: record-3
+:RESULT: pass
+:CRITERIA_SHA256: e04cae52bc8184f386f40f530feb09e3a27040cd4fd8fd718656b35566d3d3b7
+:RECORDED_AT: 2026-12-26T15:37:31.276Z
+:RECORDER: workflow-verifier
+:END:
+Accepted by workflow-verifier after independent verification.
