@@ -268,19 +268,308 @@ describe('task tree and compact read contracts', () => {
     expect(full.stdout).toContain(UUID_A1);
   });
 
-  it('rejects task list, current, and graph while read-only help only lists next, tree, and show', async () => {
+  it('rejects global task list, current, and graph while read-only help lists next, tree, list, and show', async () => {
     const before = await fs.readFile(tasksPath);
-    for (const action of ['list', 'current', 'graph']) {
+    for (const action of ['current', 'graph']) {
       const result = await cli(['task', action, '--change', 'demo']);
       expect(result.exitCode, action).not.toBe(0);
     }
+    for (const args of [
+      ['task', 'list'],
+      ['task', 'list', '--change', 'demo'],
+      ['task', 'list', 'top-a', '--change', 'demo'],
+      ['task', 'list', 'top-a', '--change', 'demo', '--sections', 'criterion'],
+      ['task', 'list', 'top-a', '--change', 'demo', '--sections', 'evidence'],
+      ['task', 'list', 'top-a', '--change', 'demo', '--sections', ''],
+      ['task', 'list', 'top-a', '--change', 'demo', '--sections', 'criteria,evidences', '--criterion', 'c1'],
+      ['task', 'list', 'top-a', '--change', 'demo', '--sections', 'criteria,evidences', '--evidence', 'e1'],
+    ]) {
+      const result = await cli(args);
+      expect(result.exitCode, args.join(' ')).not.toBe(0);
+    }
     const help = await cli(['task', '--help']);
     expect(help.exitCode).toBe(0);
-    expect(help.stdout).toContain('next');
-    expect(help.stdout).toContain('tree');
-    expect(help.stdout).toContain('show');
-    expect(help.stdout).not.toMatch(/^\s+(list|current|graph)\b/m);
+    for (const name of ['next', 'tree', 'list', 'show']) {
+      expect(help.stdout).toMatch(new RegExp(`^  ${name}(?:\\s|$)`, 'm'));
+    }
+    expect(help.stdout).not.toMatch(/^\s+(current|graph)\b/m);
     expect(await fs.readFile(tasksPath)).toEqual(before);
+  });
+
+  it('lists direct Criteria and Evidences entries without altering task tree depth, leaf count, or graph', async () => {
+    const criterionUuid = '11111111-1111-4111-8111-111111111111';
+    const evidenceUuid = '22222222-2222-4222-8222-222222222222';
+    const childCriterionUuid = '33333333-3333-4333-8333-333333333333';
+    const baseTasks = [
+      '#+TITLE: Demo Tasks',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
+      '#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED',
+      '* TODO Parent',
+      ':PROPERTIES:',
+      `:ID: ${UUID_A}`,
+      ':HANDLE: parent-task',
+      ':END:',
+      '** TODO Leaf',
+      ':PROPERTIES:',
+      `:ID: ${UUID_A1}`,
+      ':HANDLE: leaf-task',
+      ':END:',
+      '',
+    ].join('\n');
+    await write(tasksPath, baseTasks);
+    const baseTree = JSON.parse((await cli(['task', 'tree', '--depth', '3', '--change', 'demo', '--json'])).stdout);
+    const baseGraph = await loadProjectedOrgTaskGraph({ changeDir, sourcePath: tasksPath, mode: 'readonly' });
+    expect(baseGraph.missing).toBe(false);
+
+    const enrichedTasks = [
+      '#+TITLE: Demo Tasks',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
+      '#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED',
+      '* TODO Parent',
+      ':PROPERTIES:',
+      `:ID: ${UUID_A}`,
+      ':HANDLE: parent-task',
+      ':END:',
+      '** Criteria',
+      '*** Parent criterion',
+      ':PROPERTIES:',
+      `:ID: ${childCriterionUuid}`,
+      ':SLUG: parent-criterion',
+      ':VERIFIER: intelligence',
+      ':END:',
+      'Parent criterion body sentinel.',
+      '** TODO Leaf',
+      ':PROPERTIES:',
+      `:ID: ${UUID_A1}`,
+      ':HANDLE: leaf-task',
+      ':END:',
+      '*** Criteria',
+      '**** First check',
+      ':PROPERTIES:',
+      `:ID: ${criterionUuid}`,
+      ':SLUG: first-check',
+      ':VERIFIER: script:checks/run.py',
+      ':INPUT: {"secret":"INPUT_SENTINEL"}',
+      ':END:',
+      'CRITERION_BODY_SENTINEL',
+      '***** Deeper body heading',
+      'Should not become a criterion entry.',
+      '*** Evidences',
+      '**** Run log',
+      ':PROPERTIES:',
+      `:ID: ${evidenceUuid}`,
+      ':SLUG: run-log',
+      ':END:',
+      'EVIDENCE_BODY_SENTINEL',
+      '',
+    ].join('\n');
+    await write(tasksPath, enrichedTasks);
+    const before = await fs.readFile(tasksPath);
+    const filesBefore = await fs.readdir(changeDir);
+
+    const enrichedTree = JSON.parse((await cli(['task', 'tree', '--depth', '3', '--change', 'demo', '--json'])).stdout);
+    const enrichedGraph = await loadProjectedOrgTaskGraph({ changeDir, sourcePath: tasksPath, mode: 'readonly' });
+    expect(enrichedTree.nodes).toEqual(baseTree.nodes);
+    expect(enrichedGraph.missing).toBe(false);
+    if (!baseGraph.missing && !enrichedGraph.missing) {
+      expect(enrichedGraph.graph.nodes.map((node) => node.id)).toEqual(baseGraph.graph.nodes.map((node) => node.id));
+      expect(enrichedGraph.graph.edges).toEqual(baseGraph.graph.edges);
+    }
+
+    const both = await cli(['task', 'list', 'leaf-task', '--change', 'demo', '--sections', 'criteria,evidences', '--json']);
+    expect(both.exitCode, both.stdout + both.stderr).toBe(0);
+    const bothPayload = JSON.parse(both.stdout);
+    expect(bothPayload.task).toBe('leaf-task');
+    expect(bothPayload.sections).toEqual(['criteria', 'evidences']);
+    expect(bothPayload.criteria).toEqual([{ slug: 'first-check', title: 'First check' }]);
+    expect(bothPayload.evidences).toEqual([{ slug: 'run-log', title: 'Run log' }]);
+    for (const forbidden of [
+      UUID_A1,
+      criterionUuid,
+      evidenceUuid,
+      'CRITERION_BODY_SENTINEL',
+      'EVIDENCE_BODY_SENTINEL',
+      'INPUT_SENTINEL',
+      'VERIFIER',
+      'parent-criterion',
+      'Deeper body heading',
+    ]) {
+      expect(both.stdout).not.toContain(forbidden);
+    }
+
+    const criteriaOnly = await cli(['task', 'list', 'leaf-task', '--change', 'demo', '--sections', 'criteria', '--json']);
+    expect(criteriaOnly.exitCode, criteriaOnly.stdout + criteriaOnly.stderr).toBe(0);
+    const criteriaPayload = JSON.parse(criteriaOnly.stdout);
+    expect(criteriaPayload.criteria).toEqual([{ slug: 'first-check', title: 'First check' }]);
+    expect(criteriaPayload).not.toHaveProperty('evidences');
+
+    const evidencesOnly = await cli(['task', 'list', 'leaf-task', '--change', 'demo', '--sections', 'evidences', '--json']);
+    expect(evidencesOnly.exitCode, evidencesOnly.stdout + evidencesOnly.stderr).toBe(0);
+    const evidencesPayload = JSON.parse(evidencesOnly.stdout);
+    expect(evidencesPayload.evidences).toEqual([{ slug: 'run-log', title: 'Run log' }]);
+    expect(evidencesPayload).not.toHaveProperty('criteria');
+
+    const text = await cli(['task', 'list', 'leaf-task', '--change', 'demo', '--sections', 'criteria,evidences']);
+    expect(text.exitCode, text.stdout + text.stderr).toBe(0);
+    expect(text.stdout).toContain('first-check');
+    expect(text.stdout).toContain('First check');
+    expect(text.stdout).toContain('run-log');
+    expect(text.stdout).toContain('Run log');
+    expect(text.stdout).not.toContain('CRITERION_BODY_SENTINEL');
+    expect(text.stdout).not.toContain('INPUT_SENTINEL');
+    expect(text.stdout).not.toContain(criterionUuid);
+
+    const parentEmptyEvidences = await cli(['task', 'list', 'parent-task', '--change', 'demo', '--sections', 'evidences', '--json']);
+    expect(parentEmptyEvidences.exitCode, parentEmptyEvidences.stdout + parentEmptyEvidences.stderr).toBe(0);
+    expect(JSON.parse(parentEmptyEvidences.stdout).evidences).toEqual([]);
+
+    expect(await fs.readFile(tasksPath)).toEqual(before);
+    expect(await fs.readdir(changeDir)).toEqual(filesBefore);
+  });
+
+  it('filters task tree with --tag respecting explicit membership, depth, subtree focus, and dynamic updates without writes', async () => {
+    const uuidConsumer = 'cccccccc-5555-4555-8555-555555555555';
+    const taggedTasks = (withDeepGpu: boolean) => [
+      '#+TITLE: Tagged Demo',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
+      '#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED',
+      '* DONE Parent A :gpu:',
+      ':PROPERTIES:',
+      `:ID: ${UUID_A}`,
+      ':HANDLE: parent-a',
+      ':END:',
+      '** TODO Middle A1',
+      ':PROPERTIES:',
+      `:ID: ${UUID_A1}`,
+      ':HANDLE: middle-a1',
+      ':END:',
+      `*** TODO Deep A1A${withDeepGpu ? ' :gpu:' : ''}`,
+      ':PROPERTIES:',
+      `:ID: ${UUID_A1A}`,
+      ':HANDLE: deep-a1a',
+      ':END:',
+      '**** Criteria',
+      '- deep check',
+      '* TODO Plain B',
+      ':PROPERTIES:',
+      `:ID: ${UUID_B}`,
+      ':HANDLE: plain-b',
+      ':END:',
+      '**** Criteria',
+      '- plain check',
+      '* TODO Waiter',
+      ':PROPERTIES:',
+      `:ID: ${uuidConsumer}`,
+      ':HANDLE: waiter',
+      ':DEPENDS_ON: tag:gpu',
+      ':END:',
+      '** Criteria',
+      '- waiter check',
+      '',
+    ].join('\n');
+
+    await write(tasksPath, taggedTasks(true));
+    const before = await fs.readFile(tasksPath);
+    const filesBefore = await fs.readdir(changeDir);
+
+    const depth3 = await cli(['task', 'tree', '--tag', 'gpu', '--depth', '3', '--change', 'demo', '--json']);
+    expect(depth3.exitCode, depth3.stdout + depth3.stderr).toBe(0);
+    const depth3Payload = JSON.parse(depth3.stdout);
+    expect(depth3Payload.tag).toBe('gpu');
+    expect(depth3Payload.nodes.map((node: { handle: string; level: number }) => ({
+      handle: node.handle,
+      level: node.level,
+    }))).toEqual([{ handle: 'parent-a', level: 1 }]);
+    expect(depth3Payload.nodes[0].children.map((node: { handle: string; level: number }) => ({
+      handle: node.handle,
+      level: node.level,
+    }))).toEqual([{ handle: 'deep-a1a', level: 3 }]);
+    expect(depth3.stdout).not.toContain('middle-a1');
+    expect(depth3.stdout).not.toContain('plain-b');
+    expect(depth3Payload.truncation).toBeUndefined();
+
+    const depth3Text = await cli(['task', 'tree', '--tag', 'gpu', '--depth', '3', '--change', 'demo']);
+    expect(depth3Text.exitCode, depth3Text.stdout + depth3Text.stderr).toBe(0);
+    expect(depth3Text.stdout).toContain('parent-a');
+    expect(depth3Text.stdout).toContain('deep-a1a');
+    expect(depth3Text.stdout).not.toContain('middle-a1');
+
+    const depth2 = await cli(['task', 'tree', '--tag', 'gpu', '--depth', '2', '--change', 'demo', '--json']);
+    expect(depth2.exitCode, depth2.stdout + depth2.stderr).toBe(0);
+    const depth2Payload = JSON.parse(depth2.stdout);
+    expect(depth2Payload.nodes[0].children).toEqual([]);
+    expect(depth2Payload.truncation).toMatchObject({
+      visibleTaskCount: 1,
+      hiddenTaskCount: 1,
+      totalTaskCount: 2,
+      depth: 2,
+      expandArgs: ['task', 'tree', '--tag', 'gpu', '--depth', '3', '--change', 'demo', '--json'],
+    });
+
+    const depth1 = await cli(['task', 'tree', '--tag', 'gpu', '--change', 'demo', '--json']);
+    expect(depth1.exitCode, depth1.stdout + depth1.stderr).toBe(0);
+    const depth1Payload = JSON.parse(depth1.stdout);
+    expect(depth1Payload.depth).toBe(1);
+    expect(depth1Payload.nodes.map((node: { handle: string }) => node.handle)).toEqual(['parent-a']);
+    expect(depth1Payload.nodes[0]).not.toHaveProperty('children');
+
+    const focused = await cli(['task', 'tree', 'middle-a1', '--tag', 'gpu', '--depth', '2', '--change', 'demo', '--json']);
+    expect(focused.exitCode, focused.stdout + focused.stderr).toBe(0);
+    const focusedPayload = JSON.parse(focused.stdout);
+    expect(focusedPayload.focus).toBe('middle-a1');
+    expect(focusedPayload.nodes.map((node: { handle: string; level: number }) => ({
+      handle: node.handle,
+      level: node.level,
+    }))).toEqual([{ handle: 'deep-a1a', level: 2 }]);
+
+    const badTag = await cli(['task', 'tree', '--tag', 'bad:tag', '--change', 'demo']);
+    expect(badTag.exitCode).not.toBe(0);
+
+    const beforeBlockedRunnable = JSON.parse((await cli(['task', 'next', '--runnable', '--change', 'demo', '--json'])).stdout);
+    expect(beforeBlockedRunnable.runnable.startable.map((task: { handle: string }) => task.handle)).not.toContain('waiter');
+
+    const beforeChangeList = JSON.parse((await cli(['change', 'list', '--json'])).stdout);
+    const demoBefore = beforeChangeList.changes.find((entry: { name: string }) => entry.name === 'demo');
+    expect(await fs.readFile(tasksPath)).toEqual(before);
+    expect(await fs.readdir(changeDir)).toEqual(filesBefore);
+
+    await write(tasksPath, taggedTasks(false));
+    const afterUpdateTree = JSON.parse((await cli(['task', 'tree', '--tag', 'gpu', '--depth', '3', '--change', 'demo', '--json'])).stdout);
+    expect(afterUpdateTree.nodes[0].children).toEqual([]);
+    const afterUpdateRunnable = JSON.parse((await cli(['task', 'next', '--runnable', '--change', 'demo', '--json'])).stdout);
+    expect(afterUpdateRunnable.runnable.startable.map((task: { handle: string }) => task.handle)).not.toContain('waiter');
+    const afterChangeList = JSON.parse((await cli(['change', 'list', '--json'])).stdout);
+    const demoAfter = afterChangeList.changes.find((entry: { name: string }) => entry.name === 'demo');
+    expect(demoAfter.totalTasks).toBe(demoBefore.totalTasks);
+  });
+
+  it('keeps repeated read queries isolated from write deltas, cursors, and change statistics', async () => {
+    const beforeBytes = await fs.readFile(tasksPath);
+    const filesBefore = await fs.readdir(changeDir);
+
+    const changeFirst = JSON.parse((await cli(['change', 'list', '--json'])).stdout);
+    const runnableFirst = JSON.parse((await cli(['task', 'next', '--runnable', '--change', 'demo', '--json'])).stdout);
+    const treeFiltered = JSON.parse((await cli(['task', 'tree', '--depth', '1', '--change', 'demo', '--json'])).stdout);
+    const listRes = JSON.parse((await cli(['task', 'list', 'top-b', '--change', 'demo', '--sections', 'criteria,evidences', '--json'])).stdout);
+    const showRes = JSON.parse((await cli(['task', 'show', 'top-b', '--change', 'demo', '--json'])).stdout);
+    const runnableSecond = JSON.parse((await cli(['task', 'next', '--runnable', '--change', 'demo', '--json'])).stdout);
+    const changeSecond = JSON.parse((await cli(['change', 'list', '--json'])).stdout);
+
+    expect(treeFiltered.nodes).toHaveLength(2);
+    expect(listRes.criteria).toEqual([]);
+    expect(listRes.evidences).toEqual([]);
+    expect(showRes.task.handle).toBe('top-b');
+    expect(runnableSecond).toEqual(runnableFirst);
+    expect(changeSecond).toEqual(changeFirst);
+
+    const demoSummary = changeSecond.changes.find((entry: { name: string }) => entry.name === 'demo');
+    expect(demoSummary.startableTasks ?? runnableSecond.runnable.startable.length).toBe(runnableSecond.runnable.startable.length);
+    for (const payload of [treeFiltered, listRes, showRes, runnableSecond]) {
+      const serialized = JSON.stringify(payload);
+      expect(serialized).not.toMatch(/delta|cursor|observed|previousCount|notifications/i);
+    }
+    expect(await fs.readFile(tasksPath)).toEqual(beforeBytes);
+    expect(await fs.readdir(changeDir)).toEqual(filesBefore);
   });
 
   it('keeps task next output short while the internal graph interface keeps full IDs', async () => {

@@ -88,6 +88,7 @@ import {
 } from '../core/org-task-execution.js';
 import { resolveOrgTaskGraphPaths } from '../core/org-task-graph-store.js';
 import { checkOrgTaskPosition, indexOrgTasks, requireOrgTaskHandle } from '../core/org-task-identity.js';
+import { isValidTaskSlug } from '../core/org-task-dependencies.js';
 import { isKebabId } from '../core/id.js';
 import { taskNextGroupsCommand } from './task-next-groups.js';
 import {
@@ -112,7 +113,7 @@ import {
   resolveWorkflowRole,
 } from './workflow/role-contract.js';
 
-export type TaskAction = 'show' | 'next' | 'tree';
+export type TaskAction = 'show' | 'next' | 'tree' | 'list';
 export interface TaskOptions {
   change?: string;
   json?: boolean;
@@ -129,6 +130,7 @@ export interface TaskOptions {
   /** Explicit execution role for `--start`; defaults to `solo`. */
   role?: string;
   depth?: string;
+  tag?: string;
 }
 
 export interface TaskMutationBaseOptions {
@@ -314,6 +316,8 @@ export const INDEPENDENT_ACCEPTANCE_REMINDER =
   'Independent acceptance reminder: a recorder other than the task :DRIVER: must verify the acceptance criteria with tspec task accept --recorder <name> or tspec task reject --reason "<why>" --recorder <name>; torcho-core enforces this at runtime.';
 
 const sections = ['description', 'criteria', 'evidence', 'custom'] as const;
+const listSectionNames = ['criteria', 'evidences'] as const;
+type TaskListSection = (typeof listSectionNames)[number];
 
 function selectSections(value?: string) {
   if (value === undefined) return new Set(['description', 'criteria']);
@@ -324,6 +328,24 @@ function selectSections(value?: string) {
     );
   }
   return new Set(values);
+}
+
+function selectTaskListSections(value?: string): TaskListSection[] {
+  if (value === undefined) {
+    throw new Error(
+      `Missing required option --sections. Choose ${listSectionNames.join(', ')} (comma-separated).`
+    );
+  }
+  const values = value.split(',').map((part) => part.trim());
+  if (
+    values.length === 0 ||
+    values.some((part) => !listSectionNames.some((section) => section === part))
+  ) {
+    throw new Error(
+      `Invalid --sections selection: ${JSON.stringify(value)}. Choose ${listSectionNames.join(', ')} (comma-separated).`
+    );
+  }
+  return [...new Set(values)] as TaskListSection[];
 }
 
 function nativeTaskRef(task: OrgTask) {
@@ -2627,6 +2649,11 @@ export async function taskCommand(
   }
 
   const selected = action === 'show' ? selectSections(options.sections) : new Set<string>();
+  const selectedListSections = action === 'list' ? selectTaskListSections(options.sections) : undefined;
+  const tagFilter = action === 'tree' && options.tag !== undefined ? options.tag : undefined;
+  if (tagFilter !== undefined && !isValidTaskSlug(tagFilter)) {
+    throw new Error(`Invalid --tag '${tagFilter}': expected a task tag slug.`);
+  }
   const context = await resolveOrgTaskContext(scopedOptions);
   if (!context) return;
   const { root, change, changeDir, schemaName } = context;
@@ -2643,6 +2670,53 @@ export async function taskCommand(
     : undefined;
 
   const shortRef = (id: string) => (identity.byId.has(id) ? identity.shortIdFor(id) : id);
+
+  if (action === 'list') {
+    const selector = Array.isArray(taskId) ? taskId[0] : taskId;
+    if (!selector) {
+      throw new Error(`Task selector is required in ${result.sourcePath}`);
+    }
+    const found = resolveTaskSelectorOrThrow(identity, selector, result.sourcePath);
+    const handle = requireOrgTaskHandle(found, result.sourcePath);
+    const shortId = identity.shortIdFor(found.id);
+    const requestedSections = selectedListSections ?? [];
+    const requestedSet = new Set(requestedSections);
+    const criteria = found.criteriaEntries.map(({ slug, title }) => ({ slug, title }));
+    const evidences = found.evidenceEntries.map(({ slug, title }) => ({ slug, title }));
+    if (options.json) {
+      console.log(
+        JSON.stringify(
+          {
+            change,
+            task: handle,
+            shortId,
+            sections: requestedSections,
+            ...(requestedSet.has('criteria') ? { criteria } : {}),
+            ...(requestedSet.has('evidences') ? { evidences } : {}),
+            ...rootOutput,
+          },
+          null,
+          2
+        )
+      );
+      return;
+    }
+    const lines = [`TASK ${handle} (${shortId})`];
+    for (const sectionName of requestedSections) {
+      const entries = sectionName === 'criteria' ? criteria : evidences;
+      lines.push(sectionName === 'criteria' ? 'Criteria' : 'Evidences');
+      if (entries.length === 0) {
+        lines.push('  (none)');
+      } else {
+        const width = Math.max(...entries.map(({ slug }) => slug.length));
+        for (const { slug, title } of entries) {
+          lines.push(`  ${slug.padEnd(width)}  ${title}`);
+        }
+      }
+    }
+    console.log(lines.join('\n'));
+    return;
+  }
 
   if (action === 'tree') {
     const depth = parseTaskTreeDepth(options.depth);
@@ -2662,7 +2736,7 @@ export async function taskCommand(
         roots.push(task);
       }
     }
-    const buildNode = (task: OrgTask, remaining: number): Record<string, unknown> => {
+    const buildNode = (task: OrgTask, remaining: number, level?: number): Record<string, unknown> => {
       const childTasks = childrenByParent.get(task.id) ?? [];
       return {
         handle: requireOrgTaskHandle(task, result.sourcePath),
@@ -2670,6 +2744,7 @@ export async function taskCommand(
         title: task.title,
         state: task.state,
         childCount: childTasks.length,
+        ...(level !== undefined ? { level } : {}),
         ...(options.identityIds
           ? {
               id: task.id,
@@ -2680,11 +2755,32 @@ export async function taskCommand(
         ...(options.dispatch ? taskDispatchFields(task) : {}),
         ...(hierarchyLookup ? taskHierarchy(task, hierarchyLookup) : {}),
         ...(remaining > 1
-          ? { children: childTasks.map((child) => buildNode(child, remaining - 1)) }
+          ? {
+              children: tagFilter === undefined
+                ? childTasks.map((child) => buildNode(child, remaining - 1))
+                : collectTaggedNodes(childTasks, remaining - 1, (level ?? 1) + 1),
+            }
           : {}),
       };
     };
-    const nodes = (focusTask ? [focusTask] : roots).map((task) => buildNode(task, depth));
+    const collectTaggedNodes = (
+      candidates: readonly OrgTask[],
+      remaining: number,
+      level: number
+    ): Record<string, unknown>[] => {
+      const matched: Record<string, unknown>[] = [];
+      for (const task of candidates) {
+        if (task.tags?.includes(tagFilter!)) {
+          matched.push(buildNode(task, remaining, level));
+        } else if (remaining > 1) {
+          matched.push(...collectTaggedNodes(childrenByParent.get(task.id) ?? [], remaining - 1, level + 1));
+        }
+      }
+      return matched;
+    };
+    const nodes = tagFilter === undefined
+      ? (focusTask ? [focusTask] : roots).map((task) => buildNode(task, depth))
+      : collectTaggedNodes(focusTask ? [focusTask] : roots, depth, 1);
     const visibleTaskCount = (function countNodes(entries: readonly Record<string, unknown>[]): number {
       return entries.reduce(
         (total, entry) => total + 1 + countNodes((entry.children as readonly Record<string, unknown>[] | undefined) ?? []),
@@ -2692,11 +2788,16 @@ export async function taskCommand(
       );
     })(nodes);
     const countSubtreeTasks = (task: OrgTask): number =>
-      1 + (childrenByParent.get(task.id) ?? []).reduce(
+      (tagFilter === undefined || task.tags?.includes(tagFilter) ? 1 : 0) +
+      (childrenByParent.get(task.id) ?? []).reduce(
         (total, child) => total + countSubtreeTasks(child),
         0
       );
-    const totalTaskCount = focusTask ? countSubtreeTasks(focusTask) : result.tasks.length;
+    const totalTaskCount = focusTask
+      ? countSubtreeTasks(focusTask)
+      : tagFilter === undefined
+        ? result.tasks.length
+        : result.tasks.filter((task) => task.tags?.includes(tagFilter)).length;
     const hiddenTaskCount = Math.max(0, totalTaskCount - visibleTaskCount);
     const truncation = hiddenTaskCount > 0 ? {
       visibleTaskCount,
@@ -2707,6 +2808,7 @@ export async function taskCommand(
         'task',
         'tree',
         ...(focusTask ? [requireOrgTaskHandle(focusTask, result.sourcePath)] : []),
+        ...(tagFilter !== undefined ? ['--tag', tagFilter] : []),
         '--depth',
         String(depth + 1),
         '--change',
@@ -2721,6 +2823,7 @@ export async function taskCommand(
             change,
             depth,
             focus: focusTask ? requireOrgTaskHandle(focusTask, result.sourcePath) : null,
+            ...(tagFilter !== undefined ? { tag: tagFilter } : {}),
             nodes,
             ...(truncation ? { truncation } : {}),
             ...(options.identityIds ? graphWarnings : {}),
@@ -2733,22 +2836,38 @@ export async function taskCommand(
       return;
     }
     if (nodes.length === 0) {
-      console.log('No Org tasks have been defined.');
+      if (tagFilter !== undefined && hiddenTaskCount > 0) {
+        console.log(
+          `No Org tasks match tag '${tagFilter}' within depth ${depth} (+${hiddenTaskCount} hidden; rerun with --tag ${tagFilter} --depth ${depth + 1}).`
+        );
+        return;
+      }
+      console.log(
+        tagFilter !== undefined
+          ? `No Org tasks match tag '${tagFilter}'.`
+          : 'No Org tasks have been defined.'
+      );
       return;
     }
     const printNodes = (entries: readonly Record<string, unknown>[], level: number): void => {
       for (const entry of entries) {
         const children = entry.children as ReadonlyArray<Record<string, unknown>> | undefined;
-        const hidden = Math.max(0, Number(entry.childCount) - (children?.length ?? 0));
+        const hidden = tagFilter === undefined
+          ? Math.max(0, Number(entry.childCount) - (children?.length ?? 0))
+          : 0;
         const hiddenSuffix = hidden > 0 ? ` (+${hidden} hidden; rerun with --depth ${depth + 1})` : '';
         const idSuffix = typeof entry.id === 'string' ? ` id:${entry.id}` : '';
+        const indentLevel = typeof entry.level === 'number' ? entry.level - 1 : level;
         console.log(
-          `${'  '.repeat(level)}${String(entry.state)} ${String(entry.handle)} ${String(entry.shortId)} ${String(entry.title)}${hiddenSuffix}${idSuffix}`
+          `${'  '.repeat(indentLevel)}${String(entry.state)} ${String(entry.handle)} ${String(entry.shortId)} ${String(entry.title)}${hiddenSuffix}${idSuffix}`
         );
-        if (children && children.length > 0) printNodes(children, level + 1);
+        if (children && children.length > 0) printNodes(children, indentLevel + 1);
       }
     };
     printNodes(nodes, 0);
+    if (tagFilter !== undefined && hiddenTaskCount > 0) {
+      console.log(`(+${hiddenTaskCount} hidden; rerun with --tag ${tagFilter} --depth ${depth + 1})`);
+    }
     return;
   }
 

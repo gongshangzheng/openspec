@@ -1360,14 +1360,22 @@ describe('org-task-reading (OS cache read recovery & zero in-repo graph files)',
   });
 });
 
-describe('removed tspec task current and task list commands', () => {
-  it('rejects task list, current, and graph without writing tasks.org', async () => {
+describe('removed tspec task current and graph commands and parameterized task list', () => {
+  it('rejects current and graph as unknown commands and rejects global task list usage without writing tasks.org', async () => {
     const beforeBytes = await fs.readFile(sourcePath);
-    for (const action of ['list', 'current', 'graph']) {
+    for (const action of ['current', 'graph']) {
       const result = await runCLI(['task', action, ...options, '--json'], { cwd });
       expect(result.exitCode).toBe(1);
       expect(result.stdout).toContain('unknown command');
     }
+    const missingSelector = await runCLI(['task', 'list', ...options], { cwd });
+    expect(missingSelector.exitCode).toBe(1);
+    expect(missingSelector.stderr + missingSelector.stdout).toMatch(/missing required argument/i);
+
+    const missingSections = await runCLI(['task', 'list', '1', ...options, '--json'], { cwd });
+    expect(missingSections.exitCode).toBe(1);
+    expect(missingSections.stdout + missingSections.stderr).toContain('Missing required option --sections');
+
     expect(Buffer.compare(await fs.readFile(sourcePath), beforeBytes)).toBe(0);
   });
 });
@@ -1429,14 +1437,16 @@ it('reads VERIFY leaves, keeps them out of the startable and resumable sets, and
   expect(await fs.readFile(sourcePath, 'utf-8')).toBe(badDirective);
 });
 
-it('closes runnable next text with the claim scope hint and rejects removed list, current, and graph', async () => {
+it('closes runnable next text with the claim scope hint and rejects removed current and graph', async () => {
   const hint = 'Next: Claim only a task matching your current role and scope.';
   const output = await run(['task', 'next', '--runnable', '--waves', ...options]);
   expect(output.trim().split('\n').at(-1)).toBe(hint);
-  for (const action of ['list', 'current', 'graph']) {
+  for (const action of ['current', 'graph']) {
     const result = await runCLI(['task', action, ...options], { cwd });
     expect(result.exitCode).toBe(1);
   }
+  const bareList = await runCLI(['task', 'list', ...options], { cwd });
+  expect(bareList.exitCode).toBe(1);
 });
 
 it('exposes :PRIORITY: via --dispatch and runnable/waves without sorting tree or caching priority, and rejects out-of-vocabulary values before sorting', async () => {
