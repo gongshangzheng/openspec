@@ -47,7 +47,7 @@ Independently verified by verify-auditor on HEAD 07d3f64a: cited commits a302282
 :RECORDER: verify-auditor
 :END:
 Accepted by verify-auditor after independent verification.
-* VERIFY Implement closed decision outcomes
+* DONE Implement closed decision outcomes
 :PROPERTIES:
 :ID: b6bac40f-42c6-4bfc-8136-407b8ad5ac69
 :HANDLE: closed-decision-outcomes
@@ -72,6 +72,25 @@ Targeted decisions, execution, and replay tests pass for the scenarios named Bou
 :RECORDED_AT: 2026-12-26T16:20:36.506Z
 :END:
 Audited decision-pending-escalation against src/core/change-decisions.ts, src/core/org-task-graph.ts, and src/core/org-task-execution.ts. Implemented four gaps: (1) validatePendingDecisionSummaries enforces NEEDS_YOU_ID_RE with invalid_needs_you_id; (2) escalateChangeDecision rejects reusing a needs_you_id already present in history with needs_you_mismatch; (3) resumeOrgDecisionTask refuses to resume an unclosed escalated_to_human record and rejects closing decided records whose needs_you_id mismatches or whose decider is not human; (4) ChangeDecisionError exposes StoreDiagnostic so ~tspec decide --json~ emits typed codes instead of decide_error. Verified: pnpm run build (exit 0), pnpm exec tsc --noEmit (exit 0), eslint on the 3 modified src files (exit 0), vitest run 3/3 files 20/20 passed (decision-pending-escalation 9/9, decide 3/3, org-task-graph-store 8/8), and ~tspec change validate --all --strict --no-cache~ (32/32 passed, 0 failed).
+*** [PASS] 2026-12-26T16:21:54.534Z Independent verifier (decision-outcomes-verifier) pass on 8e058f70 (c2a14eb2)
+:PROPERTIES:
+:ID: 126b3539-f431-4bf2-8e5b-bbed2a7e235e
+:SLUG: record-2
+:RESULT: pass
+:CRITERIA_SHA256: 5fd62510e6d1023f38c82d5f41e153c9abc8c6c2c173a046aa0ca5f97bc49b03
+:RECORDED_AT: 2026-12-26T16:21:54.534Z
+:END:
+Independent verification by decision-outcomes-verifier on HEAD 8e058f70 (merge of c2a14eb2). Reviewed c2a14eb2 across src/core/change-decisions.ts, src/core/org-task-execution.ts, src/core/org-task-graph.ts, and test/core/decision-pending-escalation.test.ts against Criterion closed-decision-outcome-checks of b6bac40f and proposal.org, design.org, and specs/decision-pending-escalation/spec.org. Confirmed zero mocks across all 3 test files (decision-pending-escalation, decide, org-task-graph-store) and verified all four guards: (1) validatePendingDecisionSummaries rejects invalid needs_you_id against NEEDS_YOU_ID_RE with invalid_needs_you_id; (2) escalateChangeDecision rejects reusing a needs_you_id already present in history with needs_you_mismatch before mutating decisions.yaml; (3) resumeOrgDecisionTask returns missing for an unclosed escalated_to_human record and throws invalid_decision_state when a closing decided record drops/mismatches needs_you_id or uses a non-human decider; (4) ChangeDecisionError exposes StoreDiagnostic so ~tspec decide --json~ emits typed error codes without mutating decisions.yaml. Non-blocking note: NEEDS_YOU_ID_RE enforces the current ~needs-you-<seq>~ syntax while tasks.org retains the historical torcho-core external blocker text. Verified: pnpm run build exit 0, pnpm exec tsc --noEmit exit 0, focused eslint on 3 src/ files exit 0, vitest 3/3 files 20/20 tests (decision-pending-escalation 9/9, decide 3/3, org-task-graph-store 8/8), and ~tspec change validate --all --strict --no-cache~ (32 passed, 0 failed).
+*** [PASS] 2026-12-26T16:21:54.963Z Accepted by decision-outcomes-verifier
+:PROPERTIES:
+:ID: aaf1411d-5ae0-4c16-8869-ff652e74a48f
+:SLUG: record-3
+:RESULT: pass
+:CRITERIA_SHA256: 5fd62510e6d1023f38c82d5f41e153c9abc8c6c2c173a046aa0ca5f97bc49b03
+:RECORDED_AT: 2026-12-26T16:21:54.963Z
+:RECORDER: decision-outcomes-verifier
+:END:
+Accepted by decision-outcomes-verifier after independent verification.
 * TODO Verify cross-platform decision flow
 :PROPERTIES:
 :ID: b918393a-6414-493c-b4c5-8b626a91e12a
