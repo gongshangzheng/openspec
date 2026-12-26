@@ -122,15 +122,26 @@ Independent verification by batch-verifier on main 3f2bb0a9 (leaf commits 0ab045
 :RECORDER: batch-verifier
 :END:
 Accepted by batch-verifier after independent verification.
-** TODO 页面模板增加 Wiki 入口、目录与只读渲染
+** VERIFY 页面模板增加 Wiki 入口、目录与只读渲染
 :PROPERTIES:
 :ID: 8b293cf3-ed6f-423c-92f6-1d3a4b8dd46e
 :HANDLE: wiki-template-toc-rendering
 :DEPENDS_ON: 3cdbfd82-fc2a-4a5b-ba73-b3d7a974fe24
+:DRIVER: orca
 :END:
 在 src/core/templates/task-graph-html.ts 增加始终可见的“设计原则”入口与同页 Wiki 视图：按 /api/wiki 响应渲染加载、就绪、不可用或版本不匹配状态；就绪时显示来源、torcho-core 版本与完整 64 位小写十六进制 contentSha256，按 Org 标题层级生成目录与锚点并只读安全渲染标题、段落、列表、表格、代码与行内代码；未支持结构与 HTML/脚本/外链按文本显示，不执行、不加载外部资源，CSP 不变；返回任务图保留原 DOM 与视图状态，刷新失败清除旧正文与目录。
 *** Criteria
 模板与 HTML 测试验证入口、返回保留图表状态、目录生成与定位、对应版本与完整 64 位摘要显示、不可用与版本不匹配状态不显示正文、活动标记只作文本且无外链请求、CSP 保持；pnpm exec vitest run test/core/org-task-graph-html.test.ts test/core/templates/task-graph-html-template.test.ts 与 pnpm exec tsc --noEmit 通过。验证场景：从现有页面进入并返回 Wiki、现有任务图视图保持可用、标题生成目录并可定位、文档中的活动内容只按文本显示、未安装 torcho-core、收到不支持的契约版本。
+*** Evidences
+**** [PASS] 2026-12-26T15:40:52.646Z Verified wiki template entry, TOC rendering, CSP safety, state retention, and hardening fixes on 8f765427
+:PROPERTIES:
+:ID: aea0bd69-e02a-4bb5-9867-422b385d7362
+:SLUG: record-1
+:RESULT: pass
+:CRITERIA_SHA256: 279681bee4d28fb1e475d0b7035b8c22cb215cd875e38ae70312c38650416dec
+:RECORDED_AT: 2026-12-26T15:40:52.646Z
+:END:
+Commit 8f765427 (based on 27b245e2) audits and hardens the read-only design principles Wiki UI in src/core/templates/task-graph-html.ts (originally landed in 775ba519 and refined in 8175ad30) with zero legacy fallbacks and zero mocks. Fixes: wikiUnavailableText uses Object.prototype.hasOwnProperty so prototype keys such as constructor and toString map to active_core_fixed_failed; wikiHeading trims trailing heading spaces; wikiBlockStart splits on whitespace so tab-separated begin_src blocks render as source blocks; renderWikiResult requires schemaVersion 1 alongside non-empty coreVersion, 64-char lowercase hex contentSha256, and string content; loadWiki uses undefined instead of null as the stale-request sentinel so a JSON null response exits loading cleanly into unavailable and re-enables wiki-refresh. Unmocked tests in test/core/org-task-graph-html.test.ts and test/core/templates/task-graph-html-template.test.ts cover toolbar entry label and aria-pressed transitions, .app.is-wiki hiding graph regions, loading state and stale-response cancellation, Escape/back returning while preserving selected node detail and graph DOM/theme, TOC indentation and scrollIntoView/focus navigation, full 64-char checksum and version display, incomplete/invalid ready rejection, unavailable and version-mismatch (schemaVersion 2 and coreVersion mismatch) hiding content and never leaking unexpected content fields, HTTP 500 and JSON null refresh clearing old content and re-enabling refresh, unordered/ordered lists, tab-separated source blocks, empty/headingless docs, text-only active markup without external requests, prototype reason keys, and unchanged CSP. Verification: pnpm run build exit 0, pnpm exec tsc --noEmit exit 0, eslint src/core/templates/task-graph-html.ts exit 0, vitest passed for test/core/org-task-graph-html.test.ts and test/core/templates/task-graph-html-template.test.ts (2/2 files, 28/28 tests) and prior run passed org-task-graph-serve.test.ts, org-task-graph-wiki.test.ts, and org-task-graph-wiki-startup.test.ts (3/3 files, 62/62 tests), and node bin/tspec.js change validate --all --strict passed 32/32.
 ** TODO 补齐 Wiki 集成测试与现有任务图回归测试
 :PROPERTIES:
 :ID: 36ed519d-dd98-4006-a01e-9174c12098a8
