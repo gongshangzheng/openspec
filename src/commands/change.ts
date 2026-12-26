@@ -237,6 +237,7 @@ export class ChangeCommand {
               sections,
               section: selectedSection,
               deltaCount: deltas.length,
+              ...(options.rootOutput ? { root: options.rootOutput } : {}),
             },
             null,
             2

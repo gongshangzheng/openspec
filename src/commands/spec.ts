@@ -110,13 +110,8 @@ export class SpecCommand {
         ? {
             id: specId,
             title: parsed.name,
-            requirementCount: selected ? 1 : parsed.requirements.length,
-            requirements: selected
-              ? [{ ...selected.requirement, name: selected.name }]
-              : parsed.requirements.map((requirement, index) => ({
-                  ...requirement,
-                  name: names[index],
-                })),
+            requirementCount: 1,
+            requirements: [{ ...selected.requirement, name: selected.name }],
             metadata: parsed.metadata ?? { version: '1.0.0', format: 'openspec' as const },
             ...(options.rootOutput ? { root: options.rootOutput } : {}),
           }

@@ -42,15 +42,26 @@ Independently verified by verify-auditor on HEAD 07d3f64a: cited commits b89d513
 :END:
 Accepted by verify-auditor after independent verification.
 
-* TODO 实现提案与规格的定向读取
+* VERIFY 实现提案与规格的定向读取
 :PROPERTIES:
 :ID: 2b6f4c8a-1c9d-4a2e-8d7b-5f3a9c1e4b21
 :HANDLE: proposal-spec-targeted-read
 :DEPENDS_ON: 1f0f8f2e-6b19-4f31-9c4c-0e9a0e3e6d11
+:DRIVER: orca
 :END:
 在 ~src/commands/change.ts~ 与 ~src/commands/spec.ts~ 按小节名称与需求名称读取指定对象，保留默认摘要与目录，删除整篇展开分支。
 ** Criteria
 指定小节与指定需求的 JSON 只含目标正文；未知名称以非零状态退出并列出可用名称；默认输出仍含摘要、小节标题或需求目录。验证场景：~Scenario: 默认输出保持摘要~、~Scenario: 读取指定提案小节~、~Scenario: 读取指定需求~、~Scenario: 未知小节与未知需求被拒绝~。
+** Evidences
+*** [PASS] 2026-12-26T15:31:49.934Z Removed dead spec full-expansion branch, added root to change show --section JSON, and verified targeted-read tests
+:PROPERTIES:
+:ID: b09c0f24-a093-4726-810d-83f93f3d8756
+:SLUG: record-1
+:RESULT: pass
+:CRITERIA_SHA256: d99d7013dba0e1a45a79c8d1403a00167bc4d2ed10bc5c5e3c2671a005ab4146
+:RECORDED_AT: 2026-12-26T15:31:49.934Z
+:END:
+Removed unreachable full-expansion ternary in src/commands/spec.ts (show --req --json now emits requirementCount: 1 and only the selected requirement). Included rootOutput in src/commands/change.ts (show --section --json) to match default JSON output. Updated test/core/commands/change-command.show-validate.test.ts (11/11 passed; default JSON omits deltas and returns summary/sections/deltaCount=1, --diff includes deltas, --section returns only target body and rejects unknown names) and expanded test/cli-e2e/task-tree-and-cli-slimming.test.ts (10/10 passed; covers default summary/directory, --section Why and What Changes in JSON/text, --req Auth login in JSON/text excluding Token refresh, unknown --section and --req in text/JSON listing available names, and zero file mutation). Verified pnpm run build (passed), pnpm exec tsc --noEmit (passed), focused eslint on src/commands/spec.ts and src/commands/change.ts (passed), test/core/commands/spec-command.security.test.ts (5/5 passed), test/commands/fsm-and-spec-query.test.ts (6/6 passed), and node bin/tspec.js change validate --all --strict (32/32 passed).
 
 * TODO 实现 FSM 的定向读取
 :PROPERTIES:

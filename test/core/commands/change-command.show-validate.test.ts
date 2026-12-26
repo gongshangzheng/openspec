@@ -28,7 +28,7 @@ describe('ChangeCommand.show', () => {
     await fs.rm(tempRoot, { recursive: true, force: true });
   });
 
-  it('show --json prints JSON including deltas', async () => {
+  it('show --json omits deltas by default and returns summary and sections', async () => {
     const logs: string[] = [];
     const origLog = console.log;
     try {
@@ -38,13 +38,56 @@ describe('ChangeCommand.show', () => {
 
       await cmd.show(changeName, { json: true });
 
-      const output = logs.join('\n');
-      const parsed = JSON.parse(output);
+      const parsed = JSON.parse(logs.join('\n'));
+      expect(parsed.id).toBe(changeName);
+      expect(parsed.summary).toBe('Consistency in tests.');
+      expect(parsed.sections).toContain('Why');
+      expect(parsed.sections).toContain('What Changes');
+      expect(parsed).toHaveProperty('deltaCount', 1);
+      expect(parsed).not.toHaveProperty('deltas');
+    } finally {
+      console.log = origLog;
+    }
+  });
+
+  it('show --json --diff includes deltas array', async () => {
+    const logs: string[] = [];
+    const origLog = console.log;
+    try {
+      console.log = (msg?: any, ...args: any[]) => {
+        logs.push([msg, ...args].filter(Boolean).join(' '));
+      };
+
+      await cmd.show(changeName, { json: true, diff: true });
+
+      const parsed = JSON.parse(logs.join('\n'));
       expect(parsed).toHaveProperty('deltas');
       expect(Array.isArray(parsed.deltas)).toBe(true);
     } finally {
       console.log = origLog;
     }
+  });
+
+  it('show --json --section returns only the requested section body and rejects unknown names', async () => {
+    const logs: string[] = [];
+    const origLog = console.log;
+    try {
+      console.log = (msg?: any, ...args: any[]) => {
+        logs.push([msg, ...args].filter(Boolean).join(' '));
+      };
+
+      await cmd.show(changeName, { json: true, section: 'Why' });
+
+      const parsed = JSON.parse(logs.join('\n'));
+      expect(parsed.section).toEqual({ name: 'Why', body: 'Consistency in tests.' });
+      expect(parsed).not.toHaveProperty('deltas');
+    } finally {
+      console.log = origLog;
+    }
+
+    await expect(cmd.show(changeName, { json: true, section: 'Missing' })).rejects.toThrow(
+      /Section 'Missing' not found\. Available sections: .*Why.*What Changes/
+    );
   });
 
   it('error when no change specified: prints available IDs', async () => {

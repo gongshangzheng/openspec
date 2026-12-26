@@ -337,10 +337,20 @@ describe('task tree and compact read contracts', () => {
     const one = await cli(['spec', 'show', 'cap', '--req', 'Auth login', '--json']);
     expect(one.exitCode, one.stdout + one.stderr).toBe(0);
     const onePayload = JSON.parse(one.stdout);
+    expect(onePayload.requirementCount).toBe(1);
     expect(onePayload.requirements).toHaveLength(1);
     expect(onePayload.requirements[0].text).toContain('AUTH_BODY_SENTINEL');
     expect(onePayload.requirements[0].scenarios[0].rawText).toContain('LOGIN_SCENARIO_SENTINEL');
     expect(one.stdout).not.toContain('Token refresh');
+    expect(one.stdout).not.toContain('TOKEN_BODY_SENTINEL');
+
+    const oneText = await cli(['spec', 'show', 'cap', '--req', 'Auth login']);
+    expect(oneText.exitCode, oneText.stdout + oneText.stderr).toBe(0);
+    expect(oneText.stdout).toContain('Requirement: Auth login');
+    expect(oneText.stdout).toContain('AUTH_BODY_SENTINEL');
+    expect(oneText.stdout).toContain('LOGIN_SCENARIO_SENTINEL');
+    expect(oneText.stdout).not.toContain('Token refresh');
+    expect(oneText.stdout).not.toContain('TOKEN_BODY_SENTINEL');
 
     const fullText = await cli(['spec', 'show', 'cap', '--full']);
     expect(fullText.exitCode).not.toBe(0);
@@ -348,6 +358,13 @@ describe('task tree and compact read contracts', () => {
     const unknownReq = await cli(['spec', 'show', 'cap', '--req', 'Missing requirement']);
     expect(unknownReq.exitCode).not.toBe(0);
     expect(unknownReq.stdout + unknownReq.stderr).toContain('Auth login');
+    expect(unknownReq.stdout + unknownReq.stderr).toContain('Token refresh');
+
+    const unknownReqJson = await cli(['spec', 'show', 'cap', '--req', 'Missing requirement', '--json']);
+    expect(unknownReqJson.exitCode).not.toBe(0);
+    const unknownReqPayload = JSON.parse(unknownReqJson.stdout);
+    expect(unknownReqPayload.status[0].message).toContain('Auth login');
+    expect(unknownReqPayload.status[0].message).toContain('Token refresh');
     for (const retired of [
       ['--requirements'],
       ['--no-scenarios'],
@@ -360,6 +377,8 @@ describe('task tree and compact read contracts', () => {
   });
 
   it('slims change show to summary and sections while --section reads one proposal section', async () => {
+    const proposalPath = path.join(changeDir, 'proposal.org');
+    const before = await fs.readFile(proposalPath);
     const text = await cli(['change', 'show', 'demo']);
     expect(text.exitCode, text.stdout + text.stderr).toBe(0);
     expect(text.stdout).toContain('demo');
@@ -375,6 +394,7 @@ describe('task tree and compact read contracts', () => {
     expect(payload.id).toBe('demo');
     expect(payload.sections).toEqual(['Why', 'What Changes']);
     expect(typeof payload.summary).toBe('string');
+    expect(payload.deltas).toBeUndefined();
     expect(json.stdout).not.toContain('FULL_PROPOSAL_SENTINEL');
     expect(json.stdout).not.toContain('DELTA_BODY_SENTINEL');
 
@@ -383,10 +403,38 @@ describe('task tree and compact read contracts', () => {
     const sectionPayload = JSON.parse(section.stdout);
     expect(sectionPayload.section.name).toBe('What Changes');
     expect(sectionPayload.section.body).toContain('FULL_PROPOSAL_SENTINEL');
+    expect(sectionPayload.root).toBeDefined();
+    expect(sectionPayload.deltas).toBeUndefined();
     expect(section.stdout).not.toContain('DELTA_BODY_SENTINEL');
+
+    const whySection = await cli(['change', 'show', 'demo', '--section', 'Why', '--json']);
+    expect(whySection.exitCode, whySection.stdout + whySection.stderr).toBe(0);
+    const whyPayload = JSON.parse(whySection.stdout);
+    expect(whyPayload.section.name).toBe('Why');
+    expect(whyPayload.section.body).toContain('A short rationale line for the summary.');
+    expect(whySection.stdout).not.toContain('FULL_PROPOSAL_SENTINEL');
+    expect(whySection.stdout).not.toContain('DELTA_BODY_SENTINEL');
+
+    const sectionText = await cli(['change', 'show', 'demo', '--section', 'What Changes']);
+    expect(sectionText.exitCode, sectionText.stdout + sectionText.stderr).toBe(0);
+    expect(sectionText.stdout).toContain('Section: What Changes');
+    expect(sectionText.stdout).toContain('FULL_PROPOSAL_SENTINEL');
+    expect(sectionText.stdout).not.toContain('DELTA_BODY_SENTINEL');
+
+    const unknownSection = await cli(['change', 'show', 'demo', '--section', 'Missing section']);
+    expect(unknownSection.exitCode).not.toBe(0);
+    expect(unknownSection.stdout + unknownSection.stderr).toContain('Why');
+    expect(unknownSection.stdout + unknownSection.stderr).toContain('What Changes');
+
+    const unknownSectionJson = await cli(['change', 'show', 'demo', '--section', 'Missing section', '--json']);
+    expect(unknownSectionJson.exitCode).not.toBe(0);
+    const unknownSectionPayload = JSON.parse(unknownSectionJson.stdout);
+    expect(unknownSectionPayload.status[0].message).toContain('Why');
+    expect(unknownSectionPayload.status[0].message).toContain('What Changes');
 
     const full = await cli(['change', 'show', 'demo', '--full']);
     expect(full.exitCode).not.toBe(0);
+    expect(await fs.readFile(proposalPath)).toEqual(before);
   });
 
   it('slims fsm show to states and counts and expands transitions through filters', async () => {
