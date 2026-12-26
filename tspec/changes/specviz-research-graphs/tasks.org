@@ -3,14 +3,25 @@
 #+TSPEC_TASK_MODEL: workflow-v1
 #+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED
 
-* TODO 实现三图授权投影与折叠
+* VERIFY 实现三图授权投影与折叠
 :PROPERTIES:
 :ID: 053130a2-281d-4a2c-83ca-85470f1eaeb7
 :HANDLE: three-graph-projection-collapse
+:DRIVER: orca
 :END:
 实现每 worktree 问题、知识、执行三图的按需打开、授权过滤、跨图边、折叠视图和未授权计数。
 ** Criteria
 验证 ~每 worktree 三图按需打开~ 与 ~授权跨图跳转与折叠~ 全部场景；确认默认关闭、无权边折叠、正文链接投影只展示且折叠不改知识或上游 Criterion/Evidence 状态。
+** Evidences
+*** [PASS] 2026-12-26T12:20:37.541Z Verified three-graph authorized projection and folding core contract on 9a4f9b55 (6dc446ab)
+:PROPERTIES:
+:ID: 94e0d26d-8b22-4818-b4d9-c393cda20bb0
+:SLUG: record-1
+:RESULT: pass
+:CRITERIA_SHA256: 069c37b5405e33465584477ad9612870741eccd3b82ac06ba8a55599a7e48e99
+:RECORDED_AT: 2026-12-26T12:20:37.541Z
+:END:
+At 9a4f9b55 (src/core/research/research-graph-projection.ts landed in 6dc446ab, test aligned in 51868169), default-closed question/knowledge/execution graphs, authorization gating without partial nodes, QUESTION-HYP and CONC-Criterion display-only projections, anti-leakage folding of unauthorized edges, and display-only node/edge-kind/subgraph folding are implemented. pnpm test test/core/research/ passed (13/13 files, 185/185 tests), including test/core/research/research-graph-projection.test.ts (6/6). Note: core projection module only; packages/spec-viz/ viewer wiring is not yet connected. Dependent leaf 23060229 remains TODO due to unsatisfied_dependency.
 * TODO 接入 Core 投影与音频视图验收
 :PROPERTIES:
 :ID: 23060229-9098-4582-9bae-2fb59d1f55cd

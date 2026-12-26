@@ -3,14 +3,25 @@
 #+TSPEC_TASK_MODEL: workflow-v1
 #+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED
 
-* TODO 推理记录解析、关系校验与全图结构检查
+* VERIFY 推理记录解析、关系校验与全图结构检查
 :PROPERTIES:
 :ID: b9411c9f-8590-4b04-8caa-794402022d4a
 :HANDLE: reasoning-record-graph-validation
+:DRIVER: orca
 :END:
 实现 Org 实体节点与 PROPERTIES 抽屉解析、各实体类最小属性读取者、稳定实体 UUID 与独立事件 UUID/revision、不可变写入、未知键/重复 ID/关系类型/必填事件字段校验与全关系循环检查，派生失效与状态不写回不可变记录。
 ** Criteria
 验证 ~推理实体身份、不可变记录与关系~、~Org 节点、PROPERTIES 抽屉与时间语义~、~各实体类最小属性与派生值禁止~、~结构化异常复核~、~属性键、ID 与关系类型校验~ 与 ~OBS 类实例与当前世界状态~ 场景；覆盖合法 Org 示例、SOURCE 缺失/存在/解析边界、标题正文不改机器字段、文件 mtime 不影响 OBSERVED_AT、VERSION 为对象版本、未知键/重复 ID/非法关系/缺失事件字段拒绝与全关系循环。
+** Evidences
+*** [PASS] 2026-12-26T12:20:28.763Z Verified reasoning record parser, relation checks, and full-graph validation on 9a4f9b55 (706e3877)
+:PROPERTIES:
+:ID: 5c557fed-16eb-4792-a8ae-72d881a66bae
+:SLUG: record-1
+:RESULT: pass
+:CRITERIA_SHA256: 767ea476ad015b3f742f76e0faacd2afe977b3d325418eee791faa88d2bc8516
+:RECORDED_AT: 2026-12-26T12:20:28.763Z
+:END:
+At 9a4f9b55 (src/core/research/reasoning-records.ts landed in 706e3877 and updated in 51868169/ed913472/3553fdf5; reusing org-entity-model.ts from 9a446738/2da7d329/ed913472), Org entity/PROPERTIES parsing, minimal attributes, immutable writes, SOURCE/OBSERVED_AT/VERSION semantics, duplicate/unknown/event validation, anomaly review boundary, per-scope world state, and full-graph cycle detection across FROM/ASSUMES/BY/REFUTES are implemented. pnpm test test/core/research/ passed (13/13 files, 185/185 tests), including test/core/research/reasoning-records.test.ts (17/17) and test/core/research/org-entity-model.test.ts (26/26). All 6 dependent leaves remain TODO due to unsatisfied_dependency.
 * TODO HYP 与 EXP 独立状态机及转换命令
 :PROPERTIES:
 :ID: c8598a98-d880-4130-a009-09edea9d5a01
