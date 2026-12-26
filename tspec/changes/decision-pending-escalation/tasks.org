@@ -3,10 +3,11 @@
 #+TSPEC_TASK_MODEL: leaf-v1
 #+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED
 
-* TODO Implement structured pending projection
+* VERIFY Implement structured pending projection
 :PROPERTIES:
 :ID: e75c4d88-df06-40cf-84e7-cacfbcf1652d
 :HANDLE: structured-pending-projection
+:DRIVER: orca
 :END:
 Extend task graph and task next JSON projection so every decision_pending response carries the required summary fields and typed validation.
 ** Criteria
@@ -17,6 +18,16 @@ Extend task graph and task next JSON projection so every decision_pending respon
 :VERIFIER: intelligence
 :END:
 Targeted task graph and task next tests pass for the spec scenarios named Structured decision pending projection, Decision blocker attribution and validation, and Invalid pending summary fails closed; single-active-pending and nonempty-option rejection is covered; tspec change validate decision-pending-escalation --strict --no-interactive passes.
+** Evidences
+*** [PASS] 2026-12-26T06:22:26.692Z Verified structured decision_pending projection on a3022823/ccc4f282
+:PROPERTIES:
+:ID: 311880c4-5c33-4acf-a49a-bd816c76dc9e
+:SLUG: record-1
+:RESULT: pass
+:CRITERIA_SHA256: 875b528da5c941249a2cf3d0a19fc535f0c02889b898ac587c4e7c8bd9d16397
+:RECORDED_AT: 2026-12-26T06:22:26.692Z
+:END:
+At 0f11632b (landed via a3022823 and ccc4f282), org-task-graph and task next project typed pendingDecisions summaries with fail-closed validation and single-active-pending checks. test/core/decision-pending-escalation.test.ts (7/7) passed; closed-decision-outcomes and cross-platform-decision-flow remain TODO pending the torcho-core needs_you_id contract.
 * TODO Implement closed decision outcomes
 :PROPERTIES:
 :ID: b6bac40f-42c6-4bfc-8136-407b8ad5ac69

@@ -3,14 +3,25 @@
 #+TSPEC_TASK_MODEL: leaf-v1
 #+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED
 
-* TODO 实现旧任务模型声明诊断
+* VERIFY 实现旧任务模型声明诊断
 :PROPERTIES:
 :ID: 429f06aa-44a6-4d4f-9d6f-484cda54c02e
 :HANDLE: legacy-model-declaration-diagnostics
+:DRIVER: orca
 :END:
 在 tspec doctor --change 读取路径中识别 #+OPENSPEC_TASK_MODEL:，报告路径、行号、声明值和修复提示，不自动改写。
 ** Criteria
 覆盖 Scenario: 诊断旧声明、Scenario: 旧声明不进入任务图；测试断言目标文件字节不变。
+** Evidences
+*** [PASS] 2026-12-26T06:22:38.876Z Verified #+OPENSPEC_TASK_MODEL diagnostics in tspec doctor on fa182836
+:PROPERTIES:
+:ID: 4821d045-a55f-4b9d-a738-fbb886dc34d4
+:SLUG: record-1
+:RESULT: pass
+:CRITERIA_SHA256: 8863276e11b693edeae102ef6088c3edf516f82dab028ecb311352bb47535796
+:RECORDED_AT: 2026-12-26T06:22:38.876Z
+:END:
+At 0f11632b (landed via fa182836), src/commands/doctor.ts detects #+OPENSPEC_TASK_MODEL and reports path, line, declared value, and fix guidance without mutating the file. test/commands/doctor.test.ts (22/22) passed; cyberverse-migration-todos remains TODO (cross-repo CyberVerse).
 * TODO 记录 CyberVerse 迁移待办
 :PROPERTIES:
 :ID: 6160e98a-6e81-47fa-a868-917c845626bf

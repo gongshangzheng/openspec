@@ -3,19 +3,41 @@
 #+TSPEC_TASK_MODEL: leaf-v1
 #+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED
 
-* TODO 单列当前角色边界
+* VERIFY 单列当前角色边界
 :PROPERTIES:
 :ID: e8c275a9-c1f8-4e24-8b9c-4088a5a389ad
 :HANDLE: single-role-boundary
+:DRIVER: orca
 :END:
 保留并单独整理 solo、planner、executor、verifier 的写权、只读权、验收转移与禁止操作。
 ** Criteria
 覆盖 Scenario: 帮助与契约卡不删除角色、Scenario: executor 只提交不验收。
-* TODO 记录暂停与恢复条件
+** Evidences
+*** [PASS] 2026-12-26T06:22:39.922Z Verified solo/planner/executor/verifier role boundary cards on 87cf1664/aae2a52d
+:PROPERTIES:
+:ID: 1914489d-c85c-40e4-847d-0f46c74f8b7f
+:SLUG: record-1
+:RESULT: pass
+:CRITERIA_SHA256: f999eb2cb3a7c5880878372e4d954537e767650f73a4879b8e706d78294622c4
+:RECORDED_AT: 2026-12-26T06:22:39.922Z
+:END:
+At 0f11632b (landed via 87cf1664 and aae2a52d), src/commands/workflow/role-contract.ts retains solo, planner, executor, and verifier with executor submit-only boundaries and independent verifier acceptance. test/commands/apply-instructions-tasks.test.ts (30/30) passed; 3 unrelated :HANDLE: fixture failures were observed in test/integrations/pi/pi-adapter.test.ts.
+* VERIFY 记录暂停与恢复条件
 :PROPERTIES:
 :ID: d99c8ac2-fceb-40e3-9912-f4b2142c4657
 :HANDLE: pause-resume-conditions
+:DRIVER: orca
 :END:
 在帮助、模板、技能和任务指引中保持角色删除暂停，明确跨面同步与历史迁移条件。
 ** Criteria
 覆盖 Scenario: 未决角色删除不进入实施、Scenario: 恢复删除需要跨面同步；tspec change validate role-boundary-pause --strict --no-interactive --json 通过。
+** Evidences
+*** [PASS] 2026-12-26T06:22:40.442Z Verified ROLE_SET_CHANGE_PAUSE condition across role contracts on aae2a52d
+:PROPERTIES:
+:ID: af052489-13ee-48ae-936b-ce1b90520b6f
+:SLUG: record-1
+:RESULT: pass
+:CRITERIA_SHA256: 2f2bbef96f254b344033c4b69ad11d20ce0809473eb495c5b5fb398db42a36cd
+:RECORDED_AT: 2026-12-26T06:22:40.442Z
+:END:
+At 0f11632b (landed via aae2a52d), src/commands/workflow/role-contract.ts exposes ROLE_SET_CHANGE_PAUSE across all four role cards and role-boundary-pause passes strict change validation. test/commands/apply-instructions-tasks.test.ts (30/30) passed; 3 unrelated :HANDLE: fixture failures were observed in test/integrations/pi/pi-adapter.test.ts.

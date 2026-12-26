@@ -3,10 +3,11 @@
 #+TSPEC_TASK_MODEL: leaf-v1
 #+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED
 
-* TODO 迁移 Change 创建入口、默认澄清与根帮助
+* VERIFY 迁移 Change 创建入口、默认澄清与根帮助
 :PROPERTIES:
 :ID: c543fbbd-e77a-444a-a2c9-f7bf0790dc84
 :HANDLE: migrate-create-entry-clarity-root-help
+:DRIVER: orca
 :END:
 把标准创建入口迁入 tspec change 组，移除顶层 new 组；默认 ~tspec change new <name>~ 做名称及模板形状检查，不查询同名占用，返回澄清提示且不写盘。仅 ~--clarified~ 进入创建流程并在锁内核对占用。迁移仍生效提示、技能、模板和测试。
 ** Criteria
@@ -17,6 +18,16 @@
 :VERIFIER: intelligence
 :END:
 覆盖 ~Scenario: Change 组帮助展示常用入口~、~Scenario: 旧顶层入口按未知命令拒绝~、~Scenario: skill 指引迁移后的创建入口~、~Scenario: 根作用域与参数保留~；断言默认调用不创建目录或写入文件，~--clarified~ 才创建。核对描述与目标在帮助中均标为 ~<org>~，输入的多行列表和链接保持原有结构。
+** Evidences
+*** [PASS] 2026-12-26T06:22:25.642Z Verified change new entry, --clarified guard, and <org> help on 018002c5/081275a1/5147300a
+:PROPERTIES:
+:ID: 6a66a49e-fe29-4acf-bce5-b1ea4b886c01
+:SLUG: record-1
+:RESULT: pass
+:CRITERIA_SHA256: 12cfff93fd1bbb65ab4dba715defdce7b18e9c60d67ee3971d5af7fe642d11f4
+:RECORDED_AT: 2026-12-26T06:22:25.642Z
+:END:
+At 0f11632b (landed via 018002c5, 081275a1, and 5147300a), standard creation lives under tspec change new with top-level new removed, default calls print clarification without writing, --clarified gates disk creation, and help uses <org> placeholders. test/cli/command-definitions.test.ts (9/9), test/commands/artifact-workflow.test.ts (93/93), and test/commands/legacy-groups-removed.test.ts (6/6) passed; dependent leaves remain TODO due to unsatisfied_dependency.
 * TODO 生成目标 schema 的真实模板
 :PROPERTIES:
 :ID: 3c789866-2af7-4209-8413-5c88e6a23c3d

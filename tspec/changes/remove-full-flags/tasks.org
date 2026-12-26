@@ -3,14 +3,25 @@
 #+TSPEC_TASK_MODEL: leaf-v1
 #+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED
 
-* TODO 收敛读取命令的选项注册
+* VERIFY 收敛读取命令的选项注册
 :PROPERTIES:
 :ID: 1f0f8f2e-6b19-4f31-9c4c-0e9a0e3e6d11
 :HANDLE: remove-full-cli-options
+:DRIVER: orca
 :END:
 在 ~src/cli/commands/change.ts~、~src/cli/commands/spec.ts~、~src/cli/index.ts~ 与 ~src/cli/commands/task.ts~ 移除读取命令的 ~--full~，注册 ~--section~、~--identity-ids~、~--hierarchy~、~--dispatch~ 与 ~--sections~，并删除 ~task done~ 的注册。
 ** Criteria
 读取命令收到 ~--full~ 时以非零状态退出并报告未知选项；新选项出现在对应帮助中；~task --help~ 不含 ~done~ 与 ~graph~。验证场景：~Scenario: 读取命令拒绝 --full~、~Scenario: task done 从帮助与注册面消失~、~Scenario: 校验命令拒绝 --full~。
+** Evidences
+*** [PASS] 2026-12-26T06:22:39.395Z Verified removal of reading --full options and task done stub on b89d5137/9c43a928
+:PROPERTIES:
+:ID: d5670b19-23f2-49ab-95fd-2468a6aae5a3
+:SLUG: record-1
+:RESULT: pass
+:CRITERIA_SHA256: 7b40683eaaf396fda0a87cf28e5b98c35a854b169b2c2a28804be50930a17f58
+:RECORDED_AT: 2026-12-26T06:22:39.395Z
+:END:
+At 0f11632b (landed via b89d5137 and 9c43a928), reading commands reject --full (only automation show retains --full), targeted options (--section, --identity-ids, --hierarchy, --dispatch, --sections) are registered, and task done and task graph are absent from task CLI registration. test/cli/command-definitions.test.ts (9/9), test/commands/fsm-and-spec-query.test.ts (6/6), and test/cli-e2e/task-tree-and-cli-slimming.test.ts (10/10) passed; dependent leaves remain TODO due to unsatisfied_dependency.
 
 * TODO 实现提案与规格的定向读取
 :PROPERTIES:

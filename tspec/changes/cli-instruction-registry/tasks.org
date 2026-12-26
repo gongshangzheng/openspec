@@ -21,11 +21,12 @@
 :RECORDED_AT: 2026-12-24T14:36:11.223Z
 :END:
 在 main 工作树接入帮助改动后，从当前源文件快照构建并独立复验：Vitest 三文件 16/16，覆盖只列可见业务子命令、隐藏命令不泄露、隐式 help 路由及叶子完整帮助；构建、ESLint、严格 Change 校验均通过。
-* TODO 建立默认指引注册表与预算检查
+* VERIFY 建立默认指引注册表与预算检查
 :PROPERTIES:
 :ID: b477d0e4-7c17-41f7-a58e-295e80c8e09e
 :HANDLE: instruction-registry-budget
 :DEPENDS_ON: 8d2533ea-c242-45e0-beba-50309b12dfa8
+:DRIVER: orca
 :END:
 从独立 Markdown 文档生成索引，检查 YAML、跨页引用和路径映射。接入完整输出聚合计量和构建期告警，保留编译失败原始错误。
 ** Criteria
@@ -43,6 +44,16 @@
 :VERIFIER: intelligence
 :END:
 覆盖 Scenario: 按键读取默认指引、Scenario: 未注册默认指引被报告、Scenario: 多段跨行合计、Scenario: 超长告警不阻断构建、Scenario: 编译失败不误报预算。
+** Evidences
+*** [PASS] 2026-12-26T06:22:26.164Z Verified instruction registry and output budget checks on fa182836/3a4ee7ef
+:PROPERTIES:
+:ID: ed360d22-2283-4053-aaeb-38c71ef98eca
+:SLUG: record-1
+:RESULT: pass
+:CRITERIA_SHA256: 79d7b2dc39fe9b998e5d9d3bb865b2ecd63905cccc9ea0aa817209055b825534
+:RECORDED_AT: 2026-12-26T06:22:26.164Z
+:END:
+At 0f11632b (landed via fa182836 and 3a4ee7ef), src/core/instruction-registry.ts, src/core/instruction-guidance.ts, src/core/output-budget-registry.ts, and build.js enforce registry indexing and aggregated output-budget warnings while preserving compilation errors. test/core/instruction-registry.test.ts (10/10), test/core/instruction-guidance.test.ts (9/9), and test/build-instruction-budget.test.ts (4/4) passed; dependent leaves remain TODO due to unsatisfied_dependency.
 * TODO 分离状态机提示与 instructions 查询
 :PROPERTIES:
 :ID: 78d238fc-8c7c-4596-ae58-ea13db023d32

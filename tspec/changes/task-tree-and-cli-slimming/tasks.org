@@ -3,10 +3,11 @@
 #+TSPEC_TASK_MODEL: leaf-v1
 #+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED
 
-* TODO 任务句柄与短 ID 解析
+* VERIFY 任务句柄与短 ID 解析
 :PROPERTIES:
 :ID: d134adff-78f5-4af3-80fc-922fe8f32801
 :HANDLE: handle-short-id-resolution
+:DRIVER: orca
 :END:
 在 ~src/core/org-task-identity.ts~ 增加 ~:HANDLE:~ 持久句柄与变更内唯一短 ID 的派生和选择器解析，并在 ~src/commands/task.ts~ 的读取输出中默认使用句柄与短 ID，完整 UUID 仅在 ~id:<uuid>~ 选择器或 Org 源文件中出现。
 ** Criteria
@@ -17,6 +18,16 @@
 :VERIFIER: intelligence
 :END:
 ~tspec task show <selector> --change <name>~ 接受持久句柄、短 ID 与 ~id:<uuid>~ 并解析到同一任务；默认输出不含 36 字符 UUID，完整 UUID 只在选择器或 Org 源文件中出现；歧义短前缀以非零状态退出并列出候选。验证场景：~Scenario: 默认输出不含完整 UUID~、~Scenario: 短句柄与短 ID 解析~、~Scenario: 歧义短前缀被拒绝~。
+** Evidences
+*** [PASS] 2026-12-26T06:22:43.690Z Verified persisted :HANDLE: and short-id resolution on 03f2419b/6ac3cace/1924593d
+:PROPERTIES:
+:ID: e50574a8-e4ab-4087-b978-e6f199869557
+:SLUG: record-1
+:RESULT: pass
+:CRITERIA_SHA256: a473386af2386d84df27470ca0e95c4abddd4fec720052c3cafa1d71013cfdd6
+:RECORDED_AT: 2026-12-26T06:22:43.690Z
+:END:
+At 0f11632b (landed via 03f2419b, 6ac3cace, and 1924593d), src/core/org-task-identity.ts resolves stable handles, short IDs, and id:<uuid> selectors, omits full UUIDs in default task read projections, and rejects ambiguous prefixes. test/core/org-task-identity.test.ts (2/2) and test/commands/org-task-reading.test.ts (26/26) passed; dependent leaves remain TODO due to unsatisfied_dependency.
 
 * TODO 持久 HANDLE 生成、原子消歧与既有任务迁移
 :PROPERTIES:

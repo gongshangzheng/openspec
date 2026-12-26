@@ -3,10 +3,11 @@
 #+TSPEC_TASK_MODEL: leaf-v1
 #+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED
 
-* TODO 统一 Design Approach 指引
+* VERIFY 统一 Design Approach 指引
 :PROPERTIES:
 :ID: 190a2636-99ef-48aa-8f5c-fc79c6ada62b
 :HANDLE: design-approach-guidance
+:DRIVER: orca
 :END:
 更新 Design 模板、Instruction 与引用为 ~Approach~，保留 Context、架构、风险和状态机引用边界。
 ** Criteria
@@ -17,6 +18,16 @@
 :VERIFIER: intelligence
 :END:
 覆盖 Scenario: Approach 与模板引用一致、Scenario: 状态机不在 Design 复制；模板与安装版指令检查只出现 ~Approach~，不出现旧 ~方案~ 标题或 ~Technical Trade-offs~。
+** Evidences
+*** [PASS] 2026-12-26T06:22:40.955Z Verified Design Approach heading consistency on fa182836/9b593001
+:PROPERTIES:
+:ID: 40ba8bb0-70e0-4bd4-938c-8d7157e30243
+:SLUG: record-1
+:RESULT: pass
+:CRITERIA_SHA256: 090ea37c6f046718ea3824552b3b73473c16339d9885e6ae76bc6d66df8d766a
+:RECORDED_AT: 2026-12-26T06:22:40.955Z
+:END:
+At 0f11632b (landed via fa182836 and 9b593001), schemas/spec-driven-org/templates/design.org and schema.yaml use Approach consistently without legacy Technical Trade-offs or Chinese heading variants. test/core/templates/review-template-guidance.test.ts (17/17) and test/core/templates/schema-template-contract.test.ts (4/4) passed; dependent leaves remain TODO due to unsatisfied_dependency.
 * TODO 分层 Spec 审阅指引
 :PROPERTIES:
 :ID: 377165a2-6a32-423a-ac13-393351f81b02

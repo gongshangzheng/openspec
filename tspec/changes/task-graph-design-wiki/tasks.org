@@ -39,20 +39,31 @@
 在 torcho-app 的 src/core_bin.rs 与 src/main.rs 启动阶段只选择一个本机活动 core 并固定一次，再在 src/extensions/task_graph_host.rs 启动 tspec graph 时传递。configured core 非空时只把该值展开后的第一个候选作为唯一来源，不因不合格改用其他位置；configured 为空时按 find_host 的发现顺序取第一个存在的候选：设置 HERDR_CORE_DIRS 时只在该目录列表内，未设置时按进程 PATH 与常见安装目录、再可用登录 shell PATH，每个目录内先 herdr-core 后 hc。configured 值只展开 =~/=，其他相对值及 PATH 相对目录的候选按启动工作目录解释。对选定的唯一候选，app 必须先固定为绝对路径，再按 canonicalize 检查普通文件或普通文件符号链接、执行权限、真实路径不在当前检出 Git 工作树顶层内且不是 WSL guest 路径；只有路径检查全部通过后才允许执行一次 hc --version。Git 工作树顶层边界是当前检出的 Git 工作树顶层（git worktree top-level），不是 tspec 规划根或 Change 目录；顶层与候选真实路径分别规范化后按现有路径规则比较，同一检出的所有子目录都在该边界内。非 Git 检出没有工作树顶层，边界检查不命中候选；根解析仍按现有契约。现有 find_host 在 src/core_bin.rs:143 先用 --version 筛选，实施必须把路径检查置于版本探测之前，不得先执行候选再补检查。任一检查或身份校验失败时保存结构化原因并拒绝该能力，不继续探测、不尝试后续候选、不回退 PATH 或其他二进制，也不在打开任务图或 Wiki 时重新发现。通过后的绝对路径持久化为本次启动唯一的 active core，后续会话只使用该路径。core_bin::path() 是 use_core 保存的同一结果，未选择时为字面 hc，不能用它区分默认 hc 与相对文件名 hc，也不能把相对值传给页面。启动 tspec graph 时成功与失败状态互斥：固定成功只把绝对路径作为 --torcho-core <path> 传入并设置 TORCHO_TASK_GRAPH_CORE_MODE=app，不设置 TORCHO_TASK_GRAPH_CORE_STATUS；固定失败、无候选或 WSL 运行时不传 --torcho-core 或任何可执行路径，只设置 TORCHO_TASK_GRAPH_CORE_MODE=app 与一个已定义的失败原因码到 TORCHO_TASK_GRAPH_CORE_STATUS（active_core_unavailable、active_core_not_executable、active_core_outside_repository、wsl_guest_path_unsupported 或 active_core_fixed_failed）。不改变其他启动参数、WebView 或界面行为。
 *** Criteria
 torcho-app 启动参数测试或隔离实例确认：configured 为 =~/= 路径或其他相对路径时，只把该 configured 值按启动工作目录固定为绝对路径再传参；configured 为空且 PATH 相对目录产生的第一个候选同样固定，不得直接当作绝对路径；设置 HERDR_CORE_DIRS 时只在该目录列表内选择第一个候选，未设置时按 PATH 与常见安装目录、再可用登录 shell PATH；PATH 中靠前存在另一个合法 core 且 active core 为 herdr-core-only 或 settings 指定路径时，WKWebView 页面显示启动时固定 core 的版本与内容；core_bin::path() 为默认字面 hc 或相对值时不传参且页面按原因码显示稳定文案；启动 tspec graph 的子进程在成功时只携带 --torcho-core 与 TORCHO_TASK_GRAPH_CORE_MODE=app 且没有 TORCHO_TASK_GRAPH_CORE_STATUS，在失败时没有任何可执行路径且只携带 TORCHO_TASK_GRAPH_CORE_MODE=app 与已定义原因码；tspec graph 在 app 模式且未收到参数时不读取 PATH；configured 或 PATH 命中当前检出 Git 工作树顶层内的绝对路径或符号链接时，在 --version 前拒绝为 active_core_outside_repository 且不改选其他候选；顶层外同父目录的相邻安装不算工作树顶层内；非 Git 检出按现有根契约处理；固定失败后打开 Wiki 不重新发现，同一失败结果重复打开显示相同诊断。torcho-app 相关测试与隔离实例证据记录到任务。验证场景：app 成功启动只传路径且不传状态、app 失败启动只传原因码且不传路径、app 同一失败结果重复打开显示相同诊断、app 配置路径在选择时固定为绝对路径、app 配置相对路径时在选择时固定为绝对路径、app 配置命中 Git 工作树顶层边界时拒绝且不改选其他候选、app 的 Git 工作树顶层外相邻 core 不被判为仓库内、app 固定失败后不在打开 Wiki 时重新发现、app 固定成功后的后续会话复用同一绝对路径、app 未解析默认 hc 时不传参、app 固定失败时独立 PATH 候选不接管、app 使用 herdr-core-only 的 active core、app 运行在 WSL 时不传 guest 路径、内嵌 WKWebView 中入口与状态可见。
-* TODO torcho-spec 侧：Wiki 读取、服务端与页面实现
+* DOING torcho-spec 侧：Wiki 读取、服务端与页面实现
 :PROPERTIES:
 :ID: f7db223f-40ea-4bf4-9b36-5d8b09f234b3
 :HANDLE: spec-wiki-server-page
 :END:
 在本仓实现已安装 torcho-core 的离线读取与校验、只读 Wiki 端点、任务图页面入口与安全呈现，并补齐测试与安装版验收。
-** TODO 实现已安装 core 解析与设计原则输出校验模块
+** VERIFY 实现已安装 core 解析与设计原则输出校验模块
 :PROPERTIES:
 :ID: b820f36b-8bf6-4589-b9b7-44e4546a05e6
 :HANDLE: installed-core-principle-validation
+:DRIVER: orca
 :END:
 新增 src/core/org-task-graph-wiki.ts 与 tspec graph 启动参数 --torcho-core <path> 的读取链路。启动时先读 --torcho-core、TORCHO_TASK_GRAPH_CORE_MODE 与 TORCHO_TASK_GRAPH_CORE_STATUS：有显式参数按参数规则且路径与失败状态不得同时出现；否则 app 模式直接不可用且不读 PATH，只把已定义原因码映射为固定文案，缺失或未知值映射为 active_core_fixed_failed；否则独立模式按 PATH。所有候选在执行任何 --version 前先检查传入值为绝对路径、按 canonicalize 后的真实路径是普通文件或指向普通文件的符号链接、具备执行权限、不在当前检出 Git 工作树顶层内且不是 WSL guest 路径；Git 工作树顶层边界取当前检出的 Git 工作树顶层，不取 tspec 规划根或 Change 目录，顶层与候选真实路径分别规范化后按现有路径规则比较；非 Git 检出没有工作树顶层，边界检查不命中候选，根解析仍按现有契约。显式参数任何检查或 hc --version 身份校验失败时不可用且不回退 PATH。独立模式未给参数时跳过 PATH 的空项与相对项，只在绝对目录内按每目录先 herdr-core 后 hc（含平台 .exe 后缀），对每个候选先做 canonicalize 与上述路径检查，通过后才执行 hc --version（退出 0 且输出以 hc 加空格开头），非法候选跳过并继续搜索，支持 herdr-core-only；选中后以固定参数 design-principles --json、不经过 shell 并设置有限超时读取，校验 JSON 契约、字段、coreVersion 与 hc --version 一致及 contentSha256 与内容字节，返回 ready、unavailable 或 version-mismatch，不缓存且不读取任意路径。HTTP 请求不能改变模式、原因码或候选。
 *** Criteria
 进程级测试夹具在临时目录建立真实 Git 工作树，并放入临时 PATH 和显式 --torcho-core 路径，覆盖相对与空 PATH 项不执行工作树本地候选、绝对路径或符号链接指向工作树顶层内时在 --version 前被拒绝、工作树顶层外同父目录的相邻安装不被判为仓库内、非 Git 检出没有工作树边界并按现有根契约处理、非法靠前候选被跳过并继续、仅有 herdr-core 可显示、显式 active core 优先于 PATH、显式 active core 无效时不回退、显式候选为工作树路径或 WSL guest 路径时不执行、app 模式且无参数时不读 PATH、五个原因码均映射固定文案、缺失或未知原因码映射 active_core_fixed_failed、成功输入只含路径与模式且无状态、失败输入只含模式与原因码且无路径、路径与状态同时出现时拒绝、就绪、未找到 core、输出无效、摘要不符、契约版本 2 与 coreVersion 不一致；测试断言不经过 shell、无路径/模式/原因码查询参数且不缓存；pnpm exec vitest run test/core/org-task-graph-wiki.test.ts 与 pnpm exec tsc --noEmit 通过。验证场景：忽略空与相对 PATH 项、绝对路径或符号链接指向 Git 工作树顶层时固定为不可用、Git 工作树顶层内的 core 在 --version 前被拒绝、Git 工作树顶层外的相邻 core 不被判为仓库内、非 Git 检出没有工作树边界、跳过身份校验失败的候选、仅有 herdr-core 的已安装 core 可显示、app 配置路径在选择时固定为绝对路径、显式 active core 无效时不回退 PATH、显式候选指向 Git 工作树顶层或 WSL guest 时不执行、app 成功启动只传路径且不传状态、app 失败启动只传原因码且不传路径、app 未安装或无法固定本机 core、app 固定失败时独立 PATH 候选不接管、收到不支持的契约版本、输出内核版本与二进制不一致。
+*** Evidences
+**** [PASS] 2026-12-26T06:22:41.485Z Verified installed core resolution and principle validation module on 018002c5
+:PROPERTIES:
+:ID: c26c214c-2de9-4185-a8ae-06598b498f7f
+:SLUG: record-1
+:RESULT: pass
+:CRITERIA_SHA256: 3f61c991723f9c141ca02af6dc5e3b61259ad7de37a41a577b26abaec795e87a
+:RECORDED_AT: 2026-12-26T06:22:41.485Z
+:END:
+At 0f11632b (landed via 018002c5), src/core/org-task-graph-wiki.ts implements startup mode/path/status resolution, git worktree top-level and WSL guest checks before --version, and strict design-principles JSON/version/SHA-256 validation. test/core/org-task-graph-wiki.test.ts (41/41) and test/core/org-task-graph-wiki-startup.test.ts (9/9) passed; dependent leaves remain TODO due to unsatisfied_dependency.
 ** TODO 在只读服务增加 Wiki 端点
 :PROPERTIES:
 :ID: 3cdbfd82-fc2a-4a5b-ba73-b3d7a974fe24

@@ -164,10 +164,11 @@ openspec/specs 目录已移除；design.org 的“Capability Migration（能力�
 :VERIFIER: intelligence
 :END:
 对照 ~Scenario: 列出与查看全局 FSM~、~Scenario: 查看不存在的 FSM~、~Scenario: delta 合并到全局 FSM~ 和 ~Scenario: delta 目标不存在或重复~。逐机查询与查看器组合图一致；Change 仅 ~completed~ 与 ~cancelled~ 进入历史，~aborted~ 只可取消或重开。Task 的 ~ABORTED~ 只能经取消转 ~CANCELLED~，或经重开转 ~TODO~、~DOING~。~CANCELLED~ 没有恢复出口。
-* TODO 将 tester 角色统一改名为 verifier
+* VERIFY 将 tester 角色统一改名为 verifier
 :PROPERTIES:
 :ID: 2e6124d5-ff8b-46a4-8a45-0db234132646
 :HANDLE: tester-to-verifier-rename
+:DRIVER: orca
 :END:
 将既有 tspec/changes/task-verify-state 的制品与 src/commands/workflow/role-contract.ts 中并列保留的 tester 角色统一改名为 verifier，并同步 CLI --role 枚举、Pi 工具 schema、schema 模板、skill 提示与相关测试。
 ** Criteria
@@ -178,10 +179,21 @@ openspec/specs 目录已移除；design.org 的“Capability Migration（能力�
 :VERIFIER: intelligence
 :END:
 src/commands/workflow/role-contract.ts 的 WORKFLOW_ROLES 只保留 verifier 而不再包含 tester；tspec/changes/task-verify-state 的 proposal、design、specs 与 tasks 中相关角色表述统一为 verifier；CLI --role、Pi 工具 schema、schema 模板与测试同步更新；tspec change validate task-verify-state --strict 通过。
-* TODO 在 TODO 清单缺少 VERIFY 关键字时守卫验收流转
+** Evidences
+*** [PASS] 2026-12-26T06:22:44.248Z Verified tester -> verifier rename across role contracts and task-verify-state on 87cf1664
+:PROPERTIES:
+:ID: 966fe8e5-c616-413c-8942-500725ed2b36
+:SLUG: record-1
+:RESULT: pass
+:CRITERIA_SHA256: f471b84a65e74e35fc50e6ba25bd19216d9094b5298972121c32969b963d6c9d
+:RECORDED_AT: 2026-12-26T06:22:44.248Z
+:END:
+At 0f11632b (landed via 87cf1664), WORKFLOW_ROLES in src/commands/workflow/role-contract.ts retains verifier without tester, and tspec/changes/task-verify-state/ contains zero tester references. test/commands/apply-instructions-tasks.test.ts (30/30) passed and strict validation passed for task-verify-state; 3 unrelated :HANDLE: fixture failures were observed in test/integrations/pi/pi-adapter.test.ts.
+* VERIFY 在 TODO 清单缺少 VERIFY 关键字时守卫验收流转
 :PROPERTIES:
 :ID: ad41d7ca-c562-424c-9f38-ba82432d0471
 :HANDLE: verify-keyword-flow-guard
+:DRIVER: orca
 :END:
 当前解析器对省略 VERIFY 的旧 #+TODO 清单仍接受合法关键字并读取 VERIFY 叶任务；submit/accept/reject 在写前检查声明，缺少 | 前的 VERIFY 或完全缺少 #+TODO 声明时以 missing_verify_keyword 拒绝验收流转并给出补全指令的修复提示。为该守卫补充实现与测试。
 ** Criteria
@@ -192,6 +204,16 @@ src/commands/workflow/role-contract.ts 的 WORKFLOW_ROLES 只保留 verifier 而
 :VERIFIER: intelligence
 :END:
 原生 #+TODO 声明缺少 VERIFY 时，tspec task submit、accept 与 reject 以非零状态退出且任务保持原状态；规范声明 #+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED 不受影响；VERIFY 仅出现在 | 之后时同样拒绝；完全缺少 #+TODO 声明时拒绝；相关解析与编辑器测试覆盖该守卫并通过；tspec change validate --strict 通过。
+** Evidences
+*** [PASS] 2026-12-26T06:22:44.802Z Verified missing_verify_keyword guard before | and when #+TODO is absent on 71066da9
+:PROPERTIES:
+:ID: cc795ff9-6bd7-41ad-91ec-36aa81d84919
+:SLUG: record-1
+:RESULT: pass
+:CRITERIA_SHA256: 22779ece1a4ad1e8662e7be16b951fa6426f41a883abef3b5790f6fa2efa005f
+:RECORDED_AT: 2026-12-26T06:22:44.802Z
+:END:
+At 0f11632b (landed via 71066da9), src/core/org-task-editor.ts and src/core/parsers/org-tasks.ts reject submit/accept/reject with missing_verify_keyword when VERIFY is absent before | or #+TODO is omitted while leaving task state unchanged. test/core/parsers/org-tasks-verify.test.ts (5/5) and test/commands/org-task-acceptance.test.ts (7/7) passed.
 * TODO 验证 automation-v1 的 tspec 侧只读契约
 :PROPERTIES:
 :ID: f7ee261d-0e7f-4504-a412-5bd31b6ba4ec
