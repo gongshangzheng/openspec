@@ -123,7 +123,7 @@ async function planCreationTemplates(
     }
 
     const outputPath = resolveCreationOutputPath(changeDir, artifact, changeName);
-    const templatePath = path.join(templatesDir, artifact.template);
+    const templatePath = path.join(templatesDir, FileSystemUtils.toPosixPath(artifact.template));
     FileSystemUtils.assertPathWithin(templatesDir, templatePath);
     let outputExists = false;
     try {

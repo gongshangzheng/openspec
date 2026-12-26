@@ -73,6 +73,11 @@ describe('skills.sh distribution parity', () => {
   it('publishes one minimal skill that follows next, decision, and fsms/spec query instructions', () => {
     expect(getSkillTemplates().map(({ dirName }) => dirName)).toEqual(['tspec']);
     const content = readFileSync(join(repoRoot, SKILLS_DIR, 'tspec', 'SKILL.md'), 'utf8');
+    expect(content).toContain('tspec change new "<name>"');
+    expect(content).toContain('--clarified');
+    expect(content).toContain('--artifacts proposal,specs,design,tasks');
+    expect(content).not.toContain('tspec new change');
+    expect(content).not.toMatch(/`tspec new\b/);
     expect(content).toContain('single-line `next`');
     expect(content).toContain('tspec decide <slug> --change "<name>" --reason "<why>"');
     expect(content).toContain('pause immediately');
