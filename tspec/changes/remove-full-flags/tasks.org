@@ -42,7 +42,7 @@ Independently verified by verify-auditor on HEAD 07d3f64a: cited commits b89d513
 :END:
 Accepted by verify-auditor after independent verification.
 
-* VERIFY 实现提案与规格的定向读取
+* DONE 实现提案与规格的定向读取
 :PROPERTIES:
 :ID: 2b6f4c8a-1c9d-4a2e-8d7b-5f3a9c1e4b21
 :HANDLE: proposal-spec-targeted-read
@@ -62,6 +62,25 @@ Accepted by verify-auditor after independent verification.
 :RECORDED_AT: 2026-12-26T15:31:49.934Z
 :END:
 Removed unreachable full-expansion ternary in src/commands/spec.ts (show --req --json now emits requirementCount: 1 and only the selected requirement). Included rootOutput in src/commands/change.ts (show --section --json) to match default JSON output. Updated test/core/commands/change-command.show-validate.test.ts (11/11 passed; default JSON omits deltas and returns summary/sections/deltaCount=1, --diff includes deltas, --section returns only target body and rejects unknown names) and expanded test/cli-e2e/task-tree-and-cli-slimming.test.ts (10/10 passed; covers default summary/directory, --section Why and What Changes in JSON/text, --req Auth login in JSON/text excluding Token refresh, unknown --section and --req in text/JSON listing available names, and zero file mutation). Verified pnpm run build (passed), pnpm exec tsc --noEmit (passed), focused eslint on src/commands/spec.ts and src/commands/change.ts (passed), test/core/commands/spec-command.security.test.ts (5/5 passed), test/commands/fsm-and-spec-query.test.ts (6/6 passed), and node bin/tspec.js change validate --all --strict (32/32 passed).
+*** [PASS] 2026-12-26T15:34:34.618Z Independent verifier (batch-verifier) pass on 3f2bb0a9 (e3d63fae)
+:PROPERTIES:
+:ID: 8cbfa8c5-963f-4d30-ad15-851c72ceb0c2
+:SLUG: record-2
+:RESULT: pass
+:CRITERIA_SHA256: d99d7013dba0e1a45a79c8d1403a00167bc4d2ed10bc5c5e3c2671a005ab4146
+:RECORDED_AT: 2026-12-26T15:34:34.618Z
+:END:
+Independent verification by batch-verifier on main 3f2bb0a9 (leaf commit e3d63fae). Reviewed exact diffs in src/commands/change.ts (adds rootOutput to show --section --json; omits deltas by default and returns summary/sections/section/deltaCount) and src/commands/spec.ts (removes dead full-expansion ternary so show --req --json emits requirementCount: 1 and only the selected requirement; default JSON returns requirement directory). Confirmed zero legacy fallbacks (--full, --requirements, --no-scenarios, --requirement rejected) and zero mocks in test/core/commands/change-command.show-validate.test.ts and test/cli-e2e/task-tree-and-cli-slimming.test.ts. Verified: pnpm run build exit 0, pnpm exec tsc --noEmit exit 0, eslint src/commands/spec.ts src/commands/change.ts src/core/org-task-graph-serve.ts exit 0, vitest 5/5 files 44/44 tests (change-command.show-validate 11/11, spec-command.security 5/5, org-task-graph-serve 12/12, fsm-and-spec-query 6/6, task-tree-and-cli-slimming 10/10), and node bin/tspec.js change validate --all --strict (32/32 passed).
+*** [PASS] 2026-12-26T15:34:34.967Z Accepted by batch-verifier
+:PROPERTIES:
+:ID: bfd342bf-f11f-489f-85ba-42afd12c0c36
+:SLUG: record-3
+:RESULT: pass
+:CRITERIA_SHA256: d99d7013dba0e1a45a79c8d1403a00167bc4d2ed10bc5c5e3c2671a005ab4146
+:RECORDED_AT: 2026-12-26T15:34:34.967Z
+:RECORDER: batch-verifier
+:END:
+Accepted by batch-verifier after independent verification.
 
 * TODO 实现 FSM 的定向读取
 :PROPERTIES:

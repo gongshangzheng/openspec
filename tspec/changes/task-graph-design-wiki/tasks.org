@@ -83,7 +83,7 @@ Independently verified by verify-auditor on HEAD 07d3f64a: cited commit 018002c5
 :RECORDER: verify-auditor
 :END:
 Accepted by verify-auditor after independent verification.
-** VERIFY 在只读服务增加 Wiki 端点
+** DONE 在只读服务增加 Wiki 端点
 :PROPERTIES:
 :ID: 3cdbfd82-fc2a-4a5b-ba73-b3d7a974fe24
 :HANDLE: read-only-wiki-endpoint
@@ -103,6 +103,25 @@ Accepted by verify-auditor after independent verification.
 :RECORDED_AT: 2026-12-26T15:31:49.561Z
 :END:
 Commit 0ab04512 (building on 09f068cb) snapshots wikiStartup at startOrgTaskGraphServer startup in src/core/org-task-graph-serve.ts so GET /api/wiki cannot drift from startup-fixed path/mode/status options, ignores query params and request body, enforces Host/GET-only checks, returns Cache-Control: no-store, and leaves existing endpoints and packages/spec-viz untouched. Unmocked loopback integration tests in test/core/org-task-graph-serve.test.ts (12/12) cover fresh content+version updates, removal -> unavailable without stale content, POST/PUT/DELETE 405 and untrusted Host 403 on /api/wiki, app mode pinning across repeated requests without PATH discovery, repeated fixed startup failure without PATH takeover, contradictory torchoCore+coreStatus rejection, explicit invalid core without PATH fallback, post-start wiki input mutation isolation, version-mismatch HTTP 200 without content, and invalid JSON output. Verified: pnpm run build exit 0, pnpm exec tsc --noEmit exit 0, eslint src/core/org-task-graph-serve.ts exit 0, vitest (5/5 files, 87/87 tests across org-task-graph-serve, org-task-graph-wiki, org-task-graph-wiki-startup, org-task-graph-html, and task-graph-html-template), and node bin/tspec.js change validate --all --strict (32/32).
+**** [PASS] 2026-12-26T15:34:35.282Z Independent verifier (batch-verifier) pass on 3f2bb0a9 (0ab04512 + d1e5eb99)
+:PROPERTIES:
+:ID: ff129a98-e65a-4124-ae6c-17e24b5d8f51
+:SLUG: record-2
+:RESULT: pass
+:CRITERIA_SHA256: 0a2390e77d8ed9078cd37be2f9788b6a9a54ab473bd60f27198637cf173d722f
+:RECORDED_AT: 2026-12-26T15:34:35.282Z
+:END:
+Independent verification by batch-verifier on main 3f2bb0a9 (leaf commits 0ab04512 and d1e5eb99). Reviewed exact diff in src/core/org-task-graph-serve.ts: snapshots wikiStartup at server startup (options.wiki ? { ...options.wiki } : {}), serves GET /api/wiki with Cache-Control: no-store and readWikiCore(wikiStartup), enforces Host (403) and GET-only (405) checks before routing, ignores query parameters and request body, and leaves existing routes untouched. Confirmed zero legacy fallbacks and zero mocks in test/core/org-task-graph-serve.test.ts (real loopback HTTP server covering fresh content+version updates, removal without stale content, POST/PUT/DELETE 405 and untrusted Host 403, app mode pinning without PATH discovery, post-start wikiInput mutation isolation, repeated fixed startup failure without PATH takeover, contradictory torchoCore+coreStatus rejection, explicit invalid core without PATH fallback, version-mismatch HTTP 200 without content, and invalid JSON output). Non-blocking notes: readWikiCore (already DONE in b820f36b) re-probes --version on the single pinned path to detect in-place version updates while never probing PATH candidates; object spread relies on WikiStartupInput typing rather than explicit field picking. Verified: pnpm run build exit 0, pnpm exec tsc --noEmit exit 0, eslint src/commands/spec.ts src/commands/change.ts src/core/org-task-graph-serve.ts exit 0, vitest 5/5 files 44/44 tests (change-command.show-validate 11/11, spec-command.security 5/5, org-task-graph-serve 12/12, fsm-and-spec-query 6/6, task-tree-and-cli-slimming 10/10), and node bin/tspec.js change validate --all --strict (32/32 passed).
+**** [PASS] 2026-12-26T15:34:35.605Z Accepted by batch-verifier
+:PROPERTIES:
+:ID: 05817840-175d-436d-8b24-85d454ade96c
+:SLUG: record-3
+:RESULT: pass
+:CRITERIA_SHA256: 0a2390e77d8ed9078cd37be2f9788b6a9a54ab473bd60f27198637cf173d722f
+:RECORDED_AT: 2026-12-26T15:34:35.605Z
+:RECORDER: batch-verifier
+:END:
+Accepted by batch-verifier after independent verification.
 ** TODO 页面模板增加 Wiki 入口、目录与只读渲染
 :PROPERTIES:
 :ID: 8b293cf3-ed6f-423c-92f6-1d3a4b8dd46e
