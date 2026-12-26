@@ -4,16 +4,20 @@ import os from 'node:os';
 import path from 'node:path';
 import { runCLI } from '../helpers/run-cli.js';
 import {
+  VALIDATION_CACHE_FORMAT_VERSION,
+  computeMultiFileSha256,
   resolveValidationCachePath,
   resolveValidationCacheRoot,
+  writeValidationCacheSnapshot,
 } from '../../src/core/validation/incremental-cache.js';
+import { FileSystemUtils } from '../../src/utils/file-system.js';
 
 const VALID_SPEC_ORG = [
   '* ADDED Requirements',
   '** Requirement: Incremental dual checker',
   'The validator SHALL run Model and Graph checks incrementally by content SHA-256.',
   '*** Scenario: Valid change passes',
-  '- *WHEN* tspec change validate runs',
+  '- *WHEN* ~tspec change validate~ runs',
   '- *THEN* both checkers validate the change',
   '',
 ].join('\n');
@@ -460,5 +464,282 @@ describe('tspec change validate Model/Graph dual checkers and incremental cache'
       tmpdir: '/tmp',
     });
     expect(linuxRoot).toBe(path.posix.join('/home/dev/.cache', 'tspec', 'validate'));
+  });
+
+  it('rejects --full and --no-cache on spec validate and validates all selected specs directly without caching', async () => {
+    const validMainSpec = (title: string) => [
+      '* Purpose',
+      `${title} validates directly without an incremental cache domain.`,
+      '',
+      '* Requirements',
+      `** Requirement: ${title}`,
+      `The validator SHALL check ${title} directly on every invocation.`,
+      '*** Scenario: Direct validation succeeds',
+      '- *WHEN* tspec spec validate runs',
+      '- *THEN* the specification passes without writing cache files',
+      '',
+    ].join('\n');
+
+    await fs.mkdir(path.join(workspaceDir, 'tspec', 'specs', 'cap-one'), { recursive: true });
+    await fs.mkdir(path.join(workspaceDir, 'tspec', 'specs', 'cap-two'), { recursive: true });
+    await fs.writeFile(
+      path.join(workspaceDir, 'tspec', 'config.yaml'),
+      'schema: spec-driven-org\n',
+      'utf-8'
+    );
+    await fs.writeFile(
+      path.join(workspaceDir, 'tspec', 'specs', 'cap-one', 'spec.org'),
+      validMainSpec('Capability one'),
+      'utf-8'
+    );
+    await fs.writeFile(
+      path.join(workspaceDir, 'tspec', 'specs', 'cap-two', 'spec.org'),
+      validMainSpec('Capability two'),
+      'utf-8'
+    );
+
+    for (const [args, expectedError] of [
+      [['change', 'validate', '--all', '--full', '--json'], "unknown option '--full'"],
+      [['spec', 'validate', 'cap-one', '--full', '--json'], "unknown option '--full'"],
+      [['spec', 'validate', '--all', '--full', '--json'], "unknown option '--full'"],
+      [['spec', 'validate', 'cap-one', '--no-cache', '--json'], "unknown option '--no-cache'"],
+      [['spec', 'validate', '--all', '--no-cache', '--json'], "unknown option '--no-cache'"],
+    ] as const) {
+      const rejected = await runCLI([...args], { cwd: workspaceDir, env: cliEnv() });
+      expect(rejected.exitCode, args.join(' ')).not.toBe(0);
+      expect(rejected.stdout + rejected.stderr).toContain(expectedError);
+    }
+
+    const bulk = await runCLI(['spec', 'validate', '--all', '--json'], {
+      cwd: workspaceDir,
+      env: cliEnv(),
+    });
+    expect(bulk.exitCode, bulk.stderr).toBe(0);
+    const bulkJson = JSON.parse(bulk.stdout);
+    expect(bulkJson.incremental).toBeUndefined();
+    expect(bulkJson.items.map((item: { id: string }) => item.id)).toEqual(['cap-one', 'cap-two']);
+    for (const item of bulkJson.items) {
+      expect(item.valid).toBe(true);
+      expect(item.incremental).toBeUndefined();
+    }
+
+    const single = await runCLI(['spec', 'validate', 'cap-one', '--strict', '--json'], {
+      cwd: workspaceDir,
+      env: cliEnv(),
+    });
+    expect(single.exitCode, single.stderr).toBe(0);
+    const singleJson = JSON.parse(single.stdout);
+    expect(singleJson.incremental).toBeUndefined();
+    expect(singleJson.items[0].incremental).toBeUndefined();
+    expect(await fs.readdir(cacheDir)).toEqual([]);
+  });
+
+  it('keeps --report findings and --report full independent of --no-cache and bypasses cached pass snapshots', async () => {
+    const cleanDir = path.join(workspaceDir, 'tspec', 'changes', 'clean-change');
+    const staleDir = path.join(workspaceDir, 'tspec', 'changes', 'stale-change');
+    const cyclicTasks = [
+      '#+TITLE: Tasks',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
+      '#+TODO: TODO DOING | DONE CANCELLED',
+      '',
+      '* TODO Cycle A',
+      ':PROPERTIES:',
+      ':ID: cyc-a',
+      ':DEPENDS_ON: cyc-b',
+      ':END:',
+      '* TODO Cycle B',
+      ':PROPERTIES:',
+      ':ID: cyc-b',
+      ':DEPENDS_ON: cyc-a',
+      ':END:',
+      '',
+    ].join('\n');
+
+    await fs.mkdir(path.join(workspaceDir, 'tspec', 'specs'), { recursive: true });
+    await fs.writeFile(
+      path.join(workspaceDir, 'tspec', 'config.yaml'),
+      'schema: spec-driven-org\n',
+      'utf-8'
+    );
+    for (const [dir, tasks] of [
+      [cleanDir, VALID_TASKS_ORG],
+      [staleDir, cyclicTasks],
+    ] as const) {
+      await fs.mkdir(path.join(dir, 'specs', 'dual-cap'), { recursive: true });
+      await fs.writeFile(path.join(dir, '.tspec.yaml'), 'schema: spec-driven-org\n', 'utf-8');
+      await fs.writeFile(
+        path.join(dir, 'proposal.org'),
+        '* Why\nValidate report independence.\n\n* What Changes\n- Check cache bypass.\n',
+        'utf-8'
+      );
+      await fs.writeFile(path.join(dir, 'specs', 'dual-cap', 'spec.org'), VALID_SPEC_ORG, 'utf-8');
+      await fs.writeFile(path.join(dir, 'tasks.org'), tasks, 'utf-8');
+    }
+
+    const warmClean = await runCLI(['change', 'validate', 'clean-change', '--json'], {
+      cwd: workspaceDir,
+      env: cliEnv(),
+    });
+    expect(warmClean.exitCode, warmClean.stderr).toBe(0);
+
+    const staleGraphSha = computeMultiFileSha256([
+      { relativePath: 'tasks.org', bytes: Buffer.from(cyclicTasks, 'utf-8') },
+      { relativePath: '.tspec.yaml#task_model', bytes: Buffer.from('workflow-v1', 'utf-8') },
+    ]);
+    const canonicalStaleDir = FileSystemUtils.canonicalizeExistingPath(path.resolve(staleDir));
+    const wrote = await writeValidationCacheSnapshot(
+      staleDir,
+      {
+        formatVersion: VALIDATION_CACHE_FORMAT_VERSION,
+        changeDir: canonicalStaleDir,
+        strict: false,
+        graphSha256: staleGraphSha,
+        domains: {
+          graph: {
+            sha256: staleGraphSha,
+            strict: false,
+            summary: { errors: 0, warnings: 0, info: 0 },
+          },
+        },
+        summary: { errors: 0, warnings: 0, info: 0 },
+        updatedAt: '2026-12-26T00:00:00.000Z',
+      },
+      { env: cliEnv() }
+    );
+    expect(wrote).toBe(true);
+
+    const cachedFindings = await runCLI(
+      ['change', 'validate', '--all', '--report', 'findings', '--json'],
+      { cwd: workspaceDir, env: cliEnv() }
+    );
+    expect(cachedFindings.exitCode, cachedFindings.stderr).toBe(0);
+    const cachedFindingsJson = JSON.parse(cachedFindings.stdout);
+    expect(cachedFindingsJson.report).toEqual({
+      kind: 'validation-findings',
+      version: '1.0',
+      scope: 'changes',
+      returnedItems: 0,
+      totalItems: 2,
+    });
+    expect(cachedFindingsJson.itemFindings).toEqual([]);
+
+    const forcedFindings = await runCLI(
+      ['change', 'validate', '--all', '--report', 'findings', '--no-cache', '--json'],
+      { cwd: workspaceDir, env: cliEnv() }
+    );
+    expect(forcedFindings.exitCode).toBe(1);
+    const forcedFindingsJson = JSON.parse(forcedFindings.stdout);
+    expect(forcedFindingsJson.report).toEqual({
+      kind: 'validation-findings',
+      version: '1.0',
+      scope: 'changes',
+      returnedItems: 1,
+      totalItems: 2,
+    });
+    expect(forcedFindingsJson.itemFindings).toHaveLength(1);
+    expect(forcedFindingsJson.itemFindings[0].id).toBe('stale-change');
+    expect(forcedFindingsJson.itemFindings[0].incremental).toEqual({
+      model: 'absent',
+      graph: 'checked',
+    });
+    expect(
+      forcedFindingsJson.itemFindings[0].issues.some((issue: { message: string }) =>
+        /dependency cycle/i.test(issue.message)
+      )
+    ).toBe(true);
+
+    const directFindings = await runCLI(
+      ['change', 'validate', 'stale-change', '--report', 'findings', '--no-cache', '--json'],
+      { cwd: workspaceDir, env: cliEnv() }
+    );
+    expect(directFindings.exitCode).toBe(1);
+    const directFindingsJson = JSON.parse(directFindings.stdout);
+    expect(directFindingsJson.report).toEqual({
+      kind: 'validation-findings',
+      version: '1.0',
+      returnedItems: 1,
+      totalItems: 1,
+    });
+    expect(directFindingsJson.itemFindings[0].id).toBe('stale-change');
+
+    const forcedFull = await runCLI(
+      ['change', 'validate', '--all', '--report', 'full', '--no-cache', '--json'],
+      { cwd: workspaceDir, env: cliEnv() }
+    );
+    expect(forcedFull.exitCode).toBe(1);
+    const forcedFullJson = JSON.parse(forcedFull.stdout);
+    expect(forcedFullJson.items.map((item: { id: string }) => item.id)).toEqual([
+      'clean-change',
+      'stale-change',
+    ]);
+    expect(forcedFullJson.items[0].incremental).toEqual({ model: 'absent', graph: 'checked' });
+    expect(forcedFullJson.items[0].valid).toBe(true);
+    expect(forcedFullJson.items[1].incremental).toEqual({ model: 'absent', graph: 'checked' });
+    expect(forcedFullJson.items[1].valid).toBe(false);
+  });
+
+  it('runs full validation during archive even when a valid formatVersion 1 cache snapshot claims pass', async () => {
+    const cyclicTasks = [
+      '#+TITLE: Tasks',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
+      '#+TODO: TODO DOING | DONE CANCELLED',
+      '',
+      '* TODO Cycle A',
+      ':PROPERTIES:',
+      ':ID: cyc-a',
+      ':DEPENDS_ON: cyc-b',
+      ':END:',
+      '* TODO Cycle B',
+      ':PROPERTIES:',
+      ':ID: cyc-b',
+      ':DEPENDS_ON: cyc-a',
+      ':END:',
+      '',
+    ].join('\n');
+    await seedOrgChange({ model: null, tasks: cyclicTasks });
+
+    const graphSha = computeMultiFileSha256([
+      { relativePath: 'tasks.org', bytes: Buffer.from(cyclicTasks, 'utf-8') },
+      { relativePath: '.tspec.yaml#task_model', bytes: Buffer.from('workflow-v1', 'utf-8') },
+    ]);
+    const canonicalChangeDir = FileSystemUtils.canonicalizeExistingPath(path.resolve(changeDir));
+    const wrote = await writeValidationCacheSnapshot(
+      changeDir,
+      {
+        formatVersion: VALIDATION_CACHE_FORMAT_VERSION,
+        changeDir: canonicalChangeDir,
+        strict: false,
+        graphSha256: graphSha,
+        domains: {
+          graph: {
+            sha256: graphSha,
+            strict: false,
+            summary: { errors: 0, warnings: 0, info: 0 },
+          },
+        },
+        summary: { errors: 0, warnings: 0, info: 0 },
+        updatedAt: '2026-12-26T00:00:00.000Z',
+      },
+      { env: cliEnv() }
+    );
+    expect(wrote).toBe(true);
+
+    const cachedValidate = await runCLI(['change', 'validate', changeId, '--json'], {
+      cwd: workspaceDir,
+      env: cliEnv(),
+    });
+    expect(cachedValidate.exitCode, cachedValidate.stderr).toBe(0);
+    expect(JSON.parse(cachedValidate.stdout).incremental).toEqual({
+      model: 'absent',
+      graph: 'skipped',
+    });
+
+    const archiveResult = await runCLI(['archive', changeId, '-y'], {
+      cwd: workspaceDir,
+      env: cliEnv(),
+    });
+    expect(archiveResult.exitCode).toBe(1);
+    expect(archiveResult.stdout + archiveResult.stderr).toMatch(/dependency cycle/i);
+    await expect(fs.stat(changeDir)).resolves.toBeDefined();
   });
 });
