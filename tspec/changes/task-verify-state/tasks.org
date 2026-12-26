@@ -108,12 +108,13 @@ Accepted by verify-state-verifier after independent verification.
 :VERIFIER: intelligence
 :END:
 含 ~VERIFY~ 叶任务的清单在内部任务图只读接口、SVG 与 HTML 投影中都有独立的 ~VERIFY~ 标签与样式，与 ~DOING~、~DONE~ 可区分，节点状态取自同一份清单快照；~pnpm exec vitest run test/core/org-task-graph-svg.test.ts test/core/org-task-graph-html.test.ts test/core/org-task-graph.test.ts~ 与 ~pnpm exec tsc --noEmit~ 通过。
-** TODO 更新 schema 与任务模板说明
+** VERIFY 更新 schema 与任务模板说明
 :PROPERTIES:
 :ID: 81793b40-4cd3-4118-8ee9-772ca29d3c53
 :HANDLE: schema-template-verify-docs
 :DEPENDS_ON: 4ff841b8-ee71-45f5-aa1d-ed88ffc08e24
 :FILES: schemas/spec-driven-org/schema.yaml,schemas/spec-driven-org/templates/tasks.org
+:DRIVER: orca
 :END:
 在 ~schemas/spec-driven-org/schema.yaml~ 与 ~schemas/spec-driven-org/templates/tasks.org~ 把原生指令示例改为 ~#+TODO: TODO DOING VERIFY WAITING ABORTED | DONE CANCELLED~，把“不要标 ~DONE~”与 ~task next --start~ 的指引改为提交验收与独立验收，并在 ~:DRIVER:~ 说明中写明验收记录者必须与实现者不同。
 *** Criteria
@@ -124,6 +125,16 @@ Accepted by verify-state-verifier after independent verification.
 :VERIFIER: intelligence
 :END:
 ~schemas/spec-driven-org/schema.yaml~ 不再出现旧指令与 ~task done~ 指引，新增 ~task submit~、~task accept~、~task reject~ 与 Core 绑定独立记录者的说明；~schemas/spec-driven-org/templates/tasks.org~ 与指令示例一致；~pnpm exec vitest run test/core/templates/schema-template-contract.test.ts~ 通过。
+*** Evidences
+**** [PASS] 2026-12-26T16:45:34.071Z Updated schema.yaml and templates/tasks.org for submit/accept/reject and Core-bound recorders without task done
+:PROPERTIES:
+:ID: d2760830-7f52-4a71-bf79-6d730637d16b
+:SLUG: record-1
+:RESULT: pass
+:CRITERIA_SHA256: c99b2d494903ba9c79a3b262b51de5cdda53654d92b106f7bb2f5f79653a66d5
+:RECORDED_AT: 2026-12-26T16:45:34.071Z
+:END:
+Updated ~schemas/spec-driven-org/schema.yaml~ (tasks and apply instructions) and ~schemas/spec-driven-org/templates/tasks.org~ to document ~tspec task submit~, ~tspec task accept~, and ~tspec task reject --criterion <slug> --reason "<why>"~ with Core-bound independent recorders distinct from ~:DRIVER:~, removing the ~task done~ reference and self-reported ~--recorder~ guidance on ~accept~/~reject~. Retained the established canonical directive ~#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED~ matching ~NATIVE_TODO_DIRECTIVE_VALUE~, ~NATIVE_STATE_DIRECTIVE~, ~editors/emacs/openspec.el~, ~emacs-task-states-parity.test.ts~, and accepted wave-1 leaf ~4ff841b8~. Added unmocked contract test in ~test/core/templates/schema-template-contract.test.ts~. No ~src/~ or ~skill-templates.ts~ edits required. Verified: ~pnpm run build~ (exit 0), ~pnpm exec tsc --noEmit~ (exit 0), vitest 6/6 files 57/57 tests passed (~schema-template-contract~, ~emacs-task-states-parity~, ~org-schema-markup-instructions~, ~review-template-guidance~, ~task-tree-and-cli-slimming~, ~org-emphasis~), and ~node bin/tspec.js change validate --all --strict --no-cache~ (32/32 passed).
 ** TODO CLI 增加 submit/accept/reject 并删除 task done
 :PROPERTIES:
 :ID: 3ac45327-ecd2-46b3-a53a-cbb399652e52
