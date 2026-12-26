@@ -1,4 +1,4 @@
-#+OPENSPEC_TASK_MODEL: leaf-v1
+#+TSPEC_TASK_MODEL: leaf-v1
 #+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED
 
 * DONE Spike: graph layout
@@ -11,11 +11,13 @@ Compare a few real task lists before committing to a layout.
 :ID: demo-collect
 :END:
 Gather a handful of small task lists to compare layouts.
-*** Acceptance Criteria
+*** Criteria
 - Record at least three reference graphs.
-*** Evidence
+*** Evidences
 **** [PASS] 2026-01-08T09:00:00.000Z Collected reference graphs
 :PROPERTIES:
+:ID: 11111111-1111-4111-8111-111111111111
+:SLUG: collected-reference-graphs
 :RESULT: pass
 :CRITERIA_SHA256: 6910cedb2b1d3bc716d3a5581d16909403eb8ac148e7845e275106bb91d033fb
 :RECORDED_AT: 2026-01-08T09:00:00.000Z
@@ -27,11 +29,13 @@ Three reference graphs stored in a scratch directory for comparison.
 :DEPENDS_ON: demo-collect
 :END:
 Turn the comparison into the column and row spacing the renderer uses.
-*** Acceptance Criteria
+*** Criteria
 - Measure column and row spacing in pixels.
-*** Evidence
+*** Evidences
 **** [PASS] 2026-01-08T10:30:00.000Z Measured layout spacing
 :PROPERTIES:
+:ID: 22222222-2222-4222-8222-222222222222
+:SLUG: measured-layout-spacing
 :RESULT: pass
 :CRITERIA_SHA256: 00edb0b9794011a78f314fe02f85f4be60edf278e2b95b21ab6d7ccad460847a
 :RECORDED_AT: 2026-01-08T10:30:00.000Z
@@ -48,11 +52,13 @@ Draw the graph, expose it on the command line, and drop what the release does no
 :DEPENDS_ON: demo-measure
 :END:
 Play the recorded completion order back over the finished layout.
-*** Acceptance Criteria
+*** Criteria
 - Render one animated frame per leaf.
-*** Evidence
+*** Evidences
 **** [PASS] 2026-01-08T14:00:00.000Z Animated the SVG assembler
 :PROPERTIES:
+:ID: 33333333-3333-4333-8333-333333333333
+:SLUG: animated-svg-assembler
 :RESULT: pass
 :CRITERIA_SHA256: 740433c9e33776df386f159b35c8ae6f95ae7c15869bbe69fa88ee38701aea88
 :RECORDED_AT: 2026-01-08T14:00:00.000Z
