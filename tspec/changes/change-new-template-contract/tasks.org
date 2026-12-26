@@ -47,7 +47,7 @@ Independently verified by verify-auditor on HEAD 07d3f64a: cited commits 018002c
 :RECORDER: verify-auditor
 :END:
 Accepted by verify-auditor after independent verification.
-* VERIFY 生成目标 schema 的真实模板
+* DONE 生成目标 schema 的真实模板
 :PROPERTIES:
 :ID: 3c789866-2af7-4209-8413-5c88e6a23c3d
 :HANDLE: generate-real-schema-template
@@ -67,6 +67,25 @@ Accepted by verify-auditor after independent verification.
 :RECORDED_AT: 2026-12-26T15:33:06.886Z
 :END:
 Tightened parseRequestedArtifacts (reject empty/trailing-comma entries), resolved schemaDir by normalized schema name, preserved concrete specs generates filenames with containment checks, used lstat without swallowing non-ENOENT errors, and validated requested artifact IDs against target schema before clarification return in src/commands/workflow/new-change.ts. Added 11 unmocked CLI integration tests in test/commands/artifact-workflow.test.ts covering spec-driven-org and spec-driven real template generation without prefilled completion, zero-write --artifacts without --clarified, custom schema dir and concrete specs filename with Windows separators, empty/unknown/absent artifacts, existing artifact and dangling symlink rejection preserving originals, missing later template, escaping template path, and non-specs glob rejection. Verified pnpm run build, pnpm exec tsc --noEmit, pnpm exec eslint src/commands/workflow/new-change.ts, test/commands/artifact-workflow.test.ts (104/104), test/core/templates/schema-template-contract.test.ts, test/commands/schema.test.ts, test/cli/command-definitions.test.ts, test/commands/legacy-groups-removed.test.ts (167/167 across all 5 suites after fixing 2 expected boundary messages), and node bin/tspec.js change validate --all --strict (32/32).
+*** [PASS] 2026-12-26T15:35:37.011Z Independent verification PASS on 64d09c9f (590f8f1d)
+:PROPERTIES:
+:ID: 97cdc9a5-c628-464b-991d-6b24c2187193
+:SLUG: record-2
+:RESULT: pass
+:CRITERIA_SHA256: 635f75298257a6bc76dd1d9a42cea64115eabb4c99568cdebeea9bb729c01231
+:RECORDED_AT: 2026-12-26T15:35:37.011Z
+:END:
+Independently verified by template-verifier on HEAD 64d09c9f (merging 590f8f1d) against Criteria of leaf 3c789866 and spec scenarios (生成真实模板, 已存在 artifact 或模板缺失时拒绝, zero-write --artifacts when --clarified is omitted). Reviewed src/commands/workflow/new-change.ts and test/commands/artifact-workflow.test.ts: parseRequestedArtifacts rejects empty/unknown entries; requested artifact IDs are validated against target schema before the zero-write clarification return; schemaDir is resolved by normalized schema name; concrete specs generates filenames are preserved with containment checks; lstat checks existing outputs without swallowing non-ENOENT errors; missing templates and escaping paths fail before createChange. Checks passed: pnpm run build, pnpm exec tsc --noEmit, pnpm exec eslint src/commands/workflow/new-change.ts, vitest 5/5 suites 167/167 tests (artifact-workflow 104/104, schema-template-contract 4/4, schema 44/44, command-definitions 9/9, legacy-groups-removed 6/6), and node bin/tspec.js change validate --all --strict (32/32).
+*** [PASS] 2026-12-26T15:35:37.831Z Accepted by template-verifier
+:PROPERTIES:
+:ID: 1b8e2025-0cc5-43b3-bbeb-ca082b31f8f5
+:SLUG: record-3
+:RESULT: pass
+:CRITERIA_SHA256: 635f75298257a6bc76dd1d9a42cea64115eabb4c99568cdebeea9bb729c01231
+:RECORDED_AT: 2026-12-26T15:35:37.831Z
+:RECORDER: template-verifier
+:END:
+Accepted by template-verifier after independent verification.
 * TODO 校验生命周期与失败原子性
 :PROPERTIES:
 :ID: 89895c83-4aa5-4b90-a317-f73660053373
