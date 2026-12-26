@@ -82,7 +82,7 @@ Independent verification by batch-verifier on main 3f2bb0a9 (leaf commit e3d63fa
 :END:
 Accepted by batch-verifier after independent verification.
 
-* VERIFY 实现 FSM 的定向读取
+* DONE 实现 FSM 的定向读取
 :PROPERTIES:
 :ID: 3c7a1d5e-8f2b-4e6c-9a3d-1b4e7c2a5f32
 :HANDLE: fsm-targeted-read
@@ -102,6 +102,25 @@ Accepted by batch-verifier after independent verification.
 :RECORDED_AT: 2026-12-26T15:40:18.163Z
 :END:
 Cleaned indentation and empty available-list formatting ((none)) in src/commands/fsm.ts while keeping zero --full fallback and explicit --state + --event intersection semantics (disjoint valid pair returns empty states/transitions and exit 0). Updated fsm show description in src/cli/index.ts and src/cli/command-definitions/registry.ts to document intersection when both filters are set. Expanded unmocked tests in test/commands/fsm-and-spec-query.test.ts (split by scenario with 30s timeout; 9/9 passed, covering default summary, --state, --event, intersection, shared-event disambiguation, disjoint empty pair, unknown/empty/--full rejection, eventless (none), and zero file mutation) and test/cli-e2e/task-tree-and-cli-slimming.test.ts (10/10 passed in combined run with test/cli/command-definitions.test.ts 9/9 passed). Verified pnpm run build (exit 0), pnpm exec tsc --noEmit (exit 0), eslint on src/commands/fsm.ts src/cli/index.ts src/cli/command-definitions/registry.ts (exit 0), and node bin/tspec.js change validate --all --strict (32/32 passed).
+*** [PASS] 2026-12-26T15:43:16.128Z Independent verifier (fsm-read-verifier) pass on f2f7c43e (02a38f92)
+:PROPERTIES:
+:ID: 401a4a95-1bbd-4495-81f3-2908e2ddb385
+:SLUG: record-2
+:RESULT: pass
+:CRITERIA_SHA256: 5cf7ec6607ee42b4d90692697d1a9c3fe9b3f4ba82c6c9f18543736aae5bd569
+:RECORDED_AT: 2026-12-26T15:43:16.128Z
+:END:
+Independent verification by fsm-read-verifier on HEAD f2f7c43e9ee503017a35db94529861cea18d5458 (commit 02a38f92 merged via 0243d127). Reviewed src/commands/fsm.ts, src/cli/index.ts, src/cli/command-definitions/registry.ts, test/commands/fsm-and-spec-query.test.ts, and test/cli-e2e/task-tree-and-cli-slimming.test.ts against every Criterion, proposal.org, and design.org (no specs/ delta directory exists for cli-output-projection in tspec/changes/remove-full-flags/ or tspec/specs/). Confirmed zero --full fallback on fsm show (registry.ts retains --full only on automation show), explicit --state and --event intersection semantics (disjoint valid pair returns empty states/transitions and exit 0), (none) formatting for empty available lists, and zero mocks across the three test files. Verified: pnpm run build exit 0, pnpm exec tsc --noEmit exit 0, eslint on src/commands/fsm.ts src/cli/index.ts src/cli/command-definitions/registry.ts exit 0, vitest 3/3 files 28/28 tests passed (command-definitions 9/9, fsm-and-spec-query 9/9, task-tree-and-cli-slimming 10/10), and node bin/tspec.js change validate --all --strict (32/32 passed).
+*** [PASS] 2026-12-26T15:43:29.492Z Accepted by fsm-read-verifier
+:PROPERTIES:
+:ID: 7638dfc1-55c0-4339-b988-85287c9edaee
+:SLUG: record-3
+:RESULT: pass
+:CRITERIA_SHA256: 5cf7ec6607ee42b4d90692697d1a9c3fe9b3f4ba82c6c9f18543736aae5bd569
+:RECORDED_AT: 2026-12-26T15:43:29.492Z
+:RECORDER: fsm-read-verifier
+:END:
+Accepted by fsm-read-verifier after independent verification.
 
 * TODO 实现任务具名字段投影
 :PROPERTIES:
