@@ -19,6 +19,17 @@ it('reads Org tasks from a nested working directory without changing the Markdow
     await fs.mkdir(nested, { recursive: true });
     const markdown = (await run(['change', 'new', 'markdown-change', '--clarified', '--schema', 'spec-driven'], root)).change;
     const org = (await run(['change', 'new', 'org-change', '--clarified', '--schema', 'spec-driven-org'], root)).change;
+    await fs.writeFile(
+      org.metadataPath,
+      [
+        'schema: spec-driven-org',
+        'id: 11111111-1111-4111-8111-111111111111',
+        'slug: org-change',
+        'state: active',
+        'created: 2026-12-03',
+        '',
+      ].join('\n')
+    );
     const markdownTasks = path.join(markdown.path, 'tasks.md');
     await fs.writeFile(markdownTasks, '- [ ] Markdown task\n');
     const orgTasks = path.join(org.path, 'tasks.org');
@@ -29,10 +40,12 @@ it('reads Org tasks from a nested working directory without changing the Markdow
       '* TODO Deployment',
       ':PROPERTIES:',
       ':ID: deploy',
+      ':HANDLE: deploy',
       ':END:',
       '** DONE Setup',
       ':PROPERTIES:',
       ':ID: setup',
+      ':HANDLE: setup',
       ':END:',
       '*** Criteria',
       'Done.',
@@ -49,6 +62,7 @@ it('reads Org tasks from a nested working directory without changing the Markdow
       '** TODO Validate',
       ':PROPERTIES:',
       ':ID: validate',
+      ':HANDLE: validate',
       ':DEPENDS_ON: setup',
       ':END:',
       'Check ~state~.',
@@ -68,20 +82,22 @@ it('reads Org tasks from a nested working directory without changing the Markdow
     expect(
       flattenTree(summary.nodes).map(({ handle, shortId, state }) => [handle, shortId, state])
     ).toEqual([
-      ['1', 'deploy', 'TODO'],
-      ['1.1', 'setup', 'DONE'],
-      ['1.2', 'validate', 'TODO'],
+      ['deploy', 'deploy', 'TODO'],
+      ['setup', 'setup', 'DONE'],
+      ['validate', 'validate', 'TODO'],
     ]);
     const sourcePath = await fs.realpath(orgTasks);
     expect((await run(['task', 'show', 'id:validate', ...target])).task).toMatchObject({
       id: 'validate',
       sourcePath,
-      line: 24,
+      line: 26,
       description: 'Check ~state~.',
       criteria: 'The state is retained.',
     });
-    const next = (await run(['task', 'next', ...target])).next;
-    expect(next).toMatchObject({ state: 'ready', id: 'validate' });
+    const groups = (await run(['task', 'next', ...target])).groups;
+    expect(groups).toEqual([
+      { change: 'org-change', tasks: [{ task: 'validate', title: 'Validate' }] },
+    ]);
     expect((await run(['instructions', 'apply', ...target, '--detail', 'state'])).detail.value).toBe('ready');
     expect((await run(['instructions', 'apply', ...target, '--detail', 'next'])).detail.value).toMatchObject({
       state: 'ready',

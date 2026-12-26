@@ -98,10 +98,10 @@ describe('tspec decide and unified single-line next hints', () => {
     ] = await Promise.all([
       runTspec(['status', '--change', 'demo-change', '--json'], tempDir),
       runTspec(['status', '--change', 'demo-change'], tempDir),
-      runTspec(['show', 'demo-change', '--type', 'change', '--json'], tempDir),
-      runTspec(['show', 'demo-change', '--type', 'change'], tempDir),
-      runTspec(['list', '--json'], tempDir),
-      runTspec(['list'], tempDir),
+      runTspec(['change', 'show', 'demo-change', '--json'], tempDir),
+      runTspec(['change', 'show', 'demo-change'], tempDir),
+      runTspec(['change', 'list', '--json'], tempDir),
+      runTspec(['change', 'list'], tempDir),
       runTspec(['instructions', 'proposal', '--change', 'demo-change', '--json'], tempDir),
       runTspec(['instructions', 'apply', '--change', 'demo-change', '--json'], tempDir),
       runTspec(['instructions', 'archive', '--change', 'demo-change', '--json'], tempDir),
@@ -259,7 +259,7 @@ describe('tspec decide and unified single-line next hints', () => {
     expect(payload.next).not.toContain('\n');
 
     expect(proposalText.status, proposalText.stderr).toBe(0);
-    expect(proposalText.stdout.trim().split('\n').at(-1)).toBe(`Next: ${payload.next}`);
+    expect(proposalText.stdout.trim()).toBe(payload.hint);
 
     expect(archiveInstr.status, archiveInstr.stderr).toBe(0);
     expect(JSON.parse(archiveInstr.stdout).next).toBe(payload.next);
