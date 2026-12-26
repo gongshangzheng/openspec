@@ -13,15 +13,33 @@ import {
 import { parseResearchOrgDocument, type ResearchOrgDocument } from '../core/research/org-entity-model.js';
 import { StoreError } from '../core/store/errors.js';
 import { formatReasoningDiagnostics, queryReasoningDiagnostics } from '../core/research/reasoning-diagnostics.js';
+import {
+  formatResearchQueryDiagnostic,
+  queryResearchEntities,
+  type ResearchQueryResult,
+} from '../core/research/query-guidance.js';
 import { resolveRootForCommand } from '../core/root-selection.js';
-import { researchDiagnosticsNullShape, type ResearchDiagnosticsOptions } from '../cli/commands/research.js';
+import {
+  researchDiagnosticsNullShape,
+  researchQueryNullShape,
+  type ResearchDiagnosticsOptions,
+  type ResearchQueryOptions,
+} from '../cli/commands/research.js';
 
-export async function researchDiagnosticsCommand(options: ResearchDiagnosticsOptions): Promise<void> {
+interface EnabledResearchContext {
+  documents: readonly ResearchOrgDocument[];
+  events: ReasoningEvent[];
+}
+
+async function loadEnabledResearchContext(
+  options: { store?: string; cwd?: string; json?: boolean },
+  failurePayload: Record<string, unknown>
+): Promise<EnabledResearchContext | null> {
   const root = await resolveRootForCommand(
     { store: options.store, cwd: options.cwd },
-    { json: options.json, failurePayload: researchDiagnosticsNullShape() }
+    { json: options.json, failurePayload }
   );
-  if (root === null) return;
+  if (root === null) return null;
 
   const projectConfig = readProjectConfig(root.path);
   const enablement = resolveResearchEnablement({ projectRoot: root.path, projectConfig });
@@ -33,9 +51,16 @@ export async function researchDiagnosticsCommand(options: ResearchDiagnosticsOpt
     });
   }
 
-  const researchRoot = enablement.researchRoot;
-  const documents = readResearchDocuments(researchRoot);
-  const events = readEvents(researchRoot);
+  return {
+    documents: readResearchDocuments(enablement.researchRoot),
+    events: readEvents(enablement.researchRoot),
+  };
+}
+
+export async function researchDiagnosticsCommand(options: ResearchDiagnosticsOptions): Promise<void> {
+  const loaded = await loadEnabledResearchContext(options, researchDiagnosticsNullShape());
+  if (loaded === null) return;
+  const { documents, events } = loaded;
   const result = queryReasoningDiagnostics({
     documents,
     events,
@@ -61,6 +86,71 @@ export async function researchDiagnosticsCommand(options: ResearchDiagnosticsOpt
     return;
   }
   console.log(formatReasoningDiagnostics(result));
+}
+
+export async function researchQueryCommand(options: ResearchQueryOptions): Promise<void> {
+  const loaded = await loadEnabledResearchContext(options, researchQueryNullShape());
+  if (loaded === null) return;
+
+  const result = queryResearchEntities({
+    documents: loaded.documents,
+    events: loaded.events,
+    viewer_readers: options.viewer ?? [],
+    query: {
+      domain_id: options.domain,
+      ...(options.entity === undefined ? {} : { entity_uuid: options.entity }),
+      ...(options.type === undefined ? {} : { entity_type: options.type }),
+      ...(options.state === undefined ? {} : { state: options.state }),
+      ...(options.scope === undefined ? {} : { scope: options.scope }),
+      ...(options.version === undefined ? {} : { version: options.version }),
+      ...(options.expand === undefined ? {} : { expand: options.expand }),
+    },
+  });
+
+  if (options.json) {
+    console.log(JSON.stringify(result, null, 2));
+    return;
+  }
+  console.log(formatResearchQueryResult(result));
+}
+
+function formatResearchQueryResult(result: ResearchQueryResult): string {
+  const lines: string[] = [];
+  for (const entity of result.entities) {
+    lines.push(
+      [
+        `entity ${entity.entity_uuid}`,
+        `type=${entity.entity_type}`,
+        `domain=${entity.domain_id}`,
+        entity.state === undefined ? undefined : `state=${entity.state}`,
+        entity.version === undefined ? undefined : `version=${entity.version}`,
+        `scope=${entity.scope.join(',')}`,
+        `validity=${entity.validity.status}`,
+      ]
+        .filter((part): part is string => part !== undefined)
+        .join(' ')
+    );
+  }
+  for (const expansion of result.expansions) {
+    lines.push(
+      `expand ${expansion.dimension} entity=${expansion.entity_uuid} relations=${expansion.relations.length} linked=${expansion.linked.length} tasks=${expansion.tasks.length}`
+    );
+    for (const relation of expansion.relations) {
+      lines.push(
+        `  relation ${relation.relation_uuid} ${relation.relation_kind} ${relation.source_uuid} -> ${relation.target_uuid} (${relation.target_type})`
+      );
+    }
+    for (const link of expansion.linked) {
+      lines.push(`  linked ${link.target_kind} ${link.target} valid=${link.valid}`);
+    }
+    for (const task of expansion.tasks) {
+      lines.push(`  task ${task.task_id} state=${task.state}`);
+    }
+  }
+  for (const entry of result.diagnostics) {
+    lines.push(formatResearchQueryDiagnostic(entry));
+  }
+  return lines.join('\n');
 }
 
 function readResearchDocuments(
