@@ -58,7 +58,7 @@ describe('org-task-graph-store', () => {
     return [
       '#+TITLE: Tasks',
       '#+STARTUP: num',
-      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '',
       '* TODO Parent Scope',
@@ -182,7 +182,7 @@ describe('org-task-graph-store', () => {
     expect(json1).toBe(json2);
 
     expect(graph1.formatVersion).toBe(ORG_TASK_GRAPH_FORMAT_VERSION);
-    expect(graph1.taskModel).toBe('leaf-v1');
+    expect(graph1.taskModel).toBe('workflow-v1');
     expect(graph1.sourcePath).toBe('tasks.org');
     expect(graph1.sourceSha256).toBe(sha);
     expect(graph1.summary).toEqual({
@@ -248,7 +248,7 @@ describe('org-task-graph-store', () => {
 
   it('caches only in the OS cache directory scoped by canonical path and sourceSha256, never writing repo graph or view files', async () => {
     const base = [
-      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* TODO AlphaTask',
       ':PROPERTIES:',
@@ -418,7 +418,7 @@ describe('org-task-graph-store', () => {
     });
     expect(await fs.readdir(changeDir)).toEqual([]);
 
-    const initial = '#+TSPEC_TASK_MODEL: leaf-v1\n* TODO First\n:PROPERTIES:\n:ID: t1\n:END:\n';
+    const initial = '#+TSPEC_TASK_MODEL: workflow-v1\n* TODO First\n:PROPERTIES:\n:ID: t1\n:END:\n';
     await fs.writeFile(sourcePath, initial, 'utf-8');
 
     // Simulated publish failure during refresh returns rebuilt graph cleanly with no warning noise.
@@ -462,7 +462,7 @@ describe('org-task-graph-store', () => {
     async () => {
       await fs.writeFile(
         sourcePath,
-        '#+TSPEC_TASK_MODEL: leaf-v1\n* TODO One\n:PROPERTIES:\n:ID: t1\n:END:\n* TODO Two\n:PROPERTIES:\n:ID: t2\n:END:\n',
+        '#+TSPEC_TASK_MODEL: workflow-v1\n* TODO One\n:PROPERTIES:\n:ID: t1\n:END:\n* TODO Two\n:PROPERTIES:\n:ID: t2\n:END:\n',
         'utf-8'
       );
 
@@ -500,11 +500,11 @@ describe('org-task-graph-store', () => {
 
   it('enforces change-directory path confinement, ignores legacy in-repo task-graph.json, and supports two-phase stage/cleanup/publish in OS cache', async () => {
     const outsideSource = path.join(tempRoot, 'outside.org');
-    await fs.writeFile(outsideSource, '#+TSPEC_TASK_MODEL: leaf-v1\n', 'utf-8');
+    await fs.writeFile(outsideSource, '#+TSPEC_TASK_MODEL: workflow-v1\n', 'utf-8');
     expect(() => resolveOrgTaskGraphPaths(changeDir, outsideSource)).toThrow(/outside/i);
     expect(() => resolveOrgTaskGraphPaths(changeDir, '../outside.org')).toThrow(/outside/i);
 
-    const validRaw = '#+TSPEC_TASK_MODEL: leaf-v1\n* TODO Staged\n:PROPERTIES:\n:ID: s1\n:END:\n';
+    const validRaw = '#+TSPEC_TASK_MODEL: workflow-v1\n* TODO Staged\n:PROPERTIES:\n:ID: s1\n:END:\n';
     await fs.writeFile(sourcePath, validRaw, 'utf-8');
     const sha = computeOrgTaskSourceSha256(await fs.readFile(sourcePath));
 
@@ -550,7 +550,7 @@ describe('org-task-graph-store', () => {
   it('persists VERIFY leaves with a DOING parent and rejects unknown graph states', async () => {
     const source = [
       '#+TITLE: Tasks',
-      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
       '#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED',
       '* TODO Group',
       ':PROPERTIES:',

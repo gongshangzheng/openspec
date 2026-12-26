@@ -15,7 +15,7 @@ describe('task graph --max-nodes applies to every output format', () => {
     await fs.mkdir(changeDir, { recursive: true });
     await fs.writeFile(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven-org\n');
     await fs.writeFile(path.join(changeDir, 'tasks.org'), [
-      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+OPENSPEC_TASK_MODEL: workflow-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* TODO Parent', ':PROPERTIES:', ':ID: p', ':END:',
       '** TODO First Leaf', ':PROPERTIES:', ':ID: first', ':END:',

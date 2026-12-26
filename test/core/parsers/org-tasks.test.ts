@@ -20,7 +20,7 @@ import {
   readOrgTasks,
 } from '../../../src/core/parsers/org-tasks.js';
 
-const MODEL_HEADER = '#+TSPEC_TASK_MODEL: leaf-v1';
+const MODEL_HEADER = '#+TSPEC_TASK_MODEL: workflow-v1';
 
 const CRITERIA_UUID_1 = '11111111-1111-4111-8111-111111111111';
 const CRITERIA_UUID_2 = '22222222-2222-4222-8222-222222222222';
@@ -32,49 +32,49 @@ const task = (id: string, state = 'TODO', dependencies?: string) => [
   ...(dependencies ? [`:DEPENDS_ON: ${dependencies}`] : []), ':END:',
 ].join('\n');
 
-it('accepts unique leaf-v1 declaration with BOM, CRLF, whitespace, case-insensitive directive, and empty plan', () => {
-  const bomCrlf = `\uFEFF  #+tspec_task_model:   leaf-v1   \r\n* TODO First\r\n:PROPERTIES:\r\n:ID: t1\r\n:END:\r\n`;
+it('accepts unique workflow-v1 declaration with BOM, CRLF, whitespace, case-insensitive directive, and empty plan', () => {
+  const bomCrlf = `\uFEFF  #+tspec_task_model:   workflow-v1   \r\n* TODO First\r\n:PROPERTIES:\r\n:ID: t1\r\n:END:\r\n`;
   const parsed = parseOrgTasksDocument(bomCrlf, 'tasks.org');
-  expect(parsed.taskModel).toBe('leaf-v1');
+  expect(parsed.taskModel).toBe('workflow-v1');
   expect(parsed.hasBom).toBe(true);
   expect(parsed.eol).toBe('\r\n');
   expect(parsed.tasks).toHaveLength(1);
 
   const emptyLeaf = parseOrgTasksDocument(`${MODEL_HEADER}\n#+TITLE: Empty\n`, 'empty.org');
-  expect(emptyLeaf.taskModel).toBe('leaf-v1');
+  expect(emptyLeaf.taskModel).toBe('workflow-v1');
   expect(emptyLeaf.tasks).toEqual([]);
 });
 
 it('rejects missing model declarations at line 1', () => {
   expect(() => parseOrgTasksDocument('', 'empty.org')).toThrow(
-    'empty.org:1: missing #+TSPEC_TASK_MODEL: leaf-v1 declaration'
+    'empty.org:1: missing #+TSPEC_TASK_MODEL: workflow-v1 declaration'
   );
   expect(() => parseOrgTasksDocument('* TODO Task\n:PROPERTIES:\n:ID: t1\n:END:\n', 'native.org')).toThrow(
-    'native.org:1: missing #+TSPEC_TASK_MODEL: leaf-v1 declaration'
+    'native.org:1: missing #+TSPEC_TASK_MODEL: workflow-v1 declaration'
   );
   expect(() => parseOrgTasksDocument('* TODO Task\n:PROPERTIES:\n:TASK_ID: 1.1\n:END:\n', 'legacy.org')).toThrow(
-    'legacy.org:1: missing #+TSPEC_TASK_MODEL: leaf-v1 declaration'
+    'legacy.org:1: missing #+TSPEC_TASK_MODEL: workflow-v1 declaration'
   );
 });
 
 it('rejects unknown or empty model declarations with source line diagnostics', () => {
   expect(() => parseOrgTasksDocument('#+TSPEC_TASK_MODEL: legacy\n', 'tasks.org')).toThrow(
-    "tasks.org:1: unsupported #+TSPEC_TASK_MODEL value 'legacy' (expected 'leaf-v1' or 'workflow-v1')"
+    "tasks.org:1: unsupported #+TSPEC_TASK_MODEL value 'legacy' (expected 'workflow-v1')"
   );
   expect(() => parseOrgTasksDocument('#+TITLE: Tasks\n#+TSPEC_TASK_MODEL: leaf-v2\n', 'tasks.org')).toThrow(
-    "tasks.org:2: unsupported #+TSPEC_TASK_MODEL value 'leaf-v2' (expected 'leaf-v1' or 'workflow-v1')"
+    "tasks.org:2: unsupported #+TSPEC_TASK_MODEL value 'leaf-v2' (expected 'workflow-v1')"
   );
-  expect(() => parseOrgTasksDocument('#+TSPEC_TASK_MODEL: LEAF-V1\n', 'tasks.org')).toThrow(
-    "tasks.org:1: unsupported #+TSPEC_TASK_MODEL value 'LEAF-V1' (expected 'leaf-v1' or 'workflow-v1')"
+  expect(() => parseOrgTasksDocument('#+TSPEC_TASK_MODEL: WORKFLOW-V2\n', 'tasks.org')).toThrow(
+    "tasks.org:1: unsupported #+TSPEC_TASK_MODEL value 'WORKFLOW-V2' (expected 'workflow-v1')"
   );
   expect(() => parseOrgTasksDocument('#+TSPEC_TASK_MODEL:   \n', 'tasks.org')).toThrow(
-    "tasks.org:1: unsupported #+TSPEC_TASK_MODEL value (empty) (expected 'leaf-v1' or 'workflow-v1')"
+    "tasks.org:1: unsupported #+TSPEC_TASK_MODEL value (empty) (expected 'workflow-v1')"
   );
-  expect(() => parseOrgTasksDocument('#+TSPEC_TASK_MODEL: leaf-v1 extra\n', 'tasks.org')).toThrow(
-    "tasks.org:1: unsupported #+TSPEC_TASK_MODEL value 'leaf-v1 extra' (expected 'leaf-v1' or 'workflow-v1')"
+  expect(() => parseOrgTasksDocument('#+TSPEC_TASK_MODEL: workflow-v1 extra\n', 'tasks.org')).toThrow(
+    "tasks.org:1: unsupported #+TSPEC_TASK_MODEL value 'workflow-v1 extra' (expected 'workflow-v1')"
   );
-  expect(() => parseOrgTasksDocument('#+OPENSPEC_TASK_MODEL: leaf-v1\n', 'tasks.org')).toThrow(
-    'tasks.org:1: legacy #+OPENSPEC_TASK_MODEL directive is not supported; use #+TSPEC_TASK_MODEL: leaf-v1'
+  expect(() => parseOrgTasksDocument('#+OPENSPEC_TASK_MODEL: workflow-v1\n', 'tasks.org')).toThrow(
+    'tasks.org:1: legacy #+OPENSPEC_TASK_MODEL directive is not supported; use #+TSPEC_TASK_MODEL: workflow-v1'
   );
 });
 
@@ -100,7 +100,7 @@ it('ignores model directives inside src blocks, example blocks, and Org comments
     '#+END_SRC',
   ].join('\n');
   expect(() => parseOrgTasksDocument(onlyInSrc, 'src-only.org')).toThrow(
-    'src-only.org:1: missing #+TSPEC_TASK_MODEL: leaf-v1 declaration'
+    'src-only.org:1: missing #+TSPEC_TASK_MODEL: workflow-v1 declaration'
   );
 
   const onlyInLowerExample = [
@@ -109,7 +109,7 @@ it('ignores model directives inside src blocks, example blocks, and Org comments
     '#+end_example',
   ].join('\n');
   expect(() => parseOrgTasksDocument(onlyInLowerExample, 'example-only.org')).toThrow(
-    'example-only.org:1: missing #+TSPEC_TASK_MODEL: leaf-v1 declaration'
+    'example-only.org:1: missing #+TSPEC_TASK_MODEL: workflow-v1 declaration'
   );
 
   const onlyInComment = [
@@ -120,7 +120,7 @@ it('ignores model directives inside src blocks, example blocks, and Org comments
     ':END:',
   ].join('\n');
   expect(() => parseOrgTasksDocument(onlyInComment, 'comment-only.org')).toThrow(
-    'comment-only.org:1: missing #+TSPEC_TASK_MODEL: leaf-v1 declaration'
+    'comment-only.org:1: missing #+TSPEC_TASK_MODEL: workflow-v1 declaration'
   );
 
   const unclosedSrc = [
@@ -129,7 +129,7 @@ it('ignores model directives inside src blocks, example blocks, and Org comments
     '* TODO Never closed',
   ].join('\n');
   expect(() => parseOrgTasksDocument(unclosedSrc, 'unclosed-src.org')).toThrow(
-    'unclosed-src.org:1: missing #+TSPEC_TASK_MODEL: leaf-v1 declaration'
+    'unclosed-src.org:1: missing #+TSPEC_TASK_MODEL: workflow-v1 declaration'
   );
 
   const mismatchedEndInsideSrc = [
@@ -140,7 +140,7 @@ it('ignores model directives inside src blocks, example blocks, and Org comments
     '#+END_SRC',
   ].join('\n');
   expect(() => parseOrgTasksDocument(mismatchedEndInsideSrc, 'mismatched-only.org')).toThrow(
-    'mismatched-only.org:1: missing #+TSPEC_TASK_MODEL: leaf-v1 declaration'
+    'mismatched-only.org:1: missing #+TSPEC_TASK_MODEL: workflow-v1 declaration'
   );
 
   const validWithExamples = [
@@ -160,11 +160,11 @@ it('ignores model directives inside src blocks, example blocks, and Org comments
     '#+end_example',
   ].join('\n');
   const parsed = parseOrgTasksDocument(validWithExamples, 'with-examples.org');
-  expect(parsed.taskModel).toBe('leaf-v1');
+  expect(parsed.taskModel).toBe('workflow-v1');
   expect(parsed.tasks).toHaveLength(1);
 });
 
-it('rejects legacy TASK_ID property even when leaf-v1 is declared', () => {
+it('rejects legacy TASK_ID property even when workflow-v1 is declared', () => {
   const source = [
     MODEL_HEADER,
     '* TODO Legacy task',
@@ -173,7 +173,7 @@ it('rejects legacy TASK_ID property even when leaf-v1 is declared', () => {
     ':END:',
   ].join('\n');
   expect(() => parseOrgTasksDocument(source, 'tasks.org')).toThrow(
-    'tasks.org:2: legacy TASK_ID property is not supported in leaf-v1; use :ID:'
+    'tasks.org:2: legacy TASK_ID property is not supported in workflow-v1; use :ID:'
   );
 });
 
@@ -205,7 +205,7 @@ it('does not modify source text or file bytes when reading valid or invalid docu
     await fs.writeFile(invalidPath, invalidBytes);
     const rawBeforeInvalid = await fs.readFile(invalidPath);
     expect(() => parseOrgTasksDocument(rawBeforeInvalid.toString('utf8'), invalidPath)).toThrow(
-      `${invalidPath}:1: missing #+TSPEC_TASK_MODEL: leaf-v1 declaration`
+      `${invalidPath}:1: missing #+TSPEC_TASK_MODEL: workflow-v1 declaration`
     );
     expect(await fs.readFile(invalidPath)).toEqual(invalidBytes);
   } finally {
@@ -443,7 +443,7 @@ it('rejects nested task headings inside custom sections while allowing evidence 
     '*** DONE Hidden subtask',
   ].join('\n');
   expect(() => readOrgTasks(nestedInCustom, 'tasks.org')).toThrow(
-    "tasks.org:7: nested DONE heading inside non-task heading 'Notes' (line 6) of task 1.2 (line 2) is not allowed; pure grouping layers are not allowed in leaf-v1"
+    "tasks.org:7: nested DONE heading inside non-task heading 'Notes' (line 6) of task 1.2 (line 2) is not allowed; pure grouping layers are not allowed in workflow-v1"
   );
 
   const allowedSrcAndEvidence = [
@@ -489,7 +489,7 @@ it('numbers native tasks by the tree without counting content sections, evidence
   ].join('\n');
   for (const content of [source, '\uFEFF' + source.replaceAll('\n', '\r\n')]) {
     const parsed = parseOrgTasksDocument(content, 'tasks.org');
-    expect(parsed.taskModel).toBe('leaf-v1');
+    expect(parsed.taskModel).toBe('workflow-v1');
     expect(parsed.tasks.map(({ task }) => [task.position, task.id, task.parentId, task.state])).toEqual([
       ['1', 'release', undefined, 'TODO'],
       ['1.1', 'parent', 'release', 'DOING'],
@@ -554,7 +554,7 @@ it('reports the line of a native task hidden inside a content section', () => {
     '** Notes', '*** DOING Hidden', ':PROPERTIES:', ':ID: hidden', ':END:',
   ].join('\n');
   expect(() => readOrgTasks(source, 'tasks.org')).toThrow(
-    "tasks.org:7: nested DOING heading inside non-task heading 'Notes' (line 6) of task parent (line 2) is not allowed; pure grouping layers are not allowed in leaf-v1"
+    "tasks.org:7: nested DOING heading inside non-task heading 'Notes' (line 6) of task parent (line 2) is not allowed; pure grouping layers are not allowed in workflow-v1"
   );
 });
 
@@ -583,7 +583,7 @@ it('exports structural model with BOM, dominant EOL, drawer spans, and raw line 
     ].join('\r\n');
 
   const doc = parseOrgTasksDocument(source, 'tasks.org');
-  expect(doc.taskModel).toBe('leaf-v1');
+  expect(doc.taskModel).toBe('workflow-v1');
   expect(doc.hasBom).toBe(true);
   expect(doc.eol).toBe('\r\n');
   expect(doc.trailingNewline).toBe(false);
@@ -752,7 +752,7 @@ it('rejects root pure grouping headings with source path and line', () => {
     ':END:',
   ].join('\n');
   expect(() => parseOrgTasksDocument(emptyRootGroup, 'tasks.org')).toThrow(
-    "tasks.org:2: pure grouping heading 'Empty phase' is not allowed in leaf-v1; every task-tree level must be a task heading with :ID:"
+    "tasks.org:2: pure grouping heading 'Empty phase' is not allowed in workflow-v1; every task-tree level must be a task heading with :ID:"
   );
 
   const wrappingRootGroup = [
@@ -764,7 +764,7 @@ it('rejects root pure grouping headings with source path and line', () => {
     ':END:',
   ].join('\n');
   expect(() => parseOrgTasksDocument(wrappingRootGroup, 'tasks.org')).toThrow(
-    "tasks.org:2: pure grouping heading 'Release' is not allowed in leaf-v1; every task-tree level must be a task heading with :ID:"
+    "tasks.org:2: pure grouping heading 'Release' is not allowed in workflow-v1; every task-tree level must be a task heading with :ID:"
   );
 
   const rootGroupWithId = [
@@ -775,7 +775,7 @@ it('rejects root pure grouping headings with source path and line', () => {
     ':END:',
   ].join('\n');
   expect(() => parseOrgTasksDocument(rootGroupWithId, 'tasks.org')).toThrow(
-    "tasks.org:2: pure grouping heading 'Release phase' is not allowed in leaf-v1; every task-tree level must be a task heading with :ID:"
+    "tasks.org:2: pure grouping heading 'Release phase' is not allowed in workflow-v1; every task-tree level must be a task heading with :ID:"
   );
 });
 
@@ -793,7 +793,7 @@ it('rejects intermediate pure grouping layers inside tasks with exact source lin
     ':END:',
   ].join('\n');
   expect(() => parseOrgTasksDocument(directIntermediateGroup, 'tasks.org')).toThrow(
-    "tasks.org:7: nested TODO heading inside non-task heading 'Phase A' (line 6) of task parent (line 2) is not allowed; pure grouping layers are not allowed in leaf-v1"
+    "tasks.org:7: nested TODO heading inside non-task heading 'Phase A' (line 6) of task parent (line 2) is not allowed; pure grouping layers are not allowed in workflow-v1"
   );
 
   const multiLevelIntermediateGroup = [
@@ -810,7 +810,7 @@ it('rejects intermediate pure grouping layers inside tasks with exact source lin
     ':END:',
   ].join('\n');
   expect(() => parseOrgTasksDocument(multiLevelIntermediateGroup, 'tasks.org')).toThrow(
-    "tasks.org:8: nested TODO heading inside non-task heading 'Subphase B' (line 7) of task parent (line 2) is not allowed; pure grouping layers are not allowed in leaf-v1"
+    "tasks.org:8: nested TODO heading inside non-task heading 'Subphase B' (line 7) of task parent (line 2) is not allowed; pure grouping layers are not allowed in workflow-v1"
   );
 });
 
@@ -1198,7 +1198,7 @@ it('rejects legacy Description headings and Chinese section aliases with unified
       'Legacy content',
     ].join('\n');
     expect(() => parseOrgTasksDocument(legacy, 'tasks.org')).toThrow(
-      `tasks.org:6: legacy section heading '${heading}' in task t-legacy is not supported in leaf-v1; ${expectedHint}`
+      `tasks.org:6: legacy section heading '${heading}' in task t-legacy is not supported in workflow-v1; ${expectedHint}`
     );
   }
 });

@@ -109,7 +109,7 @@ describe('org schema resolution and forked schema generalization', () => {
       path.join(changeDir, 'tasks.org'),
       [
         '#+TITLE: Tasks',
-        '#+TSPEC_TASK_MODEL: leaf-v1',
+        '#+TSPEC_TASK_MODEL: workflow-v1',
         '#+TODO: TODO DOING | DONE CANCELLED',
         '',
         '* TODO Work',

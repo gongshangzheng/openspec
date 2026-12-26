@@ -152,7 +152,7 @@ function writeLeafTasks(changeDir: string, state = 'TODO'): string {
   const tasks = [
     '#+TITLE: Tasks',
     '#+STARTUP: num',
-    '#+TSPEC_TASK_MODEL: leaf-v1',
+    '#+TSPEC_TASK_MODEL: workflow-v1',
     '#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED',
     '',
     `* ${state} Leaf one`,
@@ -380,7 +380,7 @@ describe('Pi extension lifecycle harness', () => {
       [
         '#+TITLE: Tasks',
         '#+STARTUP: num',
-        '#+TSPEC_TASK_MODEL: leaf-v1',
+        '#+TSPEC_TASK_MODEL: workflow-v1',
         '#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED',
         '',
       ].join('\n'),
@@ -402,7 +402,7 @@ describe('Pi extension lifecycle harness', () => {
     expect(stage.message.content).toContain('roleContract');
     expect(stage.message.content).toContain('MUST use Org syntax');
     expect(stage.message.content).toContain('never use Markdown syntax');
-    expect(stage.message.content).toContain('leaf-v1');
+    expect(stage.message.content).toContain('workflow-v1');
   });
 
   it('requires exact unique active change names and never guesses across multiple changes', async () => {
@@ -507,7 +507,7 @@ describe('Pi extension lifecycle harness', () => {
       [
         '#+TITLE: Tasks',
         '#+STARTUP: num',
-        '#+TSPEC_TASK_MODEL: leaf-v1',
+        '#+TSPEC_TASK_MODEL: workflow-v1',
         '#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED',
         '',
         '* TODO Wave A',

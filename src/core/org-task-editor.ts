@@ -23,7 +23,6 @@ import {
   ORG_TASK_CANCELLATION,
   ORG_TASK_HISTORICAL_EVIDENCE,
   ORG_TASK_MODEL_DIRECTIVE,
-  ORG_TASK_MODEL_LEAF_V1,
   ORG_TASK_MODEL_WORKFLOW_V1,
   ORG_TASK_TODO_DIRECTIVE,
   NATIVE_TODO_DIRECTIVE_VALUE,
@@ -1167,7 +1166,7 @@ function trailingBlankLinesCount(lines: OrgLine[], start: number, end: number): 
   return count;
 }
 
-function workflowPropertyUpdates(doc: OrgTasksDocument, mutation: OrgTaskWorkflowMutation): Array<{ key: string; value: string | undefined }> {
+function workflowPropertyUpdates(mutation: OrgTaskWorkflowMutation): Array<{ key: string; value: string | undefined }> {
   const updates = [
     { key: 'KIND', value: mutation.kind },
     { key: 'OPTIONS', value: mutation.options?.join(', ') },
@@ -1180,9 +1179,6 @@ function workflowPropertyUpdates(doc: OrgTasksDocument, mutation: OrgTaskWorkflo
     { key: 'UNTIL', value: mutation.until },
     { key: 'JOIN_MODE', value: mutation.joinMode },
   ].filter((update) => update.value !== undefined);
-  if (updates.length && doc.taskModel !== ORG_TASK_MODEL_WORKFLOW_V1) {
-    throw new OrgTaskEditError('Workflow properties require workflow-v1.', 'workflow_model_required');
-  }
   for (const { key, value } of updates) {
     if (!/^[A-Za-z0-9_-]+$/.test(key) || /[\r\n]/.test(value!)) {
       throw new OrgTaskEditError(`Invalid workflow property ${key}.`, 'invalid_workflow_property');
@@ -1195,7 +1191,7 @@ function applyEdit(
   doc: OrgTasksDocument,
   mutation: EditOrgTaskMutation
 ): { nextLines: OrgLine[]; summary: string; details: Record<string, unknown> } {
-  const workflow = workflowPropertyUpdates(doc, mutation);
+  const workflow = workflowPropertyUpdates(mutation);
   const hasAnyUpdate =
     workflow.length > 0 ||
     mutation.title !== undefined ||
@@ -3100,14 +3096,14 @@ function applyCreate(doc: OrgTasksDocument, mutation: CreateOrgTaskMutation, see
     resources: mutation.resources,
     driver: mutation.driver,
     priority: mutation.priority,
-    workflow: workflowPropertyUpdates(doc, mutation),
+    workflow: workflowPropertyUpdates(mutation),
   });
   let nextLines = replaceLineSpan(doc.lines, insertAt, insertAt, task);
   if (doc.lines.every(({ text }) => !text.trim())) {
     nextLines = [
       makeLine('#+TITLE: Tasks', doc.eol),
       makeLine('#+STARTUP: num', doc.eol),
-      makeLine(`#+${ORG_TASK_MODEL_DIRECTIVE}: ${ORG_TASK_MODEL_LEAF_V1}`, doc.eol),
+      makeLine(`#+${ORG_TASK_MODEL_DIRECTIVE}: ${ORG_TASK_MODEL_WORKFLOW_V1}`, doc.eol),
       makeLine(NATIVE_STATE_DIRECTIVE, doc.eol),
       makeLine('', doc.eol),
       ...task,

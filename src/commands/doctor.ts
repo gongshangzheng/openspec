@@ -67,10 +67,10 @@ function legacyTaskModelFix(declaredValue: string): string {
   if (declaredValue === 'workflow-v1') {
     return `Replace #+OPENSPEC_TASK_MODEL with #+${ORG_TASK_MODEL_DIRECTIVE}: workflow-v1, and set or keep task_model: workflow-v1 in .openspec.yaml.`;
   }
-  if (declaredValue === 'leaf-v1') {
-    return `Replace #+OPENSPEC_TASK_MODEL with #+${ORG_TASK_MODEL_DIRECTIVE}: leaf-v1.`;
+  if (declaredValue === '') {
+    return `Replace #+OPENSPEC_TASK_MODEL with #+${ORG_TASK_MODEL_DIRECTIVE}: <value>; do not keep the legacy directive.`;
   }
-  return `Replace #+OPENSPEC_TASK_MODEL with #+${ORG_TASK_MODEL_DIRECTIVE}: <value>; do not keep the legacy directive.`;
+  return `Replace #+OPENSPEC_TASK_MODEL with #+${ORG_TASK_MODEL_DIRECTIVE}: workflow-v1; do not keep the legacy directive.`;
 }
 
 async function gatherChangeTaskModelReport(
@@ -112,7 +112,7 @@ async function gatherChangeTaskModelReport(
             target: 'tasks',
             path: tasksPath,
             declaredValue: null,
-            fix: `Create ${tasksPath} with a #+${ORG_TASK_MODEL_DIRECTIVE}: leaf-v1 declaration.`,
+            fix: `Create ${tasksPath} with a #+${ORG_TASK_MODEL_DIRECTIVE}: workflow-v1 declaration.`,
           },
         ],
       };

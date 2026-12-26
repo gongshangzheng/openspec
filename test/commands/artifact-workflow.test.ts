@@ -108,7 +108,7 @@ describe('artifact-workflow CLI commands', () => {
     await fs.writeFile(
       path.join(changeDir, 'tasks.org'),
       [
-        '#+TSPEC_TASK_MODEL: leaf-v1',
+        '#+TSPEC_TASK_MODEL: workflow-v1',
         '#+TODO: TODO DOING | DONE CANCELLED',
         '',
         '* TODO Item',
@@ -861,7 +861,7 @@ rules:
     expect(templates.tasks).toBeDefined();
     const tasksTemplate = await fs.readFile(templates.tasks.path, 'utf-8');
     expect(tasksTemplate).toMatch(/^#\+STARTUP: num\r?$/m);
-    expect(tasksTemplate).toMatch(/^#\+TSPEC_TASK_MODEL: leaf-v1\r?$/m);
+    expect(tasksTemplate).toMatch(/^#\+TSPEC_TASK_MODEL: workflow-v1\r?$/m);
     expect(tasksTemplate).toMatch(/^#\+TODO: TODO DOING VERIFY WAITING \| DONE CANCELLED ABORTED\r?$/m);
     expect(tasksTemplate).toMatch(/^\* TODO Deployment\r?$/m);
     expect(tasksTemplate).not.toMatch(/^\*+ Description\r?$/m);
@@ -872,13 +872,13 @@ rules:
     const tasksInstructions = await detail('tasks', ['instruction'], 'org-change');
     expect(tasksInstructions.instruction).toContain('smallest coherent behavior');
     expect(tasksInstructions.instruction).toContain('--preview');
-    expect(tasksInstructions.instruction).toContain('leaf-v1');
+    expect(tasksInstructions.instruction).toContain('workflow-v1');
     expect(tasksInstructions.instruction).not.toContain('plain group');
     expect(tasksInstructions.instruction).not.toContain('TASK_ID');
     await fs.writeFile(path.join(changeDir, 'design.org'), '* Context\nOrg design.\n');
     await fs.writeFile(
       path.join(changeDir, 'tasks.org'),
-      '#+TSPEC_TASK_MODEL: leaf-v1\n#+TODO: TODO DOING | DONE CANCELLED\n* TODO Item\n:PROPERTIES:\n:ID: item-1\n:END:\nDo\n** Criteria\nPass\n'
+      '#+TSPEC_TASK_MODEL: workflow-v1\n#+TODO: TODO DOING | DONE CANCELLED\n* TODO Item\n:PROPERTIES:\n:ID: item-1\n:END:\nDo\n** Criteria\nPass\n'
     );
     const applyInstructions = await detail('apply', ['instruction'], 'org-change');
     expect(applyInstructions.instruction).toContain('tspec task evidence');

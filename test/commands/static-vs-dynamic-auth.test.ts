@@ -13,7 +13,7 @@ import { runCLI } from '../helpers/run-cli.js';
 
 const handleSource = [
   '#+TITLE: Static Versus Dynamic Authorization',
-  '#+TSPEC_TASK_MODEL: leaf-v1',
+  '#+TSPEC_TASK_MODEL: workflow-v1',
   '#+TODO: TODO DOING | DONE CANCELLED',
   '',
   '* TODO Handle Edition',
@@ -36,7 +36,7 @@ const handleSource = [
 
 const roleSource = [
   '#+TITLE: Static Versus Dynamic Authorization',
-  '#+TSPEC_TASK_MODEL: leaf-v1',
+  '#+TSPEC_TASK_MODEL: workflow-v1',
   '#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED',
   '',
   '* TODO Driver Acceptance',

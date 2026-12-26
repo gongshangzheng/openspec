@@ -67,7 +67,7 @@ describe('graph revision protocol', () => {
     await fs.mkdir(dir, { recursive: true });
     await fs.writeFile(path.join(root, 'openspec', 'config.yaml'), 'schema: spec-driven-org\n');
     await fs.writeFile(path.join(dir, '.openspec.yaml'), 'schema: spec-driven-org\n');
-    const manifest = (state: string, dependency = false) => ['#+TITLE: Tasks', '#+OPENSPEC_TASK_MODEL: leaf-v1', '#+TODO: TODO DOING | DONE CANCELLED ABORTED', `* ${state} First`, ':PROPERTIES:', ':ID: first', ...(dependency ? [':DEPENDS_ON: second'] : []), ':END:', '* TODO Second', ':PROPERTIES:', ':ID: second', ':END:', '* TODO Third', ':PROPERTIES:', ':ID: third', ':END:', ''].join('\n');
+    const manifest = (state: string, dependency = false) => ['#+TITLE: Tasks', '#+OPENSPEC_TASK_MODEL: workflow-v1', '#+TODO: TODO DOING | DONE CANCELLED ABORTED', `* ${state} First`, ':PROPERTIES:', ':ID: first', ...(dependency ? [':DEPENDS_ON: second'] : []), ':END:', '* TODO Second', ':PROPERTIES:', ':ID: second', ':END:', '* TODO Third', ':PROPERTIES:', ':ID: third', ':END:', ''].join('\n');
     const file = path.join(dir, 'tasks.org');
     await fs.writeFile(file, manifest('TODO'));
     const server = await startOrgTaskGraphServer({ planningRoot: root, changeNames: ['demo'], initialChange: 'demo', port: 0 });
@@ -120,7 +120,7 @@ describe('graph revision protocol', () => {
     await fs.writeFile(path.join(root, 'openspec', 'config.yaml'), 'schema: spec-driven-org\n');
     await fs.writeFile(path.join(dir, '.openspec.yaml'), 'schema: spec-driven-org\n');
     const file = path.join(dir, 'tasks.org');
-    const manifest = (index: number) => ['#+TITLE: Tasks', '#+OPENSPEC_TASK_MODEL: leaf-v1', `* TODO Task ${index}`, ':PROPERTIES:', ':ID: first', ':END:', ''].join('\n');
+    const manifest = (index: number) => ['#+TITLE: Tasks', '#+OPENSPEC_TASK_MODEL: workflow-v1', `* TODO Task ${index}`, ':PROPERTIES:', ':ID: first', ':END:', ''].join('\n');
     await fs.writeFile(file, manifest(0));
     const server = await startOrgTaskGraphServer({ planningRoot: root, changeNames: ['demo'], initialChange: 'demo', port: 0 });
     cleanup.push(server.close);

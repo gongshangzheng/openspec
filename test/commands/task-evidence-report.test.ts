@@ -17,7 +17,7 @@ let reportDir: string;
 let previousCwd: string;
 
 const source = [
-  '#+OPENSPEC_TASK_MODEL: leaf-v1',
+  '#+OPENSPEC_TASK_MODEL: workflow-v1',
   '#+TODO: TODO DOING | DONE CANCELLED',
   '* TODO Report Target',
   ':PROPERTIES:',

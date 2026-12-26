@@ -556,7 +556,7 @@ export function hasValidOrgTaskCancellation(task: OrgTask): boolean {
 function toOrgTasksDocument(tasks: readonly OrgTask[]): OrgTasksDocument {
   return {
     sourcePath: 'tasks.org',
-    taskModel: 'leaf-v1',
+    taskModel: 'workflow-v1',
     hasBom: false,
     eol: '\n',
     trailingNewline: true,

@@ -23,7 +23,7 @@ it('reads Org tasks from a nested working directory without changing the Markdow
     await fs.writeFile(markdownTasks, '- [ ] Markdown task\n');
     const orgTasks = path.join(org.path, 'tasks.org');
     const content = [
-      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '#+STARTUP: num',
       '* TODO Deployment',

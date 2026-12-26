@@ -1073,7 +1073,7 @@ rules:
           [
             '#+TITLE: Tasks',
             '#+STARTUP: num',
-            '#+TSPEC_TASK_MODEL: leaf-v1',
+            '#+TSPEC_TASK_MODEL: workflow-v1',
             '#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED',
             '',
             '* TODO Implement core behavior',

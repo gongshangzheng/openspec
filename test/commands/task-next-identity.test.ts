@@ -11,7 +11,7 @@ it('reads an explicitly named task through the real CLI', async () => {
     await fs.mkdir(dir, { recursive: true });
     await fs.writeFile(path.join(dir, '.openspec.yaml'), 'schema: spec-driven-org\n');
     await fs.writeFile(path.join(dir, 'tasks.org'), [
-      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
       '* TODO Check audio', ':PROPERTIES:', ':ID: 12345678-aaaa-4000-8000-000000000001', ':HANDLE: check-audio', ':END:',
       '* TODO Check video', ':PROPERTIES:', ':ID: 12345678-bbbb-4000-8000-000000000002', ':HANDLE: check-video', ':END:',
       '* TODO Unmigrated', ':PROPERTIES:', ':ID: 87654321-aaaa-4000-8000-000000000003', ':END:', '',

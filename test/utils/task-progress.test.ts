@@ -23,7 +23,7 @@ it('reads the schema-tracked Org source and never substitutes a Markdown task fi
     await fs.writeFile(path.join(changeDir, 'tasks.md'), '- [x] Not the selected artifact\n');
     const read = () => readOrgTaskProgress(changeDir, projectRoot, 'spec-driven-org');
     expect(await read()).toMatchObject({ sourcePath: expect.stringContaining('tasks.org'), missing: true });
-    await fs.writeFile(sourcePath, '#+TSPEC_TASK_MODEL: leaf-v1\n* TODO Org task\n:PROPERTIES:\n:ID: 3.2\n:END:\n');
+    await fs.writeFile(sourcePath, '#+TSPEC_TASK_MODEL: workflow-v1\n* TODO Org task\n:PROPERTIES:\n:ID: 3.2\n:END:\n');
     expect(await read()).toMatchObject({
       missing: false, total: 1, completed: 0, next: { state: 'ready', taskId: '1', orgId: '3.2' },
     });
@@ -659,7 +659,7 @@ it('counts leaf execution progress in readOrgTaskProgress and getListedTaskProgr
       [
         '#+TITLE: Leaf Tasks',
         '#+STARTUP: num',
-        '#+TSPEC_TASK_MODEL: leaf-v1',
+        '#+TSPEC_TASK_MODEL: workflow-v1',
         '#+TODO: TODO DOING | DONE CANCELLED',
         '',
         '* TODO Parent Scope',
@@ -739,7 +739,7 @@ it('isolates invalid and legacy Org tasks in getListedTaskProgress while readOrg
     await fs.writeFile(path.join(brokenDir, '.openspec.yaml'), 'schema: spec-driven-org\n', 'utf-8');
     await fs.writeFile(
       path.join(brokenDir, 'tasks.org'),
-      '#+TSPEC_TASK_MODEL: leaf-v1\n* TODO Broken task\n',
+      '#+TSPEC_TASK_MODEL: workflow-v1\n* TODO Broken task\n',
       'utf-8'
     );
 
@@ -749,7 +749,7 @@ it('isolates invalid and legacy Org tasks in getListedTaskProgress while readOrg
       completed: 0,
       invalid: {
         path: path.join(legacyDir, 'tasks.org'),
-        message: expect.stringContaining('missing #+TSPEC_TASK_MODEL: leaf-v1 declaration'),
+        message: expect.stringContaining('missing #+TSPEC_TASK_MODEL: workflow-v1 declaration'),
       },
     });
     await expect(readOrgTaskProgress(legacyDir, projectRoot, 'spec-driven-org')).rejects.toBeInstanceOf(

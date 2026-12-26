@@ -4,7 +4,7 @@ import * as path from 'node:path';
 import { promisify } from 'node:util';
 
 const execFileAsync = promisify(execFile);
-const ORG_AUTHORING_GUIDANCE = "**Org syntax for `.org` change documents (mandatory)**\n- All `.org` change documents (`proposal.org`, `design.org`, `tasks.org`, `specs/**/*.org`) MUST use Org syntax (Org headings, property drawers, lists, inline code, source blocks, tables); never use Markdown syntax.\n- Honor the `syntaxHint` returned by `openspec instructions <artifact-id> --change \"<name>\" --json`, follow its `template`, and keep `tasks.org` in the `leaf-v1` Org model.";
+const ORG_AUTHORING_GUIDANCE = "**Org syntax for `.org` change documents (mandatory)**\n- All `.org` change documents (`proposal.org`, `design.org`, `tasks.org`, `specs/**/*.org`) MUST use Org syntax (Org headings, property drawers, lists, inline code, source blocks, tables); never use Markdown syntax.\n- Honor the `syntaxHint` returned by `openspec instructions <artifact-id> --change \"<name>\" --json`, follow its `template`, and keep `tasks.org` in the `workflow-v1` Org model.";
 
 export interface PiToolContent {
   type: 'text';

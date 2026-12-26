@@ -43,7 +43,7 @@ describe('ListCommand', () => {
       await fs.writeFile(path.join(dir, 'tasks.md'), '- [x] Markdown task\n');
     }
     const orgText = [
-      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* DONE First',
       ':PROPERTIES:',
@@ -726,7 +726,7 @@ Regular text that should be ignored
       await fs.writeFile(
         path.join(validDir, 'tasks.org'),
         [
-          '#+TSPEC_TASK_MODEL: leaf-v1',
+          '#+TSPEC_TASK_MODEL: workflow-v1',
           '#+TODO: TODO DOING | DONE CANCELLED',
           '* DONE Verified Task',
           ':PROPERTIES:',
@@ -771,7 +771,7 @@ Regular text that should be ignored
           status: 'invalid-tasks',
           invalidTasks: {
             path: expect.stringContaining(path.join('beta-legacy-org', 'tasks.org')),
-            message: expect.stringContaining('missing #+TSPEC_TASK_MODEL: leaf-v1 declaration'),
+            message: expect.stringContaining('missing #+TSPEC_TASK_MODEL: workflow-v1 declaration'),
           },
         },
       ]);
@@ -780,7 +780,7 @@ Regular text that should be ignored
           code: 'invalid_tasks_file',
           name: 'beta-legacy-org',
           path: expect.stringContaining(path.join('beta-legacy-org', 'tasks.org')),
-          message: expect.stringContaining('missing #+TSPEC_TASK_MODEL: leaf-v1 declaration'),
+          message: expect.stringContaining('missing #+TSPEC_TASK_MODEL: workflow-v1 declaration'),
         },
       ]);
 
@@ -792,7 +792,7 @@ Regular text that should be ignored
       expect(listText.stdout).toContain('invalid tasks');
       expect(listText.stdout).toContain('Warning: beta-legacy-org: invalid tasks file:');
       expect(listText.stdout).toContain(path.join('beta-legacy-org', 'tasks.org'));
-      expect(listText.stdout).toContain('missing #+TSPEC_TASK_MODEL: leaf-v1 declaration');
+      expect(listText.stdout).toContain('missing #+TSPEC_TASK_MODEL: workflow-v1 declaration');
 
       const validTaskList = await runCLI(['task', 'tree', '--change', 'alpha-valid-leaf', '--json'], {
         cwd: tempDir,
@@ -809,7 +809,7 @@ Regular text that should be ignored
         // JSON error output escapes Windows path separators; compare unescaped text.
         const combined = (res.stdout + res.stderr).replaceAll('\\\\', '\\');
         expect(combined).toContain(path.join('beta-legacy-org', 'tasks.org'));
-        expect(combined).toContain('missing #+TSPEC_TASK_MODEL: leaf-v1 declaration');
+        expect(combined).toContain('missing #+TSPEC_TASK_MODEL: workflow-v1 declaration');
       }
     }, 60_000);
   });

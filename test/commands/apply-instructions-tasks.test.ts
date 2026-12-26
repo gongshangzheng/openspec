@@ -89,7 +89,7 @@ describe('generateApplyInstructions task list', () => {
     };
     const depTodo = '* TODO Dependency\n:PROPERTIES:\n:ID: dep\n:HANDLE: dep\n:END:';
     const source = [
-      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       verifiedBlock('Completed', 'completed'),
       '* TODO Candidate',
@@ -485,7 +485,7 @@ describe('apply role contracts', () => {
   let tempDir: string;
   let changeDir: string;
   const tasksSource = [
-    '#+TSPEC_TASK_MODEL: leaf-v1',
+    '#+TSPEC_TASK_MODEL: workflow-v1',
     '#+TODO: TODO DOING | DONE CANCELLED',
     '',
     '* TODO Alpha',

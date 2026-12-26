@@ -181,7 +181,7 @@ describe('CLI E2E: archive-native-org-workflow lifecycle', () => {
       path.join(changeDir, 'tasks.org'),
       '\uFEFF' + [
         '#+TITLE: Tasks',
-        '#+OPENSPEC_TASK_MODEL: leaf-v1',
+        '#+OPENSPEC_TASK_MODEL: workflow-v1',
         '#+TODO: TODO DOING | DONE CANCELLED',
         '',
         '* TODO Implementation',
@@ -485,7 +485,7 @@ describe('CLI E2E: archive-native-org-workflow lifecycle', () => {
     );
     await fs.writeFile(
       path.join(lossDir, 'tasks.org'),
-      '#+TITLE: Tasks\n#+OPENSPEC_TASK_MODEL: leaf-v1\n#+TODO: TODO DOING | DONE CANCELLED\n\n* TODO Pending\n:PROPERTIES:\n:ID: t1\n:END:\n** Criteria\nPass.\n',
+      '#+TITLE: Tasks\n#+OPENSPEC_TASK_MODEL: workflow-v1\n#+TODO: TODO DOING | DONE CANCELLED\n\n* TODO Pending\n:PROPERTIES:\n:ID: t1\n:END:\n** Criteria\nPass.\n',
       'utf-8'
     );
 
@@ -512,7 +512,7 @@ describe('CLI E2E: archive-native-org-workflow lifecycle', () => {
     );
     await fs.writeFile(
       path.join(bypassDir, 'tasks.org'),
-      '#+TITLE: Tasks\n#+OPENSPEC_TASK_MODEL: leaf-v1\n#+TODO: TODO DOING | DONE CANCELLED\n\n* TODO Still pending\n:PROPERTIES:\n:ID: t1\n:END:\n** Criteria\nDone.\n',
+      '#+TITLE: Tasks\n#+OPENSPEC_TASK_MODEL: workflow-v1\n#+TODO: TODO DOING | DONE CANCELLED\n\n* TODO Still pending\n:PROPERTIES:\n:ID: t1\n:END:\n** Criteria\nDone.\n',
       'utf-8'
     );
     const bypassRes = await runCLI(['archive', 'bypass-gate', '--no-validate', '-y'], {
@@ -544,7 +544,7 @@ describe('CLI E2E: archive-native-org-workflow lifecycle', () => {
     );
     await fs.writeFile(
       path.join(retireDir, 'tasks.org'),
-      '#+TITLE: Tasks\n#+OPENSPEC_TASK_MODEL: leaf-v1\n#+TODO: TODO DOING | DONE CANCELLED\n\n* TODO Verify legacy removal\n:PROPERTIES:\n:ID: t1\n:END:\n** Criteria\nDone.\n',
+      '#+TITLE: Tasks\n#+OPENSPEC_TASK_MODEL: workflow-v1\n#+TODO: TODO DOING | DONE CANCELLED\n\n* TODO Verify legacy removal\n:PROPERTIES:\n:ID: t1\n:END:\n** Criteria\nDone.\n',
       'utf-8'
     );
     expect(
@@ -601,7 +601,7 @@ describe('CLI E2E: archive-native-org-workflow lifecycle', () => {
     await fs.writeFile(path.join(changeDir, 'proposal.org'), '* Why\nExercise cancellation and dependency readiness.\n* What Changes\nNo spec changes in this fixture.\n');
     const tasksPath = path.join(changeDir, 'tasks.org');
     await fs.writeFile(tasksPath, [
-      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+OPENSPEC_TASK_MODEL: workflow-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* TODO Optional', ':PROPERTIES:', ':ID: optional', ':END:',
       '* TODO Dependent', ':PROPERTIES:', ':ID: dependent', ':DEPENDS_ON: optional', ':END:', '',
@@ -683,7 +683,7 @@ describe('CLI E2E: archive-native-org-workflow lifecycle', () => {
     expect(mainMd).toContain('### Requirement: Invoice generation');
   });
 
-  it('uses unified leaf execution readiness for task ready and default archive in leaf-v1', async () => {
+  it('uses unified leaf execution readiness for task ready and default archive in workflow-v1', async () => {
     const env = isolatedEnv(path.join(tempRoot, 'home-leaf'));
     const openSpecDir = path.join(tempRoot, 'openspec');
     await fs.mkdir(openSpecDir, { recursive: true });
@@ -708,7 +708,7 @@ describe('CLI E2E: archive-native-org-workflow lifecycle', () => {
       [
         '#+TITLE: Leaf Tasks',
         '#+STARTUP: num',
-        '#+OPENSPEC_TASK_MODEL: leaf-v1',
+        '#+OPENSPEC_TASK_MODEL: workflow-v1',
         '#+TODO: TODO DOING | DONE CANCELLED',
         '',
         '* TODO Parent Scope',
@@ -896,7 +896,7 @@ describe('CLI E2E: archive-native-org-workflow lifecycle', () => {
       [
         '#+TITLE: Pass Parent Tasks',
         '#+STARTUP: num',
-        '#+OPENSPEC_TASK_MODEL: leaf-v1',
+        '#+OPENSPEC_TASK_MODEL: workflow-v1',
         '#+TODO: TODO DOING | DONE CANCELLED',
         '',
         '* TODO Parent Container',
@@ -988,7 +988,7 @@ describe('CLI E2E: archive-native-org-workflow lifecycle', () => {
 
     const localSentinel = [
       '#+TITLE: Local Sentinel Tasks',
-      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+OPENSPEC_TASK_MODEL: workflow-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* TODO Stay Untouched',
       ':PROPERTIES:',
@@ -1036,7 +1036,7 @@ describe('CLI E2E: archive-native-org-workflow lifecycle', () => {
         [
           '#+TITLE: Cross-Platform Gate Tasks',
           '#+STARTUP: num',
-          '#+OPENSPEC_TASK_MODEL: leaf-v1',
+          '#+OPENSPEC_TASK_MODEL: workflow-v1',
           '#+TODO: TODO DOING | DONE CANCELLED',
           '',
           '* TODO Primary Scope',
@@ -1303,7 +1303,7 @@ describe('CLI E2E: archive-native-org-workflow lifecycle', () => {
         [
           '#+TITLE: Abort Gate Tasks',
           '#+STARTUP: num',
-          '#+OPENSPEC_TASK_MODEL: leaf-v1',
+          '#+OPENSPEC_TASK_MODEL: workflow-v1',
           '#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED',
           '',
           '* TODO Delivered branch',

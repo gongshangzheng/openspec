@@ -128,7 +128,7 @@ describe('built-in schema and template contract', () => {
     const tasksTemplate = templates.get('tasks');
     expect(tasksTemplate).toBeDefined();
     const parsedTasks = parseOrgTasksDocument(tasksTemplate!, 'tasks.org');
-    expect(parsedTasks.taskModel).toBe('leaf-v1');
+    expect(parsedTasks.taskModel).toBe('workflow-v1');
     expect(parsedTasks.tasks.length).toBeGreaterThan(0);
     const taskIds = new Set(parsedTasks.tasks.map(entry => entry.task.id));
     for (const entry of parsedTasks.tasks) {

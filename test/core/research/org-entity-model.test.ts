@@ -73,25 +73,25 @@ describe('normal task isolation', () => {
   it('refuses to parse a research file as a task list and drops it from statistics', () => {
     const content = researchDoc(`** EXP 音频注意力层消融实验\n${EXP_BODY}`);
     expect(() => readOrgTasks(content, 'topic.org')).toThrow(/research #\+TYP_TODO: header/);
-    expect(readOrgTasks('#+TSPEC_TASK_MODEL: leaf-v1\n* TODO t1\n:PROPERTIES:\n:ID: t1\n:END:\n', 'tasks.org')).toHaveLength(1);
+    expect(readOrgTasks('#+TSPEC_TASK_MODEL: workflow-v1\n* TODO t1\n:PROPERTIES:\n:ID: t1\n:END:\n', 'tasks.org')).toHaveLength(1);
   });
 
   it('does not parse a normal task file as research records', () => {
-    const normal = '#+TSPEC_TASK_MODEL: leaf-v1\n* TODO t1\n:PROPERTIES:\n:ID: t1\n:END:\n';
+    const normal = '#+TSPEC_TASK_MODEL: workflow-v1\n* TODO t1\n:PROPERTIES:\n:ID: t1\n:END:\n';
     expect(() => parseResearchOrgDocument(normal, 'tasks.org')).toThrow(/must declare #\+TYP_TODO:/);
     expect(readOrgTasks(normal, 'tasks.org')).toHaveLength(1);
   });
 
   it('keeps the shared isolation predicate aligned with the parser header', () => {
     expect(hasResearchTypTodoDeclaration(researchDoc(`** EXP A\n${EXP_BODY}`))).toBe(true);
-    expect(hasResearchTypTodoDeclaration('#+TSPEC_TASK_MODEL: leaf-v1\n* TODO t1\n')).toBe(false);
+    expect(hasResearchTypTodoDeclaration('#+TSPEC_TASK_MODEL: workflow-v1\n* TODO t1\n')).toBe(false);
     expect(hasResearchTypTodoDeclaration('')).toBe(false);
     expect(hasResearchTypTodoDeclaration('#+TYP_TODO: EXP\n')).toBe(true);
   });
 
   it('detects the declaration with BOM, CRLF and leading blanks', () => {
     expect(hasResearchTypTodoDeclaration(`\uFEFF\r\n  #+TYP_TODO: EXP\r\n** EXP A\r\n`)).toBe(true);
-    expect(hasResearchTypTodoDeclaration(`\uFEFF#+TSPEC_TASK_MODEL: leaf-v1\r\n* TODO t1\r\n`)).toBe(false);
+    expect(hasResearchTypTodoDeclaration(`\uFEFF#+TSPEC_TASK_MODEL: workflow-v1\r\n* TODO t1\r\n`)).toBe(false);
     expect(() => readOrgTasks(`\uFEFF#+TYP_TODO: EXP\r\n** EXP A\r\n`, 'topic.org')).toThrow(OrgTaskParseError);
   });
 });

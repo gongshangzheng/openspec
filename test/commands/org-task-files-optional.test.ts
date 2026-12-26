@@ -22,7 +22,7 @@ function tasksSource(filesLine?: string): string {
   return [
     '#+TITLE: Tasks',
     '#+STARTUP: num',
-    '#+TSPEC_TASK_MODEL: leaf-v1',
+    '#+TSPEC_TASK_MODEL: workflow-v1',
     '#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED',
     '',
     '* TODO Ship the change',

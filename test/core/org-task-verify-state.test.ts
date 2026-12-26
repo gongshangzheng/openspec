@@ -11,7 +11,7 @@ import { parseOrgTasksDocument } from '../../src/core/parsers/org-tasks.js';
 
 const HEADER = [
   '#+TITLE: Tasks',
-  '#+TSPEC_TASK_MODEL: leaf-v1',
+  '#+TSPEC_TASK_MODEL: workflow-v1',
   '#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED',
 ];
 

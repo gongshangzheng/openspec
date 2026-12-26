@@ -47,7 +47,7 @@ describe('org-task-editor', () => {
     const sourcePath = path.join(tempDir, 'tasks.org');
     const initial = [
       '#+TITLE: Tasks',
-      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '',
       '* TODO Existing',
@@ -94,7 +94,7 @@ describe('org-task-editor', () => {
   it('creates tasks with canonical direct body prose, parent positions, and unique ID checks', () => {
     const source = [
       '#+STARTUP: num',
-      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '',
       '* TODO Build',
@@ -147,7 +147,7 @@ describe('org-task-editor', () => {
 
   it('writes dispatch declarations on create and rejects invalid declarations without touching disk', async () => {
     const source = [
-      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* TODO Build',
       ':PROPERTIES:',
@@ -208,7 +208,7 @@ describe('org-task-editor', () => {
 
   it('preserves dispatch declarations on edit, updates only named keys, and clears with an empty string', () => {
     const source = [
-      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* TODO Declared',
       ':PROPERTIES:',
@@ -295,7 +295,7 @@ describe('org-task-editor', () => {
 
   it('does not copy dispatch declarations to split children and reports the original declaration as stale', () => {
     const source = [
-      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* TODO Declared leaf',
       ':PROPERTIES:',
@@ -336,7 +336,7 @@ describe('org-task-editor', () => {
     expect(readOrgTasks(siblings.nextContent, 'tasks.org')).toHaveLength(2);
 
     const declaredWithAcceptance = [
-      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* TODO Declared leaf',
       ':PROPERTIES:',
@@ -363,7 +363,7 @@ describe('org-task-editor', () => {
 
   it('writes validated :PRIORITY: on task create, omits it when undeclared, and includes it in previewHash', async () => {
     const source = [
-      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* TODO Existing',
       ':PROPERTIES:',
@@ -423,7 +423,7 @@ describe('org-task-editor', () => {
 
   it('preserves, updates, clears, hashes, and strips :PRIORITY: across edit and split', async () => {
     const source = [
-      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* TODO Parent',
       ':PROPERTIES:',
@@ -554,7 +554,7 @@ describe('org-task-editor', () => {
 
   it('orders start-next and start-runnable by priority and rejects invalid :PRIORITY: before writing', async () => {
     const source = [
-      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* TODO Low leaf',
       ':PROPERTIES:',
@@ -603,7 +603,7 @@ describe('org-task-editor', () => {
       '',
     ].join('\n');
     const source = [
-      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* DONE Original title',
       ':PROPERTIES:',
@@ -650,7 +650,7 @@ describe('org-task-editor', () => {
 
   it('blocks removal of DONE tasks, tasks with evidence, and tasks referenced by DEPENDS_ON', () => {
     const source = [
-      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* DONE Completed',
       ':PROPERTIES:',
@@ -701,7 +701,7 @@ describe('org-task-editor', () => {
 
   it('reorders non-continuous sibling tasks while keeping unselected tasks in place', () => {
     const source = [
-      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* TODO Implementation',
       ':PROPERTIES:',
@@ -748,7 +748,7 @@ describe('org-task-editor', () => {
     const source = [
       '\uFEFF#+TITLE: Tasks',
       '#+STARTUP: num',
-      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '',
       '* TODO ParentA',
@@ -830,7 +830,7 @@ describe('org-task-editor', () => {
 
   it('rejects dependency inversions on create, edit, reorder, and move without rewriting dependencies', () => {
     const source = [
-      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* TODO Base',
       ':PROPERTIES:',
@@ -880,7 +880,7 @@ describe('org-task-editor', () => {
   it('applies tag dependencies only in dependsOn and rejects cycles without writes', async () => {
     const sourcePath = path.join(tempDir, 'dynamic-dependency-cycles.org');
     const source = [
-      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* TODO Ready :ready:',
       ':PROPERTIES:',
@@ -1024,7 +1024,7 @@ describe('org-task-editor', () => {
       ':ID: mixed-a\n:DEPENDS_ON: id:mixed-b, tag:mixed\n:END:'
     );
     const mixedGraph = evaluateOrgTaskExecution(
-      parseOrgTasksDocument(mixedCandidate, sourcePath, { expectedTaskModel: 'leaf-v1' })
+      parseOrgTasksDocument(mixedCandidate, sourcePath, { expectedTaskModel: 'workflow-v1' })
     );
     const mixedCycle = mixedGraph.diagnostics.find((diagnostic) =>
       diagnostic.code === 'dependency_cycle' &&
@@ -1038,7 +1038,7 @@ describe('org-task-editor', () => {
 
   it('encodes literal selector-like dependency IDs unambiguously across create, edit, and split', async () => {
     const source = [
-      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* TODO Literal target',
       ':PROPERTIES:',
@@ -1088,7 +1088,7 @@ describe('org-task-editor', () => {
     expect(await nodeFs.readFile(sourcePath, 'utf-8')).toBe(editPlan.nextContent);
 
     const editDoc = parseOrgTasksDocument(editPlan.nextContent, sourcePath, {
-      expectedTaskModel: 'leaf-v1',
+      expectedTaskModel: 'workflow-v1',
     });
     const editDeclarations = buildOrgTaskDependencyDeclarations(editDoc).declarations.filter(
       (declaration) => declaration.sourceTaskId === 'consumer'
@@ -1147,7 +1147,7 @@ describe('org-task-editor', () => {
     );
     const createOrgId = createPlan.details.orgId as string;
     const createDoc = parseOrgTasksDocument(createPlan.nextContent, createPath, {
-      expectedTaskModel: 'leaf-v1',
+      expectedTaskModel: 'workflow-v1',
     });
     const createDeclarations = buildOrgTaskDependencyDeclarations(createDoc).declarations.filter(
       (declaration) => declaration.sourceTaskId === createOrgId
@@ -1206,7 +1206,7 @@ describe('org-task-editor', () => {
     );
     const splitPartIds = splitApplied.details.newTaskIds as string[];
     const splitDoc = parseOrgTasksDocument(splitApplied.nextContent, splitPath, {
-      expectedTaskModel: 'leaf-v1',
+      expectedTaskModel: 'workflow-v1',
     });
     const splitDeclarations = buildOrgTaskDependencyDeclarations(splitDoc).declarations.filter(
       (declaration) => declaration.sourceTaskId === splitPartIds[0]
@@ -1237,7 +1237,7 @@ describe('org-task-editor', () => {
 
   it('splits plain TODO leaves normally and preserves acceptance identity when criteria or evidence exist', () => {
     const source = [
-      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* TODO Setup',
       ':PROPERTIES:',
@@ -1343,7 +1343,7 @@ describe('org-task-editor', () => {
     const sourcePath = path.join(tempDir, 'tasks.org');
     const lockPath = path.join(tempDir, '.tasks.org.lock');
     const initial = [
-      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* TODO Initial',
       ':PROPERTIES:',
@@ -1389,7 +1389,7 @@ describe('org-task-editor', () => {
     const sourcePath = path.join(tempDir, 'tasks.org');
     const sha = computeCriteriaSha256('Leaf verified')!;
     const content = [
-      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
       '#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED',
       '* DONE Parent P',
       ':PROPERTIES:',
@@ -1448,7 +1448,7 @@ describe('org-task-editor', () => {
     await nodeFs.writeFile(
       cancelledPath,
       [
-        '#+TSPEC_TASK_MODEL: leaf-v1',
+        '#+TSPEC_TASK_MODEL: workflow-v1',
         '#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED',
         '* TODO Parent P',
         ':PROPERTIES:',
@@ -1495,7 +1495,7 @@ describe('org-task-editor', () => {
     await nodeFs.writeFile(
       waitingPath,
       [
-        '#+TSPEC_TASK_MODEL: leaf-v1',
+        '#+TSPEC_TASK_MODEL: workflow-v1',
         '#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED',
         '* TODO Parent P',
         ':PROPERTIES:',
@@ -1544,7 +1544,7 @@ describe('org-task-editor', () => {
     const sourcePath = path.join(tempDir, 'tasks.org');
     const lockPath = path.join(tempDir, '.tasks.org.lock');
     const initial = [
-      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
       '#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED',
       '* TODO Parent P',
       ':PROPERTIES:',
@@ -1596,7 +1596,7 @@ describe('org-task-editor', () => {
       [
         '#+TITLE: Evidence Test',
         '#+STARTUP: num',
-        '#+TSPEC_TASK_MODEL: leaf-v1',
+        '#+TSPEC_TASK_MODEL: workflow-v1',
         '#+TODO: TODO DOING | DONE CANCELLED',
         '',
         '* TODO Group',
@@ -1666,7 +1666,7 @@ describe('org-task-editor', () => {
   it('gates VERIFY submission and acceptance on DOING, entry prerequisites, and an independent recorder, then reopens cleanly', async () => {
     const sourcePath = path.join(tempDir, 'tasks.org');
     const initial = [
-      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* TODO Phase',
       ':PROPERTIES:',
@@ -1776,7 +1776,7 @@ describe('org-task-editor', () => {
     expect(readiness.verifiedDoneCount).toBe(0);
   });
 
-  it('bootstraps Day-0 missing and blank tasks.org with leaf-v1 while rejecting legacy files and protecting previewHash drift', async () => {
+  it('bootstraps Day-0 missing and blank tasks.org with workflow-v1 while rejecting legacy files and protecting previewHash drift', async () => {
     const missingTopLevelPath = path.join(tempDir, 'day0-missing.org');
     const missingPreview = planOrgTaskMutation('', missingTopLevelPath, {
       type: 'create',
@@ -1785,7 +1785,7 @@ describe('org-task-editor', () => {
       description: 'First step',
       criteria: 'Initial check passes',
     });
-    expect(missingPreview.nextContent).toContain('#+TITLE: Tasks\n#+STARTUP: num\n#+TSPEC_TASK_MODEL: leaf-v1\n#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED\n\n* TODO Bootstrap top task\n');
+    expect(missingPreview.nextContent).toContain('#+TITLE: Tasks\n#+STARTUP: num\n#+TSPEC_TASK_MODEL: workflow-v1\n#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED\n\n* TODO Bootstrap top task\n');
     expect(missingPreview.nextContent).toContain('\nFirst step\n** Criteria\nInitial check passes');
     expect(missingPreview.nextContent).not.toContain('** Description');
 
@@ -1813,9 +1813,9 @@ describe('org-task-editor', () => {
       criteria: 'Init passes',
     });
     expect(blankApplied.applied).toBe(true);
-    expect(blankApplied.nextContent.startsWith('\uFEFF#+TITLE: Tasks\r\n#+STARTUP: num\r\n#+TSPEC_TASK_MODEL: leaf-v1\r\n#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED\r\n')).toBe(true);
+    expect(blankApplied.nextContent.startsWith('\uFEFF#+TITLE: Tasks\r\n#+STARTUP: num\r\n#+TSPEC_TASK_MODEL: workflow-v1\r\n#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED\r\n')).toBe(true);
 
-    // Non-blank legacy file without leaf-v1 is still strictly rejected.
+    // Non-blank legacy file without workflow-v1 is still strictly rejected.
     const legacyPath = path.join(tempDir, 'day0-legacy.org');
     const legacyRaw = '* TODO Legacy without directive\n';
     await nodeFs.writeFile(legacyPath, legacyRaw, 'utf-8');
@@ -1825,7 +1825,7 @@ describe('org-task-editor', () => {
         id: '2',
         title: 'Should reject legacy',
       })
-    ).rejects.toThrow(/missing #\+TSPEC_TASK_MODEL: leaf-v1 declaration/);
+    ).rejects.toThrow(/missing #\+TSPEC_TASK_MODEL: workflow-v1 declaration/);
     expect(await nodeFs.readFile(legacyPath, 'utf-8')).toBe(legacyRaw);
 
     // Non-create mutations on missing or blank files still fail cleanly.
@@ -1838,7 +1838,7 @@ describe('org-task-editor', () => {
     ).rejects.toMatchObject({ code: 'ENOENT' });
 
     const headerOnlyPath = path.join(tempDir, 'day0-leaf.org');
-    const emptyLeafHeader = '#+TITLE: Tasks\n#+STARTUP: num\n#+TSPEC_TASK_MODEL: leaf-v1\n#+TODO: TODO DOING | DONE CANCELLED\n';
+    const emptyLeafHeader = '#+TITLE: Tasks\n#+STARTUP: num\n#+TSPEC_TASK_MODEL: workflow-v1\n#+TODO: TODO DOING | DONE CANCELLED\n';
     await nodeFs.writeFile(headerOnlyPath, emptyLeafHeader, 'utf-8');
     const topPreview = planOrgTaskMutation(emptyLeafHeader, headerOnlyPath, {
       type: 'create',
@@ -1887,7 +1887,7 @@ describe('org-task-editor', () => {
   });
 });
 
-describe('org-task-editor (leaf-v1 execution graph validation)', () => {
+describe('org-task-editor (workflow-v1 execution graph validation)', () => {
   let tempDir: string;
 
   beforeEach(() => {
@@ -1901,7 +1901,7 @@ describe('org-task-editor (leaf-v1 execution graph validation)', () => {
   const LEAF_HEADER = [
     '#+TITLE: Tasks',
     '#+STARTUP: num',
-    '#+TSPEC_TASK_MODEL: leaf-v1',
+    '#+TSPEC_TASK_MODEL: workflow-v1',
     '#+TODO: TODO DOING | DONE CANCELLED',
     '',
   ].join('\n');
@@ -1938,7 +1938,7 @@ describe('org-task-editor (leaf-v1 execution graph validation)', () => {
       [
         '#+TITLE: Tasks',
         '#+STARTUP: num',
-        '#+TSPEC_TASK_MODEL: leaf-v1',
+        '#+TSPEC_TASK_MODEL: workflow-v1',
         '#+TODO: TODO DOING | DONE CANCELLED',
         '',
         '* TODO Root Leaf',
@@ -2229,7 +2229,7 @@ describe('org-task-editor (leaf-v1 execution graph validation)', () => {
     );
   });
 
-  it('validates split preview and commit in leaf-v1 without modifying files on error', async () => {
+  it('validates split preview and commit in workflow-v1 without modifying files on error', async () => {
     const filePath = path.join(tempDir, 'split-validation.org');
     const content = [
       LEAF_HEADER,
@@ -2391,7 +2391,7 @@ describe('org-task-editor (leaf-v1 execution graph validation)', () => {
       '#+STARTUP: num',
       '#+PROPERTY: CUSTOM_META value',
       '# Preamble comment preserved before headings',
-      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '',
       '* TODO Upstream Root',
@@ -2453,7 +2453,7 @@ describe('org-task-editor (leaf-v1 execution graph validation)', () => {
   });
 });
 
-describe('org-task-editor (leaf-v1 direct body description)', () => {
+describe('org-task-editor (workflow-v1 direct body description)', () => {
   let tempDir: string;
 
   beforeEach(() => {
@@ -2467,7 +2467,7 @@ describe('org-task-editor (leaf-v1 direct body description)', () => {
   const LEAF_HEADER = [
     '#+TITLE: Tasks',
     '#+STARTUP: num',
-    '#+TSPEC_TASK_MODEL: leaf-v1',
+    '#+TSPEC_TASK_MODEL: workflow-v1',
     '#+TODO: TODO DOING | DONE CANCELLED',
     '',
   ].join('\n');
@@ -2698,20 +2698,20 @@ describe('org-task-editor (leaf-v1 direct body description)', () => {
           taskId: 'id:legacy-1',
           title: 'Cannot mutate legacy structure',
         })
-      ).toThrow(`legacy section heading '${legacyHeading}' in task legacy-1 is not supported in leaf-v1`);
+      ).toThrow(`legacy section heading '${legacyHeading}' in task legacy-1 is not supported in workflow-v1`);
       await expect(
         applyOrgTaskMutation(legacyPath, {
           type: 'edit',
           taskId: 'id:legacy-1',
           title: 'Cannot mutate legacy structure',
         })
-      ).rejects.toThrow(`legacy section heading '${legacyHeading}' in task legacy-1 is not supported in leaf-v1`);
+      ).rejects.toThrow(`legacy section heading '${legacyHeading}' in task legacy-1 is not supported in workflow-v1`);
       expect(Buffer.compare(await nodeFs.readFile(legacyPath), rawBytes)).toBe(0);
     }
   });
 });
 
-describe('org-task-editor (leaf-v1 start and next --start gating)', () => {
+describe('org-task-editor (workflow-v1 start and next --start gating)', () => {
   let tempDir: string;
 
   beforeEach(() => {
@@ -2725,7 +2725,7 @@ describe('org-task-editor (leaf-v1 start and next --start gating)', () => {
   const LEAF_HEADER = [
     '#+TITLE: Tasks',
     '#+STARTUP: num',
-    '#+TSPEC_TASK_MODEL: leaf-v1',
+    '#+TSPEC_TASK_MODEL: workflow-v1',
     '#+TODO: TODO DOING | DONE CANCELLED',
     '',
   ].join('\n');
@@ -2886,7 +2886,7 @@ describe('org-task-editor (leaf-v1 start and next --start gating)', () => {
   });
 });
 
-describe('org-task-editor (leaf-v1 evidence and done gating)', () => {
+describe('org-task-editor (workflow-v1 evidence and done gating)', () => {
   let tempDir: string;
 
   beforeEach(() => {
@@ -2900,7 +2900,7 @@ describe('org-task-editor (leaf-v1 evidence and done gating)', () => {
   const LEAF_HEADER = [
     '#+TITLE: Tasks',
     '#+STARTUP: num',
-    '#+TSPEC_TASK_MODEL: leaf-v1',
+    '#+TSPEC_TASK_MODEL: workflow-v1',
     '#+TODO: TODO DOING | DONE CANCELLED',
     '',
   ].join('\n');
@@ -2912,7 +2912,7 @@ describe('org-task-editor (leaf-v1 evidence and done gating)', () => {
       [
         '#+TITLE: Tasks',
         '#+STARTUP: num',
-        '#+TSPEC_TASK_MODEL: leaf-v1',
+        '#+TSPEC_TASK_MODEL: workflow-v1',
         '#+TODO: TODO DOING | DONE CANCELLED',
         '',
         '* DOING Parent With Legacy Criteria',
@@ -2968,7 +2968,7 @@ describe('org-task-editor (leaf-v1 evidence and done gating)', () => {
       [
         '#+TITLE: Tasks',
         '#+STARTUP: num',
-        '#+TSPEC_TASK_MODEL: leaf-v1',
+        '#+TSPEC_TASK_MODEL: workflow-v1',
         '#+TODO: TODO DOING VERIFY | DONE CANCELLED',
         '',
         '* DONE Unverified Upstream',
@@ -3137,7 +3137,7 @@ describe('org-task-editor (leaf-v1 evidence and done gating)', () => {
   });
 });
 
-describe('org-task-editor (leaf-v1 reopen gating and impact)', () => {
+describe('org-task-editor (workflow-v1 reopen gating and impact)', () => {
   let tempDir: string;
 
   beforeEach(() => {
@@ -3155,7 +3155,7 @@ describe('org-task-editor (leaf-v1 reopen gating and impact)', () => {
       [
         '#+TITLE: Tasks',
         '#+STARTUP: num',
-        '#+TSPEC_TASK_MODEL: leaf-v1',
+        '#+TSPEC_TASK_MODEL: workflow-v1',
         '#+TODO: TODO DOING | DONE CANCELLED',
         '',
         '* DONE Parent With Done Heading',
@@ -3226,7 +3226,7 @@ describe('org-task-editor (leaf-v1 reopen gating and impact)', () => {
       [
         '#+TITLE: Tasks',
         '#+STARTUP: num',
-        '#+TSPEC_TASK_MODEL: leaf-v1',
+        '#+TSPEC_TASK_MODEL: workflow-v1',
         '#+TODO: TODO DOING | DONE CANCELLED',
         '',
         '* TODO Grandparent Scope',
@@ -3345,7 +3345,7 @@ describe('org-task-editor (leaf-v1 reopen gating and impact)', () => {
     const filePath = path.join(tempDir, 'reopen-lock.org');
     const initial = [
       '#+TITLE: Tasks',
-      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* DONE Leaf',
       ':PROPERTIES:',
@@ -3387,7 +3387,7 @@ describe('org-task-editor (leaf-v1 reopen gating and impact)', () => {
       [
         '#+TITLE: Tasks',
         '#+STARTUP: num',
-        '#+TSPEC_TASK_MODEL: leaf-v1',
+        '#+TSPEC_TASK_MODEL: workflow-v1',
         '#+TODO: TODO DOING | DONE CANCELLED',
         '',
         '* DONE Upstream Prereq',
@@ -3554,7 +3554,7 @@ describe('org-task-editor (leaf-v1 reopen gating and impact)', () => {
   });
 });
 
-describe('org-task-editor (leaf-v1 cancel gating and impact)', () => {
+describe('org-task-editor (workflow-v1 cancel gating and impact)', () => {
   let tempDir: string;
 
   beforeEach(() => {
@@ -3572,7 +3572,7 @@ describe('org-task-editor (leaf-v1 cancel gating and impact)', () => {
       [
         '#+TITLE: Tasks',
         '#+STARTUP: num',
-        '#+TSPEC_TASK_MODEL: leaf-v1',
+        '#+TSPEC_TASK_MODEL: workflow-v1',
         '#+TODO: TODO DOING | DONE CANCELLED',
         '',
         '* TODO Parent Scope',
@@ -3651,7 +3651,7 @@ describe('org-task-editor (leaf-v1 cancel gating and impact)', () => {
       [
         '#+TITLE: Tasks',
         '#+STARTUP: num',
-        '#+TSPEC_TASK_MODEL: leaf-v1',
+        '#+TSPEC_TASK_MODEL: workflow-v1',
         '#+TODO: TODO DOING | DONE CANCELLED',
         '',
         '* TODO Parent Scope',
@@ -3798,7 +3798,7 @@ describe('org-task-editor (leaf-v1 cancel gating and impact)', () => {
       [
         '#+TITLE: Tasks',
         '#+STARTUP: num',
-        '#+TSPEC_TASK_MODEL: leaf-v1',
+        '#+TSPEC_TASK_MODEL: workflow-v1',
         '#+TODO: TODO DOING | DONE CANCELLED',
         '',
         '* DOING Target Leaf',
@@ -3835,12 +3835,12 @@ describe('org-task-editor (leaf-v1 cancel gating and impact)', () => {
   });
 });
 
-describe('org-task-editor (leaf-v1 split preserving acceptance identity)', () => {
+describe('org-task-editor (workflow-v1 split preserving acceptance identity)', () => {
   let tempDir: string;
   const leafHeader = [
     '#+TITLE: Tasks',
     '#+STARTUP: num',
-    '#+TSPEC_TASK_MODEL: leaf-v1',
+    '#+TSPEC_TASK_MODEL: workflow-v1',
     '#+TODO: TODO DOING | DONE CANCELLED',
     '',
   ].join('\r\n');
@@ -4296,7 +4296,7 @@ describe('org-task-editor (unified commit graph refresh for structural writes)',
     return [
       '#+TITLE: Tasks',
       '#+STARTUP: num',
-      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '',
       '* DONE Base',
@@ -4618,7 +4618,7 @@ describe('OS-cached task graph refresh for status and evidence mutations', () =>
     return [
       '#+TITLE: Tasks',
       '#+STARTUP: num',
-      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '',
       '* TODO Parent Alpha',
@@ -4925,7 +4925,7 @@ describe('OS-cached task graph refresh for status and evidence mutations', () =>
     const initial = [
       '#+TITLE: Lifecycle Tasks',
       '#+STARTUP: num',
-      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '',
       '* TODO Parent Scope',
@@ -5225,7 +5225,7 @@ describe('OS-cached task graph refresh for status and evidence mutations', () =>
   });
 });
 
-describe('org-task-editor (leaf-v1 dispatch claim of preflight-approved subsets)', () => {
+describe('org-task-editor (workflow-v1 dispatch claim of preflight-approved subsets)', () => {
   let tempRoot: string;
   let tempDir: string;
   let cacheDir: string;
@@ -5257,7 +5257,7 @@ describe('org-task-editor (leaf-v1 dispatch claim of preflight-approved subsets)
   const CLAIM_FIXTURE = [
     '#+TITLE: Claim',
     '#+STARTUP: num',
-    '#+TSPEC_TASK_MODEL: leaf-v1',
+    '#+TSPEC_TASK_MODEL: workflow-v1',
     '#+TODO: TODO DOING | DONE CANCELLED',
     '',
     '* TODO Scope',
@@ -5568,7 +5568,7 @@ describe('org-task-editor (batch transactions)', () => {
   const BATCH_HEADER = [
     '#+TITLE: Tasks',
     '#+STARTUP: num',
-    '#+TSPEC_TASK_MODEL: leaf-v1',
+    '#+TSPEC_TASK_MODEL: workflow-v1',
     '#+TODO: TODO DOING | DONE CANCELLED',
     '',
   ].join('\n');

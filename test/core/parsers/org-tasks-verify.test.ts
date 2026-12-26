@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseOrgTasksDocument } from '../../../src/core/parsers/org-tasks.js';
 
-const MODEL_HEADER = '#+TSPEC_TASK_MODEL: leaf-v1';
+const MODEL_HEADER = '#+TSPEC_TASK_MODEL: workflow-v1';
 const CANONICAL_DIRECTIVE = '#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED';
 
 const leaf = (state: string, id = 'leaf') =>

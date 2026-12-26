@@ -32,7 +32,7 @@
   (concat
    "#+TITLE: Tasks\n"
    "#+STARTUP: num\n"
-   "#+TSPEC_TASK_MODEL: leaf-v1\n"
+   "#+TSPEC_TASK_MODEL: workflow-v1\n"
    "#+TODO: TODO DOING | DONE CANCELLED\n\n"
    "* TODO First task\n"
    ":PROPERTIES:\n"
@@ -143,7 +143,7 @@ Returns plist `(:project-dir DIR :change \"demo\" :tasks-path PATH)'."
            (default-directory (file-name-as-directory (plist-get ctx :project-dir)))
            (change (plist-get ctx :change))
            (tasks-path (plist-get ctx :tasks-path))
-           (header "#+TSPEC_TASK_MODEL: leaf-v1\n#+TODO: TODO DOING | DONE CANCELLED\n")
+           (header "#+TSPEC_TASK_MODEL: workflow-v1\n#+TODO: TODO DOING | DONE CANCELLED\n")
            (a "* TODO Alpha\n:PROPERTIES:\n:ID: alpha\n:END:\n")
            (b "* TODO Beta\n:PROPERTIES:\n:ID: beta\n:END:\n")
            (confirm-calls 0)
@@ -417,11 +417,11 @@ Returns plist `(:project-dir DIR :change \"demo\" :tasks-path PATH)'."
         (should (equal (openspec-error-code err) "position_occupied"))))))
 
 (ert-deftest openspec-test-recognizes-waiting-and-aborted-states ()
-  "The adapter exposes leaf-v1 keywords and configures Org faces buffer-locally."
+  "The adapter exposes workflow-v1 keywords and configures Org faces buffer-locally."
   (should (equal openspec-task-state-directive
                  "#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED"))
   (with-temp-buffer
-    (insert "#+TITLE: Tasks\n#+TSPEC_TASK_MODEL: leaf-v1\n")
+    (insert "#+TITLE: Tasks\n#+TSPEC_TASK_MODEL: workflow-v1\n")
     (org-mode)
     (should (openspec-org-task-file-p))
     (openspec-configure-org-task-states)
@@ -447,7 +447,7 @@ Returns plist `(:project-dir DIR :change \"demo\" :tasks-path PATH)'."
             (concat
              "#+TITLE: Tasks\n"
              "#+STARTUP: num\n"
-             "#+TSPEC_TASK_MODEL: leaf-v1\n"
+             "#+TSPEC_TASK_MODEL: workflow-v1\n"
              "#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED\n\n"
              "* DONE Parent Scope\n"
              ":PROPERTIES:\n:ID: p1\n:END:\n"

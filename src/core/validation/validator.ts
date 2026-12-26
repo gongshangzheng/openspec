@@ -76,7 +76,6 @@ import {
   type ChangeTaskModel,
 } from '../change-metadata/index.js';
 import {
-  ORG_TASK_MODEL_WORKFLOW_V1,
   OrgTaskParseError,
   parseOrgTasksDocument,
   readOrgTasks,
@@ -1113,10 +1112,6 @@ export class Validator {
   }
 
   private collectOrgWorkflowIssues(doc: OrgTasksDocument, docPath: string): ValidationIssue[] {
-    if (doc.taskModel !== ORG_TASK_MODEL_WORKFLOW_V1) {
-      return [];
-    }
-
     const issues: ValidationIssue[] = [];
     const taskById = new Map(doc.tasks.map((entry) => [entry.task.id, entry.task]));
     const propertyLine = (structure: OrgTasksDocument['tasks'][number], key: string): number => {

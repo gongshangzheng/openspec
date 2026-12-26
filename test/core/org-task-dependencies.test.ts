@@ -12,7 +12,7 @@ import {
 import { parseOrgTasksDocument } from '../../src/core/parsers/org-tasks.js';
 import { indexOrgTasks } from '../../src/core/org-task-identity.js';
 
-const MODEL = '#+TSPEC_TASK_MODEL: leaf-v1';
+const MODEL = '#+TSPEC_TASK_MODEL: workflow-v1';
 
 describe('Org task tags, stable selectors, and dependency projection', () => {
   it('parses explicit headline tags and HANDLE properties without inheriting tags', () => {

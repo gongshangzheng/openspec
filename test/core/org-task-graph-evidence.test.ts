@@ -18,7 +18,7 @@ async function makeRoot(): Promise<string> {
   await fs.writeFile(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven-org\n');
   await fs.writeFile(path.join(changeDir, 'tasks.org'), [
     '#+TITLE: Tasks',
-    '#+OPENSPEC_TASK_MODEL: leaf-v1',
+    '#+OPENSPEC_TASK_MODEL: workflow-v1',
     '#+TODO: TODO DOING | DONE CANCELLED ABORTED',
     '* DONE Evidence task',
     ':PROPERTIES:',

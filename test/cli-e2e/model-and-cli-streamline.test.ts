@@ -89,7 +89,7 @@ function buildTasksOrg(opts?: { verified?: boolean; criteriaSuffix?: string }): 
 
   return [
     '#+TITLE: Order Flow Tasks',
-    '#+TSPEC_TASK_MODEL: leaf-v1',
+    '#+TSPEC_TASK_MODEL: workflow-v1',
     '#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED',
     '#+STARTUP: num',
     '',

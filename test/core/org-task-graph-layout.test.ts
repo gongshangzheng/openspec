@@ -20,7 +20,7 @@ function makePassLines(headingPrefix: string, criteriaText: string): string[] {
 
 function fixture() {
   return buildOrgTaskGraphFromContent([
-    '#+OPENSPEC_TASK_MODEL: leaf-v1',
+    '#+OPENSPEC_TASK_MODEL: workflow-v1',
     '#+TODO: TODO DOING | DONE CANCELLED',
     '* TODO First Parent',
     ':PROPERTIES:',
@@ -141,7 +141,7 @@ describe('org task graph shared layout', () => {
 
   it('keeps a leaf that only depends on a delivered leaf in wave 0 regardless of tree depth', () => {
     const graph = buildOrgTaskGraphFromContent([
-      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+OPENSPEC_TASK_MODEL: workflow-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* TODO Deep Parent', ':PROPERTIES:', ':ID: p-deep', ':END:',
       '** TODO Deep Child', ':PROPERTIES:', ':ID: l-deep', ':END:',
@@ -192,7 +192,7 @@ describe('org task graph shared layout', () => {
     expect(collapsed.treeEdges.every((edge) => !edge.visible)).toBe(true);
 
     const withMetadata = buildOrgTaskGraphFromContent([
-      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+OPENSPEC_TASK_MODEL: workflow-v1',
       '#+TODO: TODO | DONE',
       '* TODO Parent', ':PROPERTIES:', ':ID: p-meta', ':END:',
       '** TODO Leaf', ':PROPERTIES:', ':ID: l-meta', ':FILES: src/a.ts, src/b.ts', ':RESOURCES: gpu', ':END:',
@@ -238,7 +238,7 @@ describe('org task graph shared layout', () => {
     expect(orphan.nodes.map((node) => node.id)).toEqual(base.nodes.map((node) => node.id));
 
     const cyclic = buildOrgTaskGraphFromContent([
-      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+OPENSPEC_TASK_MODEL: workflow-v1',
       '#+TODO: TODO | DONE',
       '* TODO Cycle A', ':PROPERTIES:', ':ID: cyc-a', ':DEPENDS_ON: cyc-b', ':END:',
       '* TODO Cycle B', ':PROPERTIES:', ':ID: cyc-b', ':DEPENDS_ON: cyc-a', ':END:',

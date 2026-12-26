@@ -25,7 +25,7 @@ async function makeOrgChange(root: string, name: string): Promise<void> {
   await fs.writeFile(path.join(dir, '.openspec.yaml'), 'schema: spec-driven-org\n');
   await fs.writeFile(path.join(dir, 'tasks.org'), [
     '#+TITLE: Tasks',
-    '#+TSPEC_TASK_MODEL: leaf-v1',
+    '#+TSPEC_TASK_MODEL: workflow-v1',
     '#+TODO: TODO DOING | DONE CANCELLED ABORTED',
     '* DONE delivered task',
     ':PROPERTIES:',

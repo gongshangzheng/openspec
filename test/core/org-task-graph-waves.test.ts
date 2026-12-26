@@ -24,7 +24,7 @@ function leaf(lines: string[], state: string, title: string, id: string, extra: 
 
 function graphOf(lines: string[]) {
   return buildOrgTaskGraphFromContent(
-    ['#+OPENSPEC_TASK_MODEL: leaf-v1', '#+TODO: TODO DOING | DONE CANCELLED', ...lines, ''].join('\n'),
+    ['#+OPENSPEC_TASK_MODEL: workflow-v1', '#+TODO: TODO DOING | DONE CANCELLED', ...lines, ''].join('\n'),
     'tasks.org'
   );
 }

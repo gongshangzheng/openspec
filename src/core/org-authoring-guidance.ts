@@ -12,7 +12,7 @@ export const FSM_CREATION_RULE =
 export const ORG_SKILL_GUIDANCE = [
   '**Org syntax for `.org` change documents (mandatory)**',
   '- All `.org` change documents (`proposal.org`, `design.org`, `tasks.org`, `specs/**/*.org`) MUST use Org syntax (Org headings, property drawers, lists, inline code, source blocks, tables); never use Markdown syntax.',
-  '- Honor the `syntaxHint` returned by `tspec instructions <artifact-id> --change "<name>" --json`, follow its `template`, and keep `tasks.org` in the `leaf-v1` Org model.',
+  '- Honor the `syntaxHint` returned by `tspec instructions <artifact-id> --change "<name>" --json`, follow its `template`, and keep `tasks.org` in the `workflow-v1` Org model.',
   `- ${FSM_CREATION_RULE}`,
 ].join('\n');
 

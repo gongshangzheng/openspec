@@ -82,9 +82,9 @@ describe('torcho-spec (tspec) rebrand contract', () => {
     expect(payload.status[0].message).not.toContain('legacy');
   });
 
-  it('rejects legacy #+OPENSPEC_TASK_MODEL: and accepts #+TSPEC_TASK_MODEL: leaf-v1', () => {
+  it('rejects legacy #+OPENSPEC_TASK_MODEL: and accepts #+TSPEC_TASK_MODEL: workflow-v1', () => {
     const legacy = [
-      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+OPENSPEC_TASK_MODEL: workflow-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* TODO Legacy Task',
       ':PROPERTIES:',
@@ -98,7 +98,7 @@ describe('torcho-spec (tspec) rebrand contract', () => {
 
     const current = legacy.replace('#+OPENSPEC_TASK_MODEL:', '#+TSPEC_TASK_MODEL:');
     const parsed = parseOrgTasksDocument(current, path.join('tspec', 'tasks.org'));
-    expect(parsed.taskModel).toBe('leaf-v1');
+    expect(parsed.taskModel).toBe('workflow-v1');
     expect(parsed.tasks).toHaveLength(1);
   });
 });

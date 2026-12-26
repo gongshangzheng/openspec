@@ -22,7 +22,7 @@ let changeDir: string;
 let sourcePath: string;
 const options = ['--change', 'demo'];
 const evidence = '**** [PASS] Archived review\r\n:PROPERTIES:\r\n:ID: 14141414-1414-4414-8414-141414141414\r\n:SLUG: rec-archived\r\n:END:\r\n  source =literal=\r\n';
-const header = '#+TSPEC_TASK_MODEL: leaf-v1\r\n#+TODO: TODO DOING | DONE CANCELLED\r\n';
+const header = '#+TSPEC_TASK_MODEL: workflow-v1\r\n#+TODO: TODO DOING | DONE CANCELLED\r\n';
 const source = header + [
   '* TODO Group', ':PROPERTIES:', ':ID: grp', ':HANDLE: grp', ':END:',
   '** TODO Pending title', ':PROPERTIES:', ':ID: pending', ':HANDLE: pending', ':DEPENDS_ON: pre, missing', ':END:',
@@ -141,7 +141,7 @@ it('shares section selection between text and JSON without writing any task arti
 
 it('omits dispatch declarations by default on tree/show and exposes them through named flags and runnable views', async () => {
   const dispatchSource = [
-    '#+TSPEC_TASK_MODEL: leaf-v1',
+    '#+TSPEC_TASK_MODEL: workflow-v1',
     '#+TODO: TODO DOING | DONE CANCELLED',
     '* TODO Parent Group', ':PROPERTIES:', ':ID: group', ':HANDLE: group', ':END:',
     '** TODO Declared Leaf', ':PROPERTIES:', ':ID: declared', ':HANDLE: declared',
@@ -275,7 +275,7 @@ it('omits dispatch declarations by default on tree/show and exposes them through
 
 it('groups runnable leaves into mutex waves and carries role/effort hints on wave items', async () => {
   const waveSource = [
-    '#+TSPEC_TASK_MODEL: leaf-v1',
+    '#+TSPEC_TASK_MODEL: workflow-v1',
     '#+TODO: TODO DOING | DONE CANCELLED',
     '* TODO Wave A', ':PROPERTIES:', ':ID: wave-a', ':FILES: src/a.ts', ':ROLE: executor', ':EFFORT: M', ':END:',
     '*** Criteria', 'Wave A done',
@@ -353,7 +353,7 @@ it('groups runnable leaves into mutex waves and carries role/effort hints on wav
 
 it('shows the same native task by position and stable Org ID, including full tree and dependency references', async () => {
   const native = [
-    '#+TSPEC_TASK_MODEL: leaf-v1',
+    '#+TSPEC_TASK_MODEL: workflow-v1',
     '#+TODO: TODO DOING | DONE CANCELLED',
     '* DONE Prerequisite', ':PROPERTIES:', ':ID: prerequisite', ':HANDLE: prerequisite', ':END:',
     '* TODO Parent', ':PROPERTIES:', ':ID: parent', ':HANDLE: parent', ':END:',
@@ -417,7 +417,7 @@ it('shows the same native task by position and stable Org ID, including full tre
 
 it('supports batch reading via task show <id...> in input order and fails atomically when any selector is missing', async () => {
   const batchSource = [
-    '#+TSPEC_TASK_MODEL: leaf-v1',
+    '#+TSPEC_TASK_MODEL: workflow-v1',
     '#+TODO: TODO DOING | DONE CANCELLED',
     '* TODO Parent', ':PROPERTIES:', ':ID: p-1', ':HANDLE: p-1', ':END:',
     '** TODO Alpha', ':PROPERTIES:', ':ID: alpha', ':HANDLE: alpha', ':FILES: src/alpha.ts', ':ACCEPTANCE: vitest alpha', ':OWNER: team-a', ':END:',
@@ -544,11 +544,11 @@ it('supports batch reading via task show <id...> in input order and fails atomic
 
 it.each([
   [':ID: first', ':ID: first', 'duplicate ID first'],
-  [':ID: first', ':TASK_ID: 2.1', 'legacy TASK_ID property is not supported in leaf-v1'],
+  [':ID: first', ':TASK_ID: 2.1', 'legacy TASK_ID property is not supported in workflow-v1'],
   [':ID: first', ':DEPENDS_ON: first', 'heading is missing ID'],
 ])('reports native identity errors without rewriting tasks (%s, %s)', async (first, second, error) => {
   const native = [
-    '#+TSPEC_TASK_MODEL: leaf-v1',
+    '#+TSPEC_TASK_MODEL: workflow-v1',
     '#+TODO: TODO DOING | DONE CANCELLED',
     '* TODO First', ':PROPERTIES:', first, ':END:',
     '* TODO Second', ':PROPERTIES:', second, ':END:',
@@ -566,7 +566,7 @@ it('selects only the earliest executable leaf without changing the task file', a
     `${stars} ${state} ${id}`, ':PROPERTIES:', `:ID: ${id}`, `:HANDLE: ${id}`, ...(dependsOn ? [`:DEPENDS_ON: ${dependsOn}`] : []), ':END:',
   ];
   const runnable = async (lines: string[]) => {
-    const content = ['#+TSPEC_TASK_MODEL: leaf-v1', '#+TODO: TODO DOING | DONE CANCELLED', ...lines].join('\n');
+    const content = ['#+TSPEC_TASK_MODEL: workflow-v1', '#+TODO: TODO DOING | DONE CANCELLED', ...lines].join('\n');
     await fs.writeFile(sourcePath, content);
     const result = JSON.parse(await run(['task', 'next', '--runnable', ...options, '--json'])).runnable;
     expect(await fs.readFile(sourcePath, 'utf8')).toBe(content);
@@ -593,7 +593,7 @@ it('selects only the earliest executable leaf without changing the task file', a
 
 it('starts only the task selected by next and resumes it without repeating the start prompt', async () => {
   const native = [
-    '#+TSPEC_TASK_MODEL: leaf-v1',
+    '#+TSPEC_TASK_MODEL: workflow-v1',
     '#+TODO: TODO DOING | DONE CANCELLED',
     '* TODO Parent', ':PROPERTIES:', ':ID: parent', ':HANDLE: parent', ':END:',
     '** TODO Child', ':PROPERTIES:', ':ID: child', ':HANDLE: child', ':END:',
@@ -632,10 +632,10 @@ it('reports a blocked first task and rejects unknown section names', async () =>
   }
 });
 
-it('rejects legacy pre-leaf-v1 tasks.org with a clear file:line diagnostic across read commands', async () => {
+it('rejects legacy pre-workflow-v1 tasks.org with a clear file:line diagnostic across read commands', async () => {
   const legacy = ['* Group', '** TODO Legacy task', ':PROPERTIES:', ':TASK_ID: 1.1', ':END:', ''].join('\n');
   await fs.writeFile(sourcePath, legacy);
-  const expectedPrefix = `${await fs.realpath(sourcePath)}:1: missing #+TSPEC_TASK_MODEL: leaf-v1 declaration`;
+  const expectedPrefix = `${await fs.realpath(sourcePath)}:1: missing #+TSPEC_TASK_MODEL: workflow-v1 declaration`;
   for (const subcommand of [['tree'], ['show', '1'], ['next'], ['ready']]) {
     const res = await runCLI(['task', ...subcommand, ...options], { cwd });
     expect(res.exitCode).toBe(1);
@@ -661,13 +661,13 @@ it('reports a missing Org file and rejects a Markdown change without rewriting e
   expect(await fs.readFile(markdown, 'utf8')).toBe('- [ ] Decoy\n');
 });
 
-describe('org-task-reading (leaf-v1 direct body description)', () => {
+describe('org-task-reading (workflow-v1 direct body description)', () => {
   let rootDir: string;
   let tasksFile: string;
   const leafModelHeader = [
     '#+TITLE: Leaf Tasks',
     '#+STARTUP: num',
-    '#+TSPEC_TASK_MODEL: leaf-v1',
+    '#+TSPEC_TASK_MODEL: workflow-v1',
     '#+TODO: TODO DOING | DONE CANCELLED',
     '',
   ].join('\n');
@@ -805,20 +805,20 @@ describe('org-task-reading (leaf-v1 direct body description)', () => {
       );
       expect(showRes.exitCode).toBe(1);
       expect(showRes.stderr + showRes.stdout).toContain(
-        `legacy section heading '${heading}' in task legacy-item is not supported in leaf-v1; ${hint}`
+        `legacy section heading '${heading}' in task legacy-item is not supported in workflow-v1; ${hint}`
       );
       expect(await fs.readFile(tasksFile, 'utf-8')).toBe(legacy);
     }
   });
 });
 
-describe('org-task-reading (leaf-v1 next selection)', () => {
+describe('org-task-reading (workflow-v1 next selection)', () => {
   let rootDir: string;
   let tasksFile: string;
   const leafModelHeader = [
     '#+TITLE: Leaf Tasks',
     '#+STARTUP: num',
-    '#+TSPEC_TASK_MODEL: leaf-v1',
+    '#+TSPEC_TASK_MODEL: workflow-v1',
     '#+TODO: TODO DOING | DONE CANCELLED',
     '',
   ].join('\n');
@@ -1042,7 +1042,7 @@ describe('org-task-reading (leaf-v1 next selection)', () => {
     const abortedFirst = [
       '#+TITLE: Leaf Tasks',
       '#+STARTUP: num',
-      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
       '#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED',
       '',
       '* ABORTED Failed Leaf',
@@ -1076,7 +1076,7 @@ describe('org-task-reading (leaf-v1 next selection)', () => {
     const dependentAfterAborted = [
       '#+TITLE: Leaf Tasks',
       '#+STARTUP: num',
-      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
       '#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED',
       '',
       '* TODO Downstream Dependent',
@@ -1113,7 +1113,7 @@ describe('org-task-reading (OS cache read recovery & zero in-repo graph files)',
     const inRepoGraphPath = path.join(changeDir, ORG_TASK_GRAPH_FILENAME);
     const passSha = computeCriteriaSha256('Pass check');
     const doc = [
-      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* DONE Completed Task',
       ':PROPERTIES:',
@@ -1183,7 +1183,7 @@ describe('org-task-reading (OS cache read recovery & zero in-repo graph files)',
     const doneSha = computeCriteriaSha256('Done');
     const makeDoc = (depId: 't-done' | 't-open') =>
       [
-        '#+TSPEC_TASK_MODEL: leaf-v1',
+        '#+TSPEC_TASK_MODEL: workflow-v1',
         '#+TODO: TODO DOING | DONE CANCELLED',
         '* DONE Pre Done',
         ':PROPERTIES:',
@@ -1255,7 +1255,7 @@ describe('org-task-reading (OS cache read recovery & zero in-repo graph files)',
       const env = { OPENSPEC_CACHE_DIR: cacheRoot };
       await fs.mkdir(cacheRoot, { recursive: true });
       const v1 = [
-        '#+TSPEC_TASK_MODEL: leaf-v1',
+        '#+TSPEC_TASK_MODEL: workflow-v1',
         '#+TODO: TODO DOING | DONE CANCELLED',
         '* TODO Step A',
         ':PROPERTIES:',
@@ -1268,7 +1268,7 @@ describe('org-task-reading (OS cache read recovery & zero in-repo graph files)',
       expect((await runCLI(['task', 'tree', ...options, '--json'], { cwd, env })).exitCode).toBe(0);
 
       const v2 = [
-        '#+TSPEC_TASK_MODEL: leaf-v1',
+        '#+TSPEC_TASK_MODEL: workflow-v1',
         '#+TODO: TODO DOING | DONE CANCELLED',
         '* TODO Step A',
         ':PROPERTIES:',
@@ -1321,7 +1321,7 @@ describe('org-task-reading (OS cache read recovery & zero in-repo graph files)',
     await fs.writeFile(
       sourcePath,
       [
-        '#+TSPEC_TASK_MODEL: leaf-v1',
+        '#+TSPEC_TASK_MODEL: workflow-v1',
         '#+TODO: TODO DOING | DONE CANCELLED',
         '* TODO Initial Leaf',
         ':PROPERTIES:',
@@ -1374,7 +1374,7 @@ describe('removed tspec task current and task list commands', () => {
 
 it('reads VERIFY leaves, keeps them out of the startable and resumable sets, and rejects unknown #+TODO keywords with source lines', async () => {
   const verifySource = [
-    '#+TSPEC_TASK_MODEL: leaf-v1',
+    '#+TSPEC_TASK_MODEL: workflow-v1',
     '#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED',
     '* TODO Group', ':PROPERTIES:', ':ID: grp', ':HANDLE: grp', ':END:',
     '** VERIFY Pending acceptance', ':PROPERTIES:', ':ID: pending', ':HANDLE: pending', ':END:',

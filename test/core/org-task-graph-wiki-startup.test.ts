@@ -88,7 +88,7 @@ describe('startOrgTaskGraphServer accepts fixed wiki startup input', () => {
     await fs.mkdir(changeDir, { recursive: true });
     await fs.writeFile(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven-org\n');
     await fs.writeFile(path.join(changeDir, 'tasks.org'), [
-      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* TODO Startup wiring',
       ':PROPERTIES:',

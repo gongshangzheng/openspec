@@ -18,7 +18,7 @@ function tasksOrg(ids: { a?: string; a1?: string; a1a?: string; b?: string } = {
   const { a = UUID_A, a1 = UUID_A1, a1a = UUID_A1A, b = UUID_B } = ids;
   return [
     '#+TITLE: Demo Tasks',
-    '#+TSPEC_TASK_MODEL: leaf-v1',
+    '#+TSPEC_TASK_MODEL: workflow-v1',
     '#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED',
     '* TODO Top A',
     ':PROPERTIES:',
@@ -53,7 +53,7 @@ function tasksOrg(ids: { a?: string; a1?: string; a1a?: string; b?: string } = {
 
 function nextReadyTasks(): string {
   return [
-    '#+TSPEC_TASK_MODEL: leaf-v1',
+    '#+TSPEC_TASK_MODEL: workflow-v1',
     '#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED',
     '* TODO Ready leaf',
     ':PROPERTIES:',

@@ -23,7 +23,7 @@ function buildVerifiedTasksOrg(eol: '\n' | '\r\n' = '\n', bom = ''): string {
     bom +
     [
       '#+TITLE: Tasks',
-      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '',
       '* DONE Implement core',
@@ -202,7 +202,7 @@ describe('tspec archive for native Org workflow', () => {
       'no-evidence',
       deltaSpec,
       [
-        '#+TSPEC_TASK_MODEL: leaf-v1',
+        '#+TSPEC_TASK_MODEL: workflow-v1',
         '#+TODO: TODO DOING | DONE CANCELLED',
         '* DONE Unverified task',
         ':PROPERTIES:',
@@ -391,7 +391,7 @@ describe('tspec archive for native Org workflow', () => {
     const sha = computeCriteriaSha256(criteria)!;
     const cyclicTasks = [
       '#+TITLE: Tasks',
-      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '',
       '* DONE Task A',
@@ -446,7 +446,7 @@ describe('tspec archive for native Org workflow', () => {
       resolveOrgTaskGraphCachePath(graphCacheDir, cyclicSha),
       JSON.stringify({
         formatVersion: 1,
-        taskModel: 'leaf-v1',
+        taskModel: 'workflow-v1',
         sourcePath: 'tasks.org',
         sourceSha256: cyclicSha,
         nodes: [],
@@ -479,7 +479,7 @@ describe('tspec archive for native Org workflow', () => {
     // 3. Dangling dependency in tasks.org blocks archive.
     const danglingTasks = [
       '#+TITLE: Tasks',
-      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '',
       '* DONE Task With Missing Dep',

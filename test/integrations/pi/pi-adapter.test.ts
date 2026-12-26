@@ -523,7 +523,7 @@ describe('pi host adapter lifecycle and extension tools', () => {
     const tasksPath = path.join(changeDir, 'tasks.org');
     const initialTasks = [
       '#+TITLE: Tasks',
-      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '',
       '* TODO Existing task',
@@ -644,7 +644,7 @@ describe('pi host adapter lifecycle and extension tools', () => {
     fs.mkdirSync(changeDir, { recursive: true });
     fs.writeFileSync(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven-org\n');
     const tasksPath = path.join(changeDir, 'tasks.org');
-    const header = '#+TSPEC_TASK_MODEL: leaf-v1\n#+TODO: TODO DOING | DONE CANCELLED\n';
+    const header = '#+TSPEC_TASK_MODEL: workflow-v1\n#+TODO: TODO DOING | DONE CANCELLED\n';
     const task = (id: string) =>
       `* TODO ${id}\n:PROPERTIES:\n:ID: ${id}\n:HANDLE: ${id}\n:END:\n`;
     fs.writeFileSync(tasksPath, header + task('a') + task('b'));
@@ -683,7 +683,7 @@ describe('pi host adapter lifecycle and extension tools', () => {
     fs.writeFileSync(
       path.join(changeDir, 'tasks.org'),
       [
-        '#+TSPEC_TASK_MODEL: leaf-v1',
+        '#+TSPEC_TASK_MODEL: workflow-v1',
         '#+TODO: TODO DOING | DONE CANCELLED',
         '',
         '* TODO Verifier leaf',
@@ -860,7 +860,7 @@ describe('pi host adapter lifecycle and extension tools', () => {
       path.join(changeDir, 'tasks.org'),
       [
         '#+TITLE: Tasks',
-        '#+TSPEC_TASK_MODEL: leaf-v1',
+        '#+TSPEC_TASK_MODEL: workflow-v1',
         '#+TODO: TODO DOING | DONE CANCELLED',
         '',
         '* TODO Task one',
@@ -990,7 +990,7 @@ describe('pi host adapter lifecycle and extension tools', () => {
       storeTasksPath,
       [
         '#+TITLE: Tasks',
-        '#+TSPEC_TASK_MODEL: leaf-v1',
+        '#+TSPEC_TASK_MODEL: workflow-v1',
         '#+TODO: TODO DOING | DONE CANCELLED',
         '',
         '* TODO Store task',

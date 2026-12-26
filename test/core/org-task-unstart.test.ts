@@ -13,7 +13,7 @@ import { parseOrgTasksDocument } from '../../src/core/parsers/org-tasks.js';
 const DOING_TREE = [
   '#+TITLE: Tasks',
   '#+STARTUP: num',
-  '#+TSPEC_TASK_MODEL: leaf-v1',
+  '#+TSPEC_TASK_MODEL: workflow-v1',
   '#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED',
   '',
   '* DOING Parent',
@@ -37,7 +37,7 @@ const DOING_TREE = [
 const ABORTED_TREE = [
   '#+TITLE: Tasks',
   '#+STARTUP: num',
-  '#+TSPEC_TASK_MODEL: leaf-v1',
+  '#+TSPEC_TASK_MODEL: workflow-v1',
   '#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED',
   '',
   '* WAITING Parent',

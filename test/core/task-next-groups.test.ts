@@ -27,7 +27,7 @@ it('groups authorized, lifecycle-eligible candidates without writing files', asy
       const dir = path.join(root, slug);
       await fs.mkdir(dir);
       const meta = ['schema: spec-driven-org', `id: ${uuid(number)}`, `slug: ${slug}`, `state: ${state}`, 'created: 2026-01-01', ...(depends.has(number) ? [`depends_on: [${uuid(depends.get(number)!)}]`] : []), ''].join('\n');
-      const source = ['#+TSPEC_TASK_MODEL: leaf-v1', `* TODO ${slug} ready`, ':PROPERTIES:', `:ID: ${slug}-ready`, ':HANDLE: shared', ':END:', `* TODO ${slug} hidden`, ':PROPERTIES:', `:ID: ${slug}-hidden`, ':END:', ''].join('\n');
+      const source = ['#+TSPEC_TASK_MODEL: workflow-v1', `* TODO ${slug} ready`, ':PROPERTIES:', `:ID: ${slug}-ready`, ':HANDLE: shared', ':END:', `* TODO ${slug} hidden`, ':PROPERTIES:', `:ID: ${slug}-hidden`, ':END:', ''].join('\n');
       const metaPath = path.join(dir, '.tspec.yaml');
       const taskPath = path.join(dir, 'tasks.org');
       await fs.writeFile(metaPath, meta);
@@ -89,7 +89,7 @@ it('ranks leaf candidates by priority inside each group while preserving group o
         ['schema: spec-driven-org', `id: ${uuid(change.number)}`, `slug: ${change.slug}`, 'state: active', 'created: 2026-01-01', ''].join('\n')
       );
       const source = [
-        '#+TSPEC_TASK_MODEL: leaf-v1',
+        '#+TSPEC_TASK_MODEL: workflow-v1',
         ...change.tasks.flatMap(([id, handle, title, priority]) => [
           `* TODO ${title}`,
           ':PROPERTIES:',
@@ -133,7 +133,7 @@ it('ranks leaf candidates by priority inside each group while preserving group o
     ]);
 
     const invalidSource = [
-      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
       '* TODO Bad priority',
       ':PROPERTIES:',
       ':ID: bad-priority',

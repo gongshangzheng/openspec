@@ -613,7 +613,7 @@ export class ValidateCommand {
       bullets.push('- Move each nested change directly under tspec/changes/, folding the namespace into its name');
       bullets.push('- Only specs may be nested by domain; change directories are always flat');
     } else if (type === 'change' && taskModelIssue) {
-      bullets.push('- Align task_model in .openspec.yaml and #+TSPEC_TASK_MODEL: in tasks.org (allowed values: leaf-v1, workflow-v1)');
+      bullets.push('- Align task_model in .openspec.yaml and #+TSPEC_TASK_MODEL: in tasks.org (current accepted value: workflow-v1)');
       bullets.push(`- Inspect current model state: ${withStoreFlag(root, `tspec task model --change ${id} --json`)}`);
     } else if (type === 'change' && conflictIssue) {
       bullets.push('- This change declares skip_specs (no spec deltas): delete the files under specs/, or remove skip_specs from .openspec.yaml if requirements do change');

@@ -69,11 +69,11 @@ It receives a single prompt string and must return non-nil to proceed."
 
 (defconst openspec-task-state-directive
   "#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED"
-  "Org state directive written by OpenSpec for leaf-v1 task lists.")
+  "Org state directive written by OpenSpec for workflow-v1 task lists.")
 
 (defconst openspec-task-state-keywords
   '((sequence "TODO" "DOING" "VERIFY" "WAITING" "|" "DONE" "CANCELLED" "ABORTED"))
-  "Org TODO keyword sequence for leaf-v1 task lists.")
+  "Org TODO keyword sequence for workflow-v1 task lists.")
 
 (defface openspec-task-waiting-face
   '((t :foreground "#8e44ad" :weight bold))
@@ -86,13 +86,13 @@ It receives a single prompt string and must return non-nil to proceed."
   :group 'openspec)
 
 (defun openspec-org-task-file-p ()
-  "Return non-nil when the current buffer declares the leaf-v1 task model."
+  "Return non-nil when the current buffer declares the workflow-v1 task model."
   (save-excursion
     (goto-char (point-min))
-    (re-search-forward "^#\\+TSPEC_TASK_MODEL: leaf-v1\\s-*$" nil t)))
+    (re-search-forward "^#\\+TSPEC_TASK_MODEL: workflow-v1\\s-*$" nil t)))
 
 (defun openspec-configure-org-task-states ()
-  "Configure the current Org buffer for OpenSpec leaf-v1 task states.
+  "Configure the current Org buffer for OpenSpec workflow-v1 task states.
 Install TODO, DOING, VERIFY, WAITING, DONE, CANCELLED, and ABORTED as
 buffer-local Org TODO keywords, and map WAITING and ABORTED to the
 adapter faces.  User configuration is never modified."

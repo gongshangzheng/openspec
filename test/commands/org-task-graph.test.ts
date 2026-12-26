@@ -61,7 +61,7 @@ describe('tspec task next --runnable CLI', () => {
   it('inspects the full graph in text and JSON, separates startable/resumable/blocked leaves, preserves CRLF+BOM, and leaves single task next intact', async () => {
     const lfContent = [
       '#+TITLE: Task Graph CLI Demo',
-      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* TODO Upstream Parent',
       ':PROPERTIES:',
@@ -208,7 +208,7 @@ describe('tspec task next --runnable CLI', () => {
   it('classifies aborted leaves as blocked, reports the aborted dependency, and counts them in ready output', async () => {
     const content = [
       '#+TITLE: Aborted Graph',
-      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
       '#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED',
       '* ABORTED Failed Leaf',
       ':PROPERTIES:',
@@ -295,7 +295,7 @@ describe('tspec task next --runnable CLI', () => {
   it('shows heading and materialized states together, marks stale parents, and exports WAITING/ABORTED Mermaid labels', async () => {
     const content = [
       '#+TITLE: Materialized States',
-      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
       '#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED',
       '* DONE Parent Scope',
       ':PROPERTIES:',
@@ -378,7 +378,7 @@ describe('tspec task next --runnable CLI', () => {
 
   it('reflects same-position state and dependency edits immediately without stale cache', async () => {
     const initial = [
-      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* DONE Finished Prerequisite',
       ':PROPERTIES:',
@@ -441,7 +441,7 @@ describe('tspec task next --runnable CLI', () => {
 
   it('starts the ready leaf with --runnable --start, rejects legacy formats, and supports --store from nested subdirectories', async () => {
     const valid = [
-      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* TODO Only Task',
       ':PROPERTIES:',
@@ -473,7 +473,7 @@ describe('tspec task next --runnable CLI', () => {
     await fs.writeFile(sourcePath, legacy, 'utf8');
     const legacyRes = await runCLI(['task', 'next', '--runnable', ...changeFlags], { cwd });
     expect(legacyRes.exitCode).toBe(1);
-    expect(legacyRes.stderr + legacyRes.stdout).toContain('missing #+TSPEC_TASK_MODEL: leaf-v1 declaration');
+    expect(legacyRes.stderr + legacyRes.stdout).toContain('missing #+TSPEC_TASK_MODEL: workflow-v1 declaration');
     await expect(fs.stat(path.join(changeDir, ORG_TASK_GRAPH_FILENAME))).rejects.toMatchObject({ code: 'ENOENT' });
 
     const storeRoot = path.join(cwd, 'ext-store');
@@ -501,7 +501,7 @@ describe('tspec task next --runnable CLI', () => {
     await fs.writeFile(
       storeTasks,
       [
-        '#+TSPEC_TASK_MODEL: leaf-v1',
+        '#+TSPEC_TASK_MODEL: workflow-v1',
         '#+TODO: TODO DOING | DONE CANCELLED',
         '* TODO External Startable',
         ':PROPERTIES:',
@@ -526,7 +526,7 @@ describe('tspec task next --runnable CLI', () => {
 
   it('surfaces undelivered DONE and invalid CANCELLED leaves as blocked in text and JSON instead of swallowing them or reporting all_done', async () => {
     const mixedRepro = [
-      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* DONE Done Without Evidence',
       ':PROPERTIES:',
@@ -565,7 +565,7 @@ describe('tspec task next --runnable CLI', () => {
     const failCriteria = '- Latest check must pass';
     const failSha = computeCriteriaSha256(failCriteria);
     const allBadClosed = [
-      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* DONE Done Missing Proof',
       ':PROPERTIES:',
@@ -622,7 +622,7 @@ describe('tspec task next --runnable CLI', () => {
   it('leaves task next --runnable JSON without a waves field while keeping dispatch fields and omitting internal drawer properties', async () => {
     const content = [
       '#+TITLE: Runnable Contract Demo',
-      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* TODO Alpha',
       ':PROPERTIES:',
@@ -743,7 +743,7 @@ describe('tspec task graph CLI', () => {
   it('displays the exact same nodes, ownership, explicit edges, diagnostics, and summary in text and JSON without modifying CRLF+BOM tasks', async () => {
     const lfContent = [
       '#+TITLE: Task Graph View Demo',
-      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* TODO Platform Root',
       ':PROPERTIES:',
@@ -833,6 +833,9 @@ describe('tspec task graph CLI', () => {
         { declaration: 'l-direct', fromTaskId: 'l-accept', toTaskId: 'l-direct', kind: 'depends_on', resolved: true, fromRole: 'leaf', toRole: 'leaf' },
         { declaration: 'p-root', fromTaskId: 'p-consumer', toTaskId: 'p-root', kind: 'depends_on', resolved: true, fromRole: 'parent', toRole: 'parent' },
         { declaration: 'missing-dep', fromTaskId: 'l-active', toTaskId: 'missing-dep', kind: 'depends_on', resolved: false, fromRole: 'leaf' },
+        { fromTaskId: 'l-direct', toTaskId: 'p-root', kind: 'parent', resolved: true, fromRole: 'leaf', toRole: 'parent' },
+        { fromTaskId: 'l-accept', toTaskId: 'p-root', kind: 'parent', resolved: true, fromRole: 'leaf', toRole: 'parent' },
+        { fromTaskId: 'l-active', toTaskId: 'p-consumer', kind: 'parent', resolved: true, fromRole: 'leaf', toRole: 'parent' },
       ]);
       expect(graph.summary).toEqual({
         leafCount: 4,
@@ -867,7 +870,7 @@ describe('tspec task graph CLI', () => {
     process.env.TSPEC_CACHE_DIR = cacheRoot;
     try {
       const initial = [
-        '#+TSPEC_TASK_MODEL: leaf-v1',
+        '#+TSPEC_TASK_MODEL: workflow-v1',
         '#+TODO: TODO DOING | DONE CANCELLED',
         '* TODO Upstream Step',
         ':PROPERTIES:',
@@ -942,7 +945,7 @@ describe('tspec task graph CLI', () => {
   });
 
   it('handles empty files, read-only directories, legacy rejection, and --store from nested subdirectories', async () => {
-    const emptyContent = '#+TSPEC_TASK_MODEL: leaf-v1\n#+TODO: TODO DOING | DONE CANCELLED\n';
+    const emptyContent = '#+TSPEC_TASK_MODEL: workflow-v1\n#+TODO: TODO DOING | DONE CANCELLED\n';
     await fs.writeFile(sourcePath, emptyContent, 'utf8');
 
     const emptyLoaded = await loadProjectedOrgTaskGraph({
@@ -960,7 +963,7 @@ describe('tspec task graph CLI', () => {
     });
 
     const singleTask = [
-      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* TODO Read Only Leaf',
       ':PROPERTIES:',
@@ -989,7 +992,7 @@ describe('tspec task graph CLI', () => {
     await fs.writeFile(sourcePath, legacy, 'utf8');
     await expect(
       loadProjectedOrgTaskGraph({ changeDir, sourcePath, mode: 'readonly' })
-    ).rejects.toThrow('missing #+TSPEC_TASK_MODEL: leaf-v1 declaration');
+    ).rejects.toThrow('missing #+TSPEC_TASK_MODEL: workflow-v1 declaration');
     expect(await fs.readFile(sourcePath, 'utf8')).toBe(legacy);
 
     const storeRoot = path.join(cwd, 'ext-store');
@@ -1017,7 +1020,7 @@ describe('tspec task graph CLI', () => {
     await fs.writeFile(
       storeTasks,
       [
-        '#+TSPEC_TASK_MODEL: leaf-v1',
+        '#+TSPEC_TASK_MODEL: workflow-v1',
         '#+TODO: TODO DOING | DONE CANCELLED',
         '* TODO External Leaf',
         ':PROPERTIES:',
@@ -1062,7 +1065,7 @@ describe('tspec task next --runnable --start batch start', () => {
   const seed = async (): Promise<string> => {
     const content = [
       '#+TITLE: Batch Demo',
-      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* TODO 阶段一',
       ':PROPERTIES:',
@@ -1151,7 +1154,7 @@ describe('tspec task next --runnable --start batch start', () => {
   it('writes nothing when no leaf is newly startable', async () => {
     const content = [
       '#+TITLE: Batch Demo',
-      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* DOING Only Doing',
       ':PROPERTIES:',
@@ -1181,7 +1184,7 @@ describe('tspec task graph --format mermaid', () => {
   function fixture(): string {
     return [
       '#+TITLE: Task Graph Mermaid Demo',
-      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* TODO Platform Root',
       ':PROPERTIES:',
@@ -1339,7 +1342,7 @@ describe('tspec task graph text wave summary and warnings', () => {
     await fs.mkdir(changeDir, { recursive: true });
     await fs.writeFile(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven-org\n', 'utf8');
     await fs.writeFile(path.join(changeDir, 'tasks.org'), [
-      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* TODO Upstream', ':PROPERTIES:', ':ID: l-up', ':END:',
       '* TODO Downstream', ':PROPERTIES:', ':ID: l-down', ':DEPENDS_ON: l-up', ':END:',

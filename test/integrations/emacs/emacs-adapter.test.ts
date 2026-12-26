@@ -100,7 +100,7 @@ describe('Emacs Org host adapter integration', () => {
     const tasksPath = path.join(changeDir, 'tasks.org');
     const initialTasks = [
       '#+TITLE: Tasks',
-      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+OPENSPEC_TASK_MODEL: workflow-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '',
       '* TODO Implementation',

@@ -1,8 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  OrgTaskParseError,
-  parseOrgTasksDocument,
-} from '../../../src/core/parsers/org-tasks.js';
+import { parseOrgTasksDocument } from '../../../src/core/parsers/org-tasks.js';
 import {
   CHANGE_TASK_MODELS,
   ChangeMetadataSchema,
@@ -14,7 +11,7 @@ const TASKS_HEADER = [
   '#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED',
 ];
 
-function rawTasks(model: 'leaf-v1' | 'workflow-v1', bodyLines: readonly string[]): string {
+function rawTasks(model: 'workflow-v1', bodyLines: readonly string[]): string {
   return [...TASKS_HEADER.slice(0, 1), `#+TSPEC_TASK_MODEL: ${model}`, TASKS_HEADER[1], ...bodyLines, ''].join('\n');
 }
 
@@ -32,26 +29,20 @@ function plainTask(extraProperties: readonly string[] = []): string[] {
 }
 
 describe('workflow-v1 task model parsing and dispatch', () => {
-  it('keeps leaf-v1 as the default and emits identical task fields for tasks without :KIND:', () => {
-    const leafDoc = parseOrgTasksDocument(rawTasks('leaf-v1', plainTask()), 'leaf.org', {
-      expectedTaskModel: 'leaf-v1',
-    });
-    const workflowDoc = parseOrgTasksDocument(rawTasks('workflow-v1', plainTask()), 'workflow.org', {
+  it('keeps workflow-v1 as the default and emits identical task fields for tasks without :KIND:', () => {
+    const leafDoc = parseOrgTasksDocument(rawTasks('workflow-v1', plainTask()), 'plain.org', {
       expectedTaskModel: 'workflow-v1',
     });
 
-    expect(leafDoc.taskModel).toBe('leaf-v1');
-    expect(workflowDoc.taskModel).toBe('workflow-v1');
-    expect(workflowDoc.tasks).toEqual(leafDoc.tasks);
+    expect(leafDoc.taskModel).toBe('workflow-v1');
     expect(leafDoc.tasks[0]?.task).not.toHaveProperty('kind');
-    expect(workflowDoc.tasks[0]?.task).not.toHaveProperty('kind');
-    expect(workflowDoc.tasks[0]?.task).not.toHaveProperty('options');
-    expect(workflowDoc.tasks[0]?.task).not.toHaveProperty('revisits');
+    expect(leafDoc.tasks[0]?.task).not.toHaveProperty('options');
+    expect(leafDoc.tasks[0]?.task).not.toHaveProperty('revisits');
   });
 
-  it('accepts explicit task_model opt-in values and rejects invalid metadata values', () => {
-    expect(DEFAULT_CHANGE_TASK_MODEL).toBe('leaf-v1');
-    expect(CHANGE_TASK_MODELS).toEqual(['leaf-v1', 'workflow-v1']);
+  it('keeps workflow-v1 in the extensible task model registry and rejects invalid metadata values', () => {
+    expect(DEFAULT_CHANGE_TASK_MODEL).toBe('workflow-v1');
+    expect(CHANGE_TASK_MODELS).toEqual(['workflow-v1']);
 
     const omitted = ChangeMetadataSchema.safeParse({ schema: 'spec-driven-org' });
     expect(omitted.success).toBe(true);
@@ -152,10 +143,10 @@ describe('workflow-v1 task model parsing and dispatch', () => {
     expect(byId.get('branch-dual')?.round).toBe(2);
   });
 
-  it('rejects workflow properties in leaf-v1 and reports source lines for invalid workflow node values', () => {
+  it('validates workflow properties and reports source lines for invalid workflow node values', () => {
     expect(() =>
       parseOrgTasksDocument(
-        rawTasks('leaf-v1', [
+        rawTasks('workflow-v1', [
           '* TODO Leaf decision',
           ':PROPERTIES:',
           ':ID: leaf-decision',
@@ -165,9 +156,9 @@ describe('workflow-v1 task model parsing and dispatch', () => {
           '- Leaf work',
         ]),
         'leaf.org',
-        { expectedTaskModel: 'leaf-v1' }
+        { expectedTaskModel: 'workflow-v1' }
       )
-    ).toThrow(/leaf\.org:7: :KIND: is only allowed in workflow-v1; task leaf-decision uses leaf-v1/);
+    ).toThrow(/leaf\.org:4: missing required :OPTIONS: property for :KIND: decision in task leaf-decision/);
 
     expect(() =>
       parseOrgTasksDocument(
@@ -237,22 +228,7 @@ describe('workflow-v1 task model parsing and dispatch', () => {
     ).toThrow(/wrong\.org:9: :CHECK: is not allowed on :KIND: decision task wrong-property/);
   });
 
-  it('reports both directive and metadata locations when task models disagree', () => {
-    const workflow = rawTasks('workflow-v1', plainTask());
-    let mismatch: unknown;
-    try {
-      parseOrgTasksDocument(workflow, 'tasks.org', {
-        expectedTaskModel: 'leaf-v1',
-        expectedTaskModelSource: { path: '.openspec.yaml', line: 4 },
-      });
-    } catch (error) {
-      mismatch = error;
-    }
-    expect(mismatch).toBeInstanceOf(OrgTaskParseError);
-    expect((mismatch as Error).message).toContain('tasks.org:2:');
-    expect((mismatch as Error).message).toContain('.openspec.yaml:4');
-    expect((mismatch as Error).message).toContain("declares 'workflow-v1', which is not enabled by task_model 'leaf-v1'");
-
+  it('reports metadata locations for a missing model directive', () => {
     expect(() =>
       parseOrgTasksDocument(
         '* TODO Missing directive\n:PROPERTIES:\n:ID: missing\n:END:\n',
@@ -268,7 +244,7 @@ describe('workflow-v1 task model parsing and dispatch', () => {
   it('rejects the legacy OPENSPEC task model directive with migration guidance', () => {
     const legacy = [
       '#+TITLE: Legacy',
-      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+OPENSPEC_TASK_MODEL: workflow-v1',
       '* TODO Legacy task',
       ':PROPERTIES:',
       ':ID: legacy-task',
@@ -276,7 +252,7 @@ describe('workflow-v1 task model parsing and dispatch', () => {
     ].join('\n');
 
     expect(() => parseOrgTasksDocument(legacy, 'legacy.org')).toThrow(
-      /legacy\.org:2: legacy #\+OPENSPEC_TASK_MODEL directive is not supported; use #\+TSPEC_TASK_MODEL: leaf-v1/
+      /legacy\.org:2: legacy #\+OPENSPEC_TASK_MODEL directive is not supported; use #\+TSPEC_TASK_MODEL: workflow-v1/
     );
   });
 });

@@ -49,7 +49,7 @@ describe('Org deltas', () => {
   it('extracts keywords and visible lines from one shared src/example block scan', () => {
     const content = '\uFEFF' + [
       '#+TITLE: Shared Scanner',
-      '#+openspec_task_model:  leaf-v1 ',
+      '#+openspec_task_model:  workflow-v1 ',
       '# #+TITLE: Commented out',
       '* Heading',
       'Body text',
@@ -59,13 +59,13 @@ describe('Org deltas', () => {
       '* Fake heading inside src',
       '#+END_SRC',
       '#+begin_example',
-      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+OPENSPEC_TASK_MODEL: workflow-v1',
       '* Unclosed example heading',
     ].join('\r\n');
     const doc = new OrgDocument(content);
     expect(doc.keywords).toEqual([
       { key: 'TITLE', value: 'Shared Scanner', index: 0, line: 1 },
-      { key: 'OPENSPEC_TASK_MODEL', value: 'leaf-v1', index: 1, line: 2 },
+      { key: 'OPENSPEC_TASK_MODEL', value: 'workflow-v1', index: 1, line: 2 },
     ]);
     expect(doc.visible).toEqual([
       '',

@@ -77,7 +77,7 @@ describe('org-task-graph projection', () => {
     const content = [
       '#+TITLE: Uneven Tree Graph',
       '#+STARTUP: num',
-      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '',
       '* TODO Platform Root',
@@ -154,7 +154,7 @@ describe('org-task-graph projection', () => {
     ].join('\n');
 
     const graph = buildOrgTaskGraphFromContent(content, 'tasks.org');
-    expect(graph.taskModel).toBe('leaf-v1');
+    expect(graph.taskModel).toBe('workflow-v1');
     expect(graph.rootIds).toEqual(['p-root', 'p-top-sibling', 'l-solo']);
     expect(graph.parentIds).toEqual(['p-root', 'p-mid', 'p-deep', 'p-top-sibling']);
     expect(graph.leafIds).toEqual(['l-direct', 'l-mid', 'l-deep', 'l-accept', 'l-cancel', 'l-solo']);
@@ -252,7 +252,7 @@ describe('org-task-graph projection', () => {
   it('keeps heading state and materialized state side by side and flags stale parents', () => {
     const content = [
       '#+TITLE: Materialized Projection',
-      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
       '#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED',
       '* DONE Parent Scope',
       ':PROPERTIES:',
@@ -306,7 +306,7 @@ describe('org-task-graph projection', () => {
 
   it('propagates dangling dependencies, self-locks, and cross-subtree cycles verbatim from the shared evaluator', () => {
     const content = [
-      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* TODO Parent A',
       ':PROPERTIES:',
@@ -366,13 +366,13 @@ describe('org-task-graph projection', () => {
         ':ID: t-1',
         ':END:',
       ].join('\n'),
-      expectedMessage: /missing #\+TSPEC_TASK_MODEL: leaf-v1 declaration/,
+      expectedMessage: /missing #\+TSPEC_TASK_MODEL: workflow-v1 declaration/,
       expectedLine: 1,
     },
     {
       label: 'legacy TASK_ID property',
       content: [
-        '#+TSPEC_TASK_MODEL: leaf-v1',
+        '#+TSPEC_TASK_MODEL: workflow-v1',
         '* TODO Legacy Item',
         ':PROPERTIES:',
         ':TASK_ID: 1.1',
@@ -384,7 +384,7 @@ describe('org-task-graph projection', () => {
     {
       label: 'plain top-level grouping without task state',
       content: [
-        '#+TSPEC_TASK_MODEL: leaf-v1',
+        '#+TSPEC_TASK_MODEL: workflow-v1',
         '* 1. Plain Group',
         '** TODO Child',
         ':PROPERTIES:',
@@ -422,7 +422,7 @@ describe('org-task-graph projection', () => {
   it('preserves dependency endpoint IDs across task reordering while updating display positions', () => {
     const initial = [
       '#+TITLE: Reorder Test',
-      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '',
       '* TODO Phase Alpha',
@@ -460,11 +460,11 @@ describe('org-task-graph projection', () => {
     const beforeGraph = buildOrgTaskGraphFromContent(initial, 'tasks.org');
 
     // Reorder top-level parents only along non-inverted valid order? Wait: p-beta depends on p-alpha,
-    // so reorder parents? Wait: leaf-v1 edit/reorder checks dependency inversions unless fixed;
+    // so reorder parents? Wait: workflow-v1 edit/reorder checks dependency inversions unless fixed;
     // test clean reordering of two independent roots + independent children alongside dependency consumers!
     const reorderDoc = [
       '#+TITLE: Independent + Dependent Reorder',
-      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '',
       '* TODO Group First',
@@ -551,7 +551,7 @@ describe('org-task-graph projection', () => {
 
     const lfContent = [
       '#+TITLE: Cache Store Projection',
-      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* TODO Scope',
       ':PROPERTIES:',
@@ -671,7 +671,7 @@ describe('org-task-graph projection', () => {
 describe('selectRunnableOrgTasks', () => {
   it('classifies startable, resumable, and blocked leaves without hiding later branches or listing parents', () => {
     const content = [
-      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* DOING Blocked Branch',
       ':PROPERTIES:',
@@ -770,7 +770,7 @@ describe('selectRunnableOrgTasks', () => {
   it('unlocks uneven-depth subtree leaves only after multi-level parent prerequisite delivers', () => {
     const buildTree = (upstreamDone: boolean) =>
       [
-        '#+TSPEC_TASK_MODEL: leaf-v1',
+        '#+TSPEC_TASK_MODEL: workflow-v1',
         '#+TODO: TODO DOING | DONE CANCELLED',
         '* TODO Parent A',
         ':PROPERTIES:',
@@ -837,7 +837,7 @@ describe('selectRunnableOrgTasks', () => {
 
   it('blocks on cancelled prerequisites, invalid evidence, dangling references, self-locks, and cross-subtree cycles', () => {
     const content = [
-      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* CANCELLED Cancelled Leaf',
       ':PROPERTIES:',
@@ -944,7 +944,7 @@ describe('selectRunnableOrgTasks', () => {
 
   it('handles empty, all-done, and reopen --continue rework transitions', () => {
     const empty = selectRunnableOrgTasks(
-      buildOrgTaskGraphFromContent('#+TSPEC_TASK_MODEL: leaf-v1\n#+TODO: TODO DOING | DONE CANCELLED\n', 'tasks.org')
+      buildOrgTaskGraphFromContent('#+TSPEC_TASK_MODEL: workflow-v1\n#+TODO: TODO DOING | DONE CANCELLED\n', 'tasks.org')
     );
     expect(empty.state).toBe('empty');
     expect(empty.startable).toEqual([]);
@@ -952,7 +952,7 @@ describe('selectRunnableOrgTasks', () => {
     expect(empty.blocked).toEqual([]);
 
     const completedDoc = [
-      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* DONE Finished Leaf',
       ':PROPERTIES:',
@@ -986,7 +986,7 @@ describe('selectRunnableOrgTasks', () => {
     expect(afterReopen.blocked[0].incomplete).toEqual(['1 (id:l-done)']);
 
     const allDoneDoc = [
-      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* DONE Only Leaf',
       ':PROPERTIES:',
@@ -1006,7 +1006,7 @@ describe('selectRunnableOrgTasks', () => {
 
   it('classifies unclosed DONE/CANCELLED leaves as blocked with delivery reasons and never swallows them or falsely returns all_done', () => {
     const reproDoc = [
-      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* DONE Missing Evidence Leaf',
       ':PROPERTIES:',
@@ -1041,7 +1041,7 @@ describe('selectRunnableOrgTasks', () => {
     const failAfterPassCriteria = '- Latest check must pass';
     const failAfterPassSha = computeCriteriaSha256(failAfterPassCriteria);
     const allUndeliveredDoc = [
-      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* DONE Done Missing Evidence',
       ':PROPERTIES:',
@@ -1103,7 +1103,7 @@ describe('selectRunnableOrgTasks', () => {
     }
 
     const mixedDoc = [
-      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* DONE Verified Closed Leaf',
       ':PROPERTIES:',
@@ -1178,7 +1178,7 @@ describe('selectRunnableOrgTasks', () => {
 });
 
 describe('groupOrgTaskWaves', () => {
-  const header = ['#+TSPEC_TASK_MODEL: leaf-v1', '#+TODO: TODO DOING | DONE CANCELLED'];
+  const header = ['#+TSPEC_TASK_MODEL: workflow-v1', '#+TODO: TODO DOING | DONE CANCELLED'];
 
   function groupFor(content: string, options?: GroupOrgTaskWavesOptions) {
     const runnable = selectRunnableOrgTasks(buildOrgTaskGraphFromContent(content, 'tasks.org'));
@@ -1441,7 +1441,7 @@ describe('org-task-graph Mermaid export', () => {
     return [
       '#+TITLE: Mermaid Export',
       '#+STARTUP: num',
-      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* TODO Platform Root',
       ':PROPERTIES:',
@@ -1634,7 +1634,7 @@ describe('org-task-graph Mermaid export', () => {
   it('orders runnable startable/resumable and packs waves by priority while keeping blocked in document order', () => {
     const source = [
       '#+TITLE: Tasks',
-      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
       '#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED',
       '* TODO Low leaf',
       ':PROPERTIES:',

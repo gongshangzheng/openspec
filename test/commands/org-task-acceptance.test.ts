@@ -19,7 +19,7 @@ function buildSource(
   const criteria = 'Leaf passes';
   const lines = [
     '#+TITLE: Tasks',
-    '#+TSPEC_TASK_MODEL: leaf-v1',
+    '#+TSPEC_TASK_MODEL: workflow-v1',
     options.todoDirective ?? '#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED',
     `* ${state} Acceptance leaf`,
     ':PROPERTIES:',

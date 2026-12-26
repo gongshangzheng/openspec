@@ -13,11 +13,11 @@ const KebabIdentifierSchema = (label: string): z.ZodString =>
     }
   });
 
-export const CHANGE_TASK_MODELS = ['leaf-v1', 'workflow-v1'] as const;
+export const CHANGE_TASK_MODELS = ['workflow-v1'] as const;
 
 export type ChangeTaskModel = (typeof CHANGE_TASK_MODELS)[number];
 
-export const DEFAULT_CHANGE_TASK_MODEL: ChangeTaskModel = 'leaf-v1';
+export const DEFAULT_CHANGE_TASK_MODEL: ChangeTaskModel = 'workflow-v1';
 
 export const ChangeTaskModelSchema = z.enum(CHANGE_TASK_MODELS, {
   error: (issue) =>

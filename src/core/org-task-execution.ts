@@ -16,7 +16,6 @@ import {
 } from './org-task-evidence.js';
 import {
   ORG_TASK_CANCELLATION,
-  ORG_TASK_MODEL_WORKFLOW_V1,
   type OrgJoinMode,
   type OrgLine,
   type OrgTaskNext,
@@ -369,7 +368,6 @@ export function evaluateOrgTaskExecution(doc: OrgTasksDocument): OrgTaskExecutio
 
   // Build ONE unified 2N-vertex composite graph (2*i = entry, 2*i + 1 = delivery)
   // shared by O(V + E) queue evaluation and iterative Tarjan SCC diagnostics.
-  const isWorkflowV1 = doc.taskModel === ORG_TASK_MODEL_WORKFLOW_V1;
   const vertexCount = 2 * taskCount;
   const prereqs: PrereqEdge[][] = Array.from({ length: vertexCount }, () => []);
   const dependents: number[][] = Array.from({ length: vertexCount }, () => []);
@@ -406,7 +404,7 @@ export function evaluateOrgTaskExecution(doc: OrgTasksDocument): OrgTaskExecutio
 
     const taskDeclarations = declarationsByTaskId.get(task.id) ?? [];
     const isBestOfNJoin =
-      isWorkflowV1 && task.kind === 'join' && task.joinMode === 'best_of_n';
+      task.kind === 'join' && task.joinMode === 'best_of_n';
     if (isBestOfNJoin) {
       bestOfNJoinIdxSet.add(i);
       const hasResolvedDirectBranch = taskDeclarations.some(
@@ -415,7 +413,6 @@ export function evaluateOrgTaskExecution(doc: OrgTasksDocument): OrgTaskExecutio
       const hasTagConstraint = taskDeclarations.some((declaration) => declaration.type === 'tag');
       if (hasResolvedDirectBranch || !hasTagConstraint) remaining[entryV]++;
     } else if (
-      isWorkflowV1 &&
       task.kind === 'join' &&
       task.dependencies.length === 0
     ) {
@@ -774,9 +771,9 @@ export function evaluateOrgTaskExecution(doc: OrgTasksDocument): OrgTaskExecutio
       materializedState,
       role,
       ...(task.priority !== undefined ? { priority: task.priority } : {}),
-      ...(isWorkflowV1 && task.kind !== undefined ? { kind: task.kind } : {}),
-      ...(isWorkflowV1 && task.joinMode !== undefined ? { joinMode: task.joinMode } : {}),
-      ...(isWorkflowV1 && task.kind === 'decision'
+      ...(task.kind !== undefined ? { kind: task.kind } : {}),
+      ...(task.joinMode !== undefined ? { joinMode: task.joinMode } : {}),
+      ...(task.kind === 'decision'
         ? {
             decisionContext: {
               title: task.title,
@@ -950,7 +947,6 @@ export function selectNextOrgTask(graph: OrgTaskExecutionNextInput): OrgTaskNext
 }
 
 export type OrgTaskWorkflowExecutionErrorCode =
-  | 'workflow_model_required'
   | 'task_not_found'
   | 'parent_task_unsupported'
   | 'not_decision_task'
@@ -1120,13 +1116,6 @@ function requireWorkflowLeaf(
   doc: OrgTasksDocument,
   taskId: string
 ): { structure: OrgTaskStructure; execution: OrgTaskExecutionGraph; node: OrgTaskExecutionNode } {
-  if (doc.taskModel !== ORG_TASK_MODEL_WORKFLOW_V1) {
-    throw new OrgTaskWorkflowExecutionError(
-      `Workflow execution requires taskModel '${ORG_TASK_MODEL_WORKFLOW_V1}', got '${doc.taskModel}'.`,
-      'workflow_model_required',
-      taskId
-    );
-  }
   const structure = doc.tasks.find((item) => item.task.id === taskId);
   if (!structure) {
     throw new OrgTaskWorkflowExecutionError(

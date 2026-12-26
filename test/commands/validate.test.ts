@@ -265,7 +265,7 @@ describe('change/spec validate commands', () => {
     await fs.writeFile(
       path.join(changeDir, 'tasks.org'),
       [
-        '#+TSPEC_TASK_MODEL: leaf-v1',
+        '#+TSPEC_TASK_MODEL: workflow-v1',
         '#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED',
         '* TODO Ship the change',
         ':PROPERTIES:',
@@ -306,7 +306,7 @@ describe('change/spec validate commands', () => {
     await fs.writeFile(
       path.join(changeDir, 'tasks.org'),
       [
-        '#+TSPEC_TASK_MODEL: leaf-v1',
+        '#+TSPEC_TASK_MODEL: workflow-v1',
         '#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED',
         '* TODO Ship the change',
         ':PROPERTIES:',
@@ -369,7 +369,7 @@ describe('validate --json issue scope', () => {
 
   const tasksWithDriver = (driver: string) =>
     [
-      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
       '#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED',
       '* TODO Ship the scope fixture',
       ':PROPERTIES:',

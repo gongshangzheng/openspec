@@ -4,7 +4,7 @@ import { OrgTaskPriorityError } from '../../src/core/parsers/org-task-priority.j
 import { parseOrgTasksDocument } from '../../src/core/parsers/org-tasks.js';
 
 const content = [
-  '#+TSPEC_TASK_MODEL: leaf-v1',
+  '#+TSPEC_TASK_MODEL: workflow-v1',
   '* TODO Parent', ':PROPERTIES:', ':ID: parent', ':HANDLE: parent', ':END:',
   '** TODO Ready', ':PROPERTIES:', ':ID: ready', ':HANDLE: shared', ':END:',
   '** TODO Blocked', ':PROPERTIES:', ':ID: blocked', ':HANDLE: blocked', ':DEPENDS_ON: id:ready', ':END:',
@@ -22,7 +22,7 @@ describe('read-only task candidates', () => {
 
   it('does not expose hidden prerequisites or treat them as satisfied', () => {
     const source = [
-      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
       '* TODO Hidden', ':PROPERTIES:', ':ID: hidden', ':END:',
       '* TODO Visible', ':PROPERTIES:', ':ID: visible', ':HANDLE: visible', ':DEPENDS_ON: id:hidden', ':END:',
     ].join('\n');
@@ -36,7 +36,7 @@ describe('read-only task candidates', () => {
 
   it('ranks candidates by priority with deterministic position tie-breaking', () => {
     const source = [
-      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
       '* TODO Low first', ':PROPERTIES:', ':ID: low-first', ':HANDLE: low-first', ':PRIORITY: low', ':END:',
       '* TODO Plain second', ':PROPERTIES:', ':ID: plain-second', ':HANDLE: plain-second', ':END:',
       '* TODO Normal third', ':PROPERTIES:', ':ID: normal-third', ':HANDLE: normal-third', ':PRIORITY: normal', ':END:',
@@ -69,7 +69,7 @@ describe('read-only task candidates', () => {
       ].join('\n');
     });
     const source = [
-      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
       '* TODO Parent', ':PROPERTIES:', ':ID: parent', ':HANDLE: parent', ':END:',
       ...children,
     ].join('\n');
@@ -84,7 +84,7 @@ describe('read-only task candidates', () => {
 
   it('rejects out-of-vocabulary leaf priority before returning candidates', () => {
     const source = [
-      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
       '* TODO Valid ready', ':PROPERTIES:', ':ID: valid-ready', ':HANDLE: valid-ready', ':PRIORITY: high', ':END:',
       '* TODO Invalid hidden', ':PROPERTIES:', ':ID: invalid-hidden', ':HANDLE: invalid-hidden', ':PRIORITY: urgent', ':END:',
     ].join('\n');

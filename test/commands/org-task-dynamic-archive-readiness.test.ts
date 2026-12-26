@@ -41,7 +41,7 @@ describe('dynamic dependencies in archive readiness', () => {
       'Checks passed',
     ];
     const baseline = [
-      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* DONE Member A :pool:',
       ':PROPERTIES:',

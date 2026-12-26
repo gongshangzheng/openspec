@@ -71,13 +71,13 @@ describe('schema validate template contracts', () => {
     );
   });
 
-  it('rejects a leaf-v1 Org task template that violates the task model', async () => {
+  it('rejects a workflow-v1 Org task template that violates the task model', async () => {
     writeSchema(
       tempDir,
       'broken-task-model',
       'tasks.org',
       `#+TITLE: Tasks
-#+TSPEC_TASK_MODEL: leaf-v1
+#+TSPEC_TASK_MODEL: workflow-v1
 
 * Group
 ** TODO Child

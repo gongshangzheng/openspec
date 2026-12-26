@@ -52,7 +52,7 @@ it('completes the cross-platform Org task editing journey from nested cwd withou
     const templates = await runJson(['templates', '--schema', 'spec-driven-org'], root);
     const templateContent = await fs.readFile(templates.tasks.path, 'utf-8');
     expect(templateContent).toMatch(/^#\+STARTUP: num\r?$/m);
-    expect(templateContent).toMatch(/^#\+TSPEC_TASK_MODEL: leaf-v1\r?$/m);
+    expect(templateContent).toMatch(/^#\+TSPEC_TASK_MODEL: workflow-v1\r?$/m);
     expect(templateContent).toMatch(/^#\+TODO: TODO DOING VERIFY WAITING \| DONE CANCELLED ABORTED\r?$/m);
     expect(templateContent).toMatch(/^\* TODO Deployment\r?\n:PROPERTIES:\r?\n:ID: [a-f0-9-]{36}\r?\n:END:\r?\n[^\n*]+\r?\n\r?\n\*\* TODO /m);
     expect(templateContent).toMatch(/^:ID: [a-f0-9-]{36}\r?$/m);
@@ -60,18 +60,18 @@ it('completes the cross-platform Org task editing journey from nested cwd withou
     expect(templateContent).not.toMatch(/^\*+ Description\r?$/m);
     expect(templateContent).toMatch(/^\*\*\* Criteria\r?$/m);
     const parsedTemplate = parseOrgTasksDocument(templateContent, templates.tasks.path);
-    expect(parsedTemplate.taskModel).toBe('leaf-v1');
+    expect(parsedTemplate.taskModel).toBe('workflow-v1');
     expect(parsedTemplate.tasks).toHaveLength(3);
     expect(await fs.readFile(templates.tasks.path, 'utf-8')).toBe(templateContent);
 
-    // Write CRLF + UTF-8 BOM fixture scaffolded with leaf-v1.
+    // Write CRLF + UTF-8 BOM fixture scaffolded with workflow-v1.
     const orgTasksPath = path.join(orgChange.path, 'tasks.org');
     const crlfBomInitial =
       '\uFEFF' +
       [
         '#+TITLE: Tasks',
         '#+STARTUP: num',
-        '#+TSPEC_TASK_MODEL: leaf-v1',
+        '#+TSPEC_TASK_MODEL: workflow-v1',
         '#+TODO: TODO DOING VERIFY | DONE CANCELLED',
         '',
         '* TODO Build',
@@ -288,7 +288,7 @@ it('completes the cross-platform Org task editing journey from nested cwd withou
   }
 }, 90_000);
 
-it('creates a brand-new spec-driven-org change with Day-0 check-id/create using leaf-v1 while rejecting legacy tasks', async () => {
+it('creates a brand-new spec-driven-org change with Day-0 check-id/create using workflow-v1 while rejecting legacy tasks', async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-task-day0-e2e-'));
   const xdgConfig = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-task-day0-cfg-'));
   const xdgData = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-task-day0-data-'));
@@ -382,7 +382,7 @@ it('creates a brand-new spec-driven-org change with Day-0 check-id/create using 
     expect(createLeafApplied.applied).toBe(true);
 
     const generatedBytes = await fs.readFile(freshTasksPath, 'utf-8');
-    expect(generatedBytes).toContain('#+TSPEC_TASK_MODEL: leaf-v1\n');
+    expect(generatedBytes).toContain('#+TSPEC_TASK_MODEL: workflow-v1\n');
     expect(generatedBytes).toContain('#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED\n');
     expect(generatedBytes).toContain('\nImplement Day-0 behavior.\n*** Criteria\nTests pass');
     expect(generatedBytes).not.toMatch(/^\*+ Description$/m);
@@ -410,7 +410,7 @@ it('creates a brand-new spec-driven-org change with Day-0 check-id/create using 
     ]) {
       const res = await runCLI(args, { cwd: root, env: sharedEnv });
       expect(res.exitCode, `${args.join(' ')} unexpectedly succeeded`).not.toBe(0);
-      expect(res.stdout + res.stderr).toContain('missing #+TSPEC_TASK_MODEL: leaf-v1 declaration');
+      expect(res.stdout + res.stderr).toContain('missing #+TSPEC_TASK_MODEL: workflow-v1 declaration');
     }
     expect(await fs.readFile(legacyTasksPath, 'utf-8')).toBe(legacyRaw);
 
@@ -437,7 +437,7 @@ it('returns a DOING leaf to TODO through task unstart with preview, force, and J
     [
       '#+TITLE: Tasks',
       '#+STARTUP: num',
-      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
       '#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED',
       '',
       '* DOING Parent',

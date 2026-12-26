@@ -18,7 +18,7 @@ let graphPath: string;
 let previousCwd: string;
 
 const header = [
-  '#+TSPEC_TASK_MODEL: leaf-v1',
+  '#+TSPEC_TASK_MODEL: workflow-v1',
   '#+TODO: TODO DOING | DONE CANCELLED',
 ];
 
@@ -254,7 +254,7 @@ describe('tspec task batch (one lock, one atomic write)', () => {
 
   it('supports batch cancel and abort atomically with newlyReady and rejects missing reason', async () => {
     const base = [
-      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
       '#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED',
       '* TODO Batch A',
       ':PROPERTIES:',

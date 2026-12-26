@@ -28,7 +28,7 @@ import {
 } from './org-task-execution.js';
 import { buildOrgTaskDependencyDeclarations } from './org-task-dependencies.js';
 import {
-  ORG_TASK_MODEL_LEAF_V1,
+  ORG_TASK_MODEL_WORKFLOW_V1,
   ORG_TASK_STATES,
   ORG_WORKFLOW_NODE_KINDS,
   parseOrgTasksDocument,
@@ -812,7 +812,7 @@ export function validatePersistedOrgTaskGraph(
     );
   }
 
-  const expectedTaskModel = expected.taskModel ?? ORG_TASK_MODEL_LEAF_V1;
+  const expectedTaskModel = expected.taskModel ?? ORG_TASK_MODEL_WORKFLOW_V1;
   if (parsed.taskModel !== expectedTaskModel) {
     return invalid(
       'task_model_mismatch',

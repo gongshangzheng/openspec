@@ -22,7 +22,7 @@ describe('tspec task evidence, done, reopen, and ready CLI commands', () => {
   let sourcePath: string;
 
   const initialSource = [
-    '#+TSPEC_TASK_MODEL: leaf-v1',
+    '#+TSPEC_TASK_MODEL: workflow-v1',
     '#+TODO: TODO DOING VERIFY | DONE CANCELLED',
     '* TODO Build',
     ':PROPERTIES:',
@@ -74,7 +74,7 @@ describe('tspec task evidence, done, reopen, and ready CLI commands', () => {
 
   it('requires a native leaf to start, submit to VERIFY, and pass independent acceptance', async () => {
     const source = [
-      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
       '#+TODO: TODO DOING VERIFY | DONE CANCELLED',
       '* TODO Work',
       ':PROPERTIES:',
@@ -104,7 +104,7 @@ describe('tspec task evidence, done, reopen, and ready CLI commands', () => {
 
   it('derives parent delivery purely from leaf outcomes and rejects parent evidence or acceptance', async () => {
     const fixture = [
-      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
       '#+TODO: TODO DOING VERIFY | DONE CANCELLED',
       '* DOING Parent', ':PROPERTIES:', ':ID: parent', ':END:',
       '** CANCELLED Optional work', ':PROPERTIES:', ':ID: optional', ':END:', '*** Cancellation', 'Not needed.',
@@ -121,7 +121,7 @@ describe('tspec task evidence, done, reopen, and ready CLI commands', () => {
 
   it('reopens delivered ancestors when reopening a child and blocks downstream until re-verified', async () => {
     const source = [
-      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
       '#+TODO: TODO DOING VERIFY | DONE CANCELLED',
       '* TODO Parent', ':PROPERTIES:', ':ID: parent', ':HANDLE: parent', ':END:',
       '** DOING Child', ':PROPERTIES:', ':ID: child', ':HANDLE: child', ':DRIVER: driver-1', ':END:', '*** Criteria', 'Child works',
@@ -153,7 +153,7 @@ describe('tspec task evidence, done, reopen, and ready CLI commands', () => {
 
   it('reports raw DONE, verified DONE, cancelled, and closed counts separately for native tasks', async () => {
     const source = [
-      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
       '#+TODO: TODO DOING VERIFY | DONE CANCELLED',
       '* DOING Deliver', ':PROPERTIES:', ':ID: deliver', ':HANDLE: deliver', ':DRIVER: driver-1', ':END:', '** Criteria', 'Works',
       '* TODO Skip', ':PROPERTIES:', ':ID: skip', ':HANDLE: skip', ':END:',
@@ -391,13 +391,13 @@ describe('tspec task evidence, done, reopen, and ready CLI commands', () => {
   });
 });
 
-describe('org-task-evidence (leaf-v1 leaf-only evidence and done)', () => {
+describe('org-task-evidence (workflow-v1 leaf-only evidence and done)', () => {
   let cwd: string;
   let tasksFile: string;
   const leafModelHeader = [
     '#+TITLE: Leaf Tasks',
     '#+STARTUP: num',
-    '#+TSPEC_TASK_MODEL: leaf-v1',
+    '#+TSPEC_TASK_MODEL: workflow-v1',
     '#+TODO: TODO DOING VERIFY | DONE CANCELLED',
     '',
   ].join('\n');
@@ -430,7 +430,7 @@ describe('org-task-evidence (leaf-v1 leaf-only evidence and done)', () => {
       [
         '#+TITLE: Leaf Tasks',
         '#+STARTUP: num',
-        '#+TSPEC_TASK_MODEL: leaf-v1',
+        '#+TSPEC_TASK_MODEL: workflow-v1',
         '#+TODO: TODO DOING VERIFY | DONE CANCELLED',
         '',
         '* TODO Parent Scope',
@@ -549,7 +549,7 @@ describe('org-task-evidence (leaf-v1 leaf-only evidence and done)', () => {
   }, 25_000);
 });
 
-describe('org-task-evidence (leaf-v1 reopen)', () => {
+describe('org-task-evidence (workflow-v1 reopen)', () => {
   let cwd: string;
   let tasksFile: string;
 
@@ -571,7 +571,7 @@ describe('org-task-evidence (leaf-v1 reopen)', () => {
       [
         '#+TITLE: Leaf Tasks',
         '#+STARTUP: num',
-        '#+TSPEC_TASK_MODEL: leaf-v1',
+        '#+TSPEC_TASK_MODEL: workflow-v1',
         '#+TODO: TODO DOING VERIFY | DONE CANCELLED',
         '',
         '* DONE Parent Scope',
@@ -661,7 +661,7 @@ describe('org-task-evidence (leaf-v1 reopen)', () => {
       [
         '#+TITLE: Leaf Tasks',
         '#+STARTUP: num',
-        '#+TSPEC_TASK_MODEL: leaf-v1',
+        '#+TSPEC_TASK_MODEL: workflow-v1',
         '#+TODO: TODO DOING VERIFY | DONE CANCELLED',
         '',
         '* DONE Upstream Prereq',
@@ -771,7 +771,7 @@ describe('org-task-evidence (leaf-v1 reopen)', () => {
     const content = [
       '#+TITLE: Leaf Tasks',
       '#+STARTUP: num',
-      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
       '#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED',
       '',
       '* TODO Parent Scope',
@@ -913,7 +913,7 @@ describe('CLI status and evidence mutations refresh persisted task-graph.json', 
       [
         '#+TITLE: Status Graph CLI Tasks',
         '#+STARTUP: num',
-        '#+TSPEC_TASK_MODEL: leaf-v1',
+        '#+TSPEC_TASK_MODEL: workflow-v1',
         '#+TODO: TODO DOING VERIFY | DONE CANCELLED',
         '',
         '* TODO Parent Scope',

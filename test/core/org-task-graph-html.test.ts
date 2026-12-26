@@ -9,7 +9,7 @@ import { TASK_GRAPH_HTML_DATA_PLACEHOLDER, TASK_GRAPH_HTML_TEMPLATE, TASK_GRAPH_
 import { WIKI_UNAVAILABLE_MESSAGES } from '../../src/core/org-task-graph-wiki.js';
 
 const source = [
-  '#+TSPEC_TASK_MODEL: leaf-v1',
+  '#+TSPEC_TASK_MODEL: workflow-v1',
   '* TODO Root <tag> & "quote"',
   ':PROPERTIES:',
   ':ID: root-id',
@@ -150,7 +150,7 @@ describe('renderOrgTaskGraphHtml', () => {
 
   it('serializes tree nodes, tree edges, blocked-by, conflicts and data-quality warnings', () => {
     const content = [
-      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* TODO Upstream',
       ':PROPERTIES:',
@@ -313,7 +313,7 @@ describe('renderOrgTaskGraphHtml', () => {
   it('renders task text and change names with placeholders and replacement patterns literally', () => {
     const hostile = '__TASK_GRAPH_DATA__ __TASK_GRAPH_TITLE__ $& $` $\' $$ $1';
     const hostileSource = [
-      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
       `* TODO ${hostile}`,
       ':PROPERTIES:',
       ':ID: hostile-id',

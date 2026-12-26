@@ -11,7 +11,7 @@ it('reads the graph-demo runnable snapshot from the tspec planning root', async 
     await fs.mkdir(dir, { recursive: true });
     await fs.writeFile(path.join(dir, '.openspec.yaml'), 'schema: spec-driven-org\n');
     await fs.writeFile(path.join(dir, 'tasks.org'), [
-      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
       '* TODO Ready', ':PROPERTIES:', ':ID: ready', ':HANDLE: ready', ':END:',
       '* DOING Running', ':PROPERTIES:', ':ID: running', ':HANDLE: running', ':END:',
       '* TODO Blocked', ':PROPERTIES:', ':ID: blocked', ':HANDLE: blocked', ':DEPENDS_ON: id:ready', ':END:', '',
@@ -57,7 +57,7 @@ async function writeChange(changes: string, slug: string, number: number, tasks:
     ...(dependsOn !== undefined ? [`depends_on: [${uuid(dependsOn)}]`] : []), '',
   ].join('\n');
   await fs.writeFile(path.join(dir, '.tspec.yaml'), metadata);
-  await fs.writeFile(path.join(dir, 'tasks.org'), '#+TSPEC_TASK_MODEL: leaf-v1\n' + tasks);
+  await fs.writeFile(path.join(dir, 'tasks.org'), '#+TSPEC_TASK_MODEL: workflow-v1\n' + tasks);
 }
 
 it('lists startable leaves by visible Active Change and preserves requested empty groups and order', async () => {

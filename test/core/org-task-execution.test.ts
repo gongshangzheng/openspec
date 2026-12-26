@@ -3,7 +3,7 @@ import { computeCriteriaSha256 } from '../../src/core/org-task-evidence.js';
 import { evaluateOrgTaskExecution, selectNextOrgTask } from '../../src/core/org-task-execution.js';
 import { parseOrgTasksDocument, type OrgTaskState } from '../../src/core/parsers/org-tasks.js';
 
-const MODEL = '#+TSPEC_TASK_MODEL: leaf-v1';
+const MODEL = '#+TSPEC_TASK_MODEL: workflow-v1';
 
 let evidenceEntrySeq = 0;
 
@@ -606,7 +606,7 @@ describe('org-task-execution', () => {
     );
   });
 
-  it('handles an empty leaf-v1 document cleanly', () => {
+  it('handles an empty workflow-v1 document cleanly', () => {
     const graph = evaluateOrgTaskExecution(parseOrgTasksDocument(`${MODEL}\n`, 'empty.org'));
     expect(graph.nodes).toEqual([]);
     expect(graph.byId.size).toBe(0);
@@ -1624,7 +1624,7 @@ describe('selectNextOrgTask (leaf-only next selection)', () => {
     const doc = parseOrgTasksDocument(
       [
         '#+TITLE: Tasks',
-        '#+TSPEC_TASK_MODEL: leaf-v1',
+        '#+TSPEC_TASK_MODEL: workflow-v1',
         '#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED',
         '* TODO Plain leaf',
         ':PROPERTIES:',
@@ -1650,7 +1650,7 @@ describe('selectNextOrgTask (leaf-only next selection)', () => {
     const blockedHigh = parseOrgTasksDocument(
       [
         '#+TITLE: Tasks',
-        '#+TSPEC_TASK_MODEL: leaf-v1',
+        '#+TSPEC_TASK_MODEL: workflow-v1',
         '#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED',
         '* TODO Plain leaf',
         ':PROPERTIES:',

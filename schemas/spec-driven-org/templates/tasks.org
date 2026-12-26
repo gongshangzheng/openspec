@@ -1,13 +1,12 @@
 #+TITLE: Tasks
 #+STARTUP: num
-#+TSPEC_TASK_MODEL: leaf-v1
+#+TSPEC_TASK_MODEL: workflow-v1
 #+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED
 # Org syntax only: write this entire .org file in Org syntax, never Markdown syntax; tasks use TODO headings and :ID: drawers, never Markdown checkboxes.
 # Reference files like ~openspec/changes/<change>/tasks.org~, commands like ~openspec task next --start~, and source blocks with ~#+BEGIN_SRC org~ and ~#+END_SRC~.
 # Leaf tasks may optionally add execution constraints by hand: ~:FILES: <coarse directory or module scope>~ is optional (omit it for serial single-worker tasks; parallel worktrees may declare one coarse range instead of exact files), ~:RESOURCES: test-db~, ~:DRIVER: orca~, and ~:PRIORITY: high~ (closed vocabulary ~high~, ~normal~, or ~low~; leaf tasks only; omitted defaults to ~normal~; ranks ~task next~, ~--runnable~, and ~--waves~).
 # Independent acceptance: submit finished work with ~tspec task submit <id>~ (DOING -> VERIFY); a recorder different from the task ~:DRIVER:~ then runs ~tspec task accept <id> --recorder <name>~ (VERIFY -> DONE) or ~tspec task reject <id> --reason "<why>" --recorder <name>~ (VERIFY -> DOING). Do not mark tasks DONE by hand.
-# Opt-in workflow-v1 (default remains leaf-v1): set ~task_model: workflow-v1~ in ~.openspec.yaml~ AND ~#+TSPEC_TASK_MODEL: workflow-v1~ above; omitting ~task_model~ defaults to ~leaf-v1~, and the two declarations must match.
-# workflow-v1 adds optional ~:KIND:~ (~task~ default, ~decision~, ~gate~, ~join~) and revision-loop properties:
+# workflow-v1 supports optional ~:KIND:~ (~task~ default, ~decision~, ~gate~, ~join~) and revision-loop properties:
 # - ~decision~: ~:OPTIONS:~ (finite semantic slugs), optional ~:REASON:~ / ~:RESUME_STATE:~, ~:BRANCH_<slug>:~ (comma-separated downstream ~:ID:~ values).
 # - ~gate~: ~:CHECK:~ plus three ~:STAGE:~ pass records (~auto~, ~independent~ with ~:RECORDER:~ distinct from guarded ~:DRIVER:~, and ~manual~).
 # - revision loop: ~:REVISITS: <target-id>~ with mutually exclusive ~:MAX_ROUNDS: <n>~ or ~:UNTIL: <expression>~ (~:ROUND:~ is CLI-maintained).

@@ -17,7 +17,7 @@ describe('task graph HTML CLI', () => {
     await fs.writeFile(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven-org\n');
     sourcePath = path.join(changeDir, 'tasks.org');
     await fs.writeFile(sourcePath, [
-      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+OPENSPEC_TASK_MODEL: workflow-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* TODO HTML Task', ':PROPERTIES:', ':ID: html-task', ':END:',
       '** Acceptance Criteria', '- visible criteria',

@@ -54,7 +54,7 @@ function buildScenarioTasks(options: {
   return [
     '#+TITLE: Two-File Commit Recovery Tasks',
     '#+STARTUP: num',
-    '#+OPENSPEC_TASK_MODEL: leaf-v1',
+    '#+OPENSPEC_TASK_MODEL: workflow-v1',
     '#+TODO: TODO DOING | DONE CANCELLED',
     '',
     '* TODO Parent Scope',
@@ -139,7 +139,7 @@ describe('org-task two-file commit failure matrix and crash recovery', () => {
     const sourcePath = path.join(changeDir, 'tasks.org');
     const content = [
       '#+TITLE: Batch Recovery',
-      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+OPENSPEC_TASK_MODEL: workflow-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* TODO Scope',
       ':PROPERTIES:',

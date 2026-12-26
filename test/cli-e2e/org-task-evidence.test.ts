@@ -40,7 +40,7 @@ it('completes the cross-platform Org evidence gate, criteria invalidation, and r
       [
         '#+TITLE: Evidence E2E',
         '#+STARTUP: num',
-        '#+TSPEC_TASK_MODEL: leaf-v1',
+        '#+TSPEC_TASK_MODEL: workflow-v1',
         '#+TODO: TODO DOING VERIFY | DONE CANCELLED',
         '',
         '* TODO Core',

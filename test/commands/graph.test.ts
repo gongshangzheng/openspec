@@ -18,7 +18,7 @@ describe('graph serve CLI', () => {
     await fs.mkdir(changeDir, { recursive: true });
     await fs.writeFile(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven-org\n');
     await fs.writeFile(path.join(changeDir, 'tasks.org'), [
-      '#+TSPEC_TASK_MODEL: leaf-v1', '#+TODO: TODO DOING | DONE CANCELLED',
+      '#+TSPEC_TASK_MODEL: workflow-v1', '#+TODO: TODO DOING | DONE CANCELLED',
       '* TODO Example', ':PROPERTIES:', ':ID: example', ':END:', '',
       '** TODO Child', ':PROPERTIES:', ':ID: child', ':END:', '',
       '*** TODO Grandchild', ':PROPERTIES:', ':ID: grandchild', ':END:', '',
@@ -204,7 +204,7 @@ describe('graph serve CLI', () => {
     await fs.mkdir(anotherChange, { recursive: true });
     await fs.writeFile(path.join(anotherChange, '.openspec.yaml'), 'schema: spec-driven-org\n');
     await fs.writeFile(path.join(anotherChange, 'tasks.org'), [
-      '#+TSPEC_TASK_MODEL: leaf-v1', '#+TODO: TODO DOING | DONE CANCELLED',
+      '#+TSPEC_TASK_MODEL: workflow-v1', '#+TODO: TODO DOING | DONE CANCELLED',
       '* TODO Another', ':PROPERTIES:', ':ID: another', ':END:', '',
     ].join('\n'));
 
@@ -238,7 +238,7 @@ describe('graph serve CLI', () => {
     await fs.mkdir(second, { recursive: true });
     await fs.writeFile(path.join(second, '.openspec.yaml'), 'schema: spec-driven-org\n');
     await fs.writeFile(path.join(second, 'tasks.org'), [
-      '#+TSPEC_TASK_MODEL: leaf-v1', '#+TODO: TODO DOING | DONE CANCELLED',
+      '#+TSPEC_TASK_MODEL: workflow-v1', '#+TODO: TODO DOING | DONE CANCELLED',
       '* TODO Other', ':PROPERTIES:', ':ID: other', ':END:', '',
       '** TODO Child', ':PROPERTIES:', ':ID: other-child', ':END:', '',
     ].join('\n'));
@@ -260,7 +260,7 @@ describe('graph serve CLI', () => {
         await (await fetch(`http://127.0.0.1:${port}/api/graph?change=other`)).json();
         const selectedBefore = await (await fetch(`http://127.0.0.1:${port}/api/graph?change=graph-demo`)).json() as { revision: number; graph: { nodes: Array<{ title: string }> } };
         await fs.writeFile(path.join(cwd, 'tspec', 'changes', 'graph-demo', 'tasks.org'), [
-          '#+TSPEC_TASK_MODEL: leaf-v1', '#+TODO: TODO DOING | DONE CANCELLED',
+          '#+TSPEC_TASK_MODEL: workflow-v1', '#+TODO: TODO DOING | DONE CANCELLED',
           '* TODO Updated Example', ':PROPERTIES:', ':ID: example', ':END:', '',
           '** TODO Child', ':PROPERTIES:', ':ID: child', ':END:', '',
           '*** TODO Grandchild', ':PROPERTIES:', ':ID: grandchild', ':END:', '',

@@ -7,7 +7,7 @@ import {
 import { parseOrgTasksDocument } from '../../src/core/parsers/org-tasks.js';
 
 const source = [
-  '#+TSPEC_TASK_MODEL: leaf-v1',
+  '#+TSPEC_TASK_MODEL: workflow-v1',
   '* TODO First', ':PROPERTIES:', ':ID: 12345678-aaaa', ':HANDLE: check-audio', ':END:',
   '* TODO Second', ':PROPERTIES:', ':ID: 12345678-bbbb', ':END:',
 ].join('\n');

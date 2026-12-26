@@ -44,7 +44,6 @@ import {
   ORG_JOIN_MODES,
   ORG_TASK_CANCELLATION,
   ORG_TASK_MODEL_DIRECTIVE,
-  ORG_TASK_MODEL_WORKFLOW_V1,
   ORG_WORKFLOW_NODE_KINDS,
   parseOrgTasksDocument,
   parseOrgTasksDocumentOrEmpty,
@@ -1039,7 +1038,6 @@ async function resumePendingDecisionsIfResolved(
   sourcePath: string,
   taskModel: ChangeTaskModel
 ): Promise<string[]> {
-  if (taskModel !== ORG_TASK_MODEL_WORKFLOW_V1) return [];
   return withOrgTaskFileLock(changeDir, sourcePath, async () => {
     let raw: string;
     try {
@@ -1172,8 +1170,7 @@ export async function taskStartCommand(taskId: string, options: TaskMutationBase
     if (!context) return;
     const { root, change, changeDir, sourcePath } = context;
     const { taskModel } = await readChangeTaskModel(changeDir, root.path);
-    if (taskModel === ORG_TASK_MODEL_WORKFLOW_V1) {
-      const outcome = await withOrgTaskFileLock(changeDir, sourcePath, async () => {
+    const outcome = await withOrgTaskFileLock(changeDir, sourcePath, async () => {
         const raw = await fs.readFile(sourcePath, 'utf-8');
         const doc = parseOrgTasksDocument(raw, sourcePath, { expectedTaskModel: taskModel });
         const target = resolveTaskStructureBySelector(doc, taskId);
@@ -1195,7 +1192,7 @@ export async function taskStartCommand(taskId: string, options: TaskMutationBase
           return { type: 'best_of_n_started' as const, result };
         }
         return undefined;
-      });
+    });
       if (outcome) {
         const rootOutput = options.json ? { root: toRootOutput(root) } : {};
         if (outcome.type === 'decision_suspended') {
@@ -1251,7 +1248,6 @@ export async function taskStartCommand(taskId: string, options: TaskMutationBase
         }
         return;
       }
-    }
   }
   await taskMutateCommand({ type: 'start', taskId }, options);
 }
@@ -1461,12 +1457,6 @@ export async function taskEvidenceCommand(
     if (!context) return;
     const { root, change, changeDir, sourcePath } = context;
     const { taskModel } = await readChangeTaskModel(changeDir, root.path);
-    if (taskModel !== ORG_TASK_MODEL_WORKFLOW_V1) {
-      throw new OrgTaskEditError(
-        `Staged gate evidence requires task_model '${ORG_TASK_MODEL_WORKFLOW_V1}', got '${taskModel}'.`,
-        'workflow_model_required'
-      );
-    }
     const recordedAt = options.recordedAt ?? new Date().toISOString();
     const summary = options.summary?.trim() || `Gate ${stage} ${options.result}`;
     const targetId = await withOrgTaskFileLock(changeDir, sourcePath, async () => {
@@ -1540,12 +1530,6 @@ export async function taskGateCheckCommand(
   if (!context) return;
   const { root, change, changeDir, sourcePath } = context;
   const { taskModel } = await readChangeTaskModel(changeDir, root.path);
-  if (taskModel !== ORG_TASK_MODEL_WORKFLOW_V1) {
-    throw new OrgTaskEditError(
-      `task gate check requires task_model '${ORG_TASK_MODEL_WORKFLOW_V1}', got '${taskModel}'.`,
-      'workflow_model_required'
-    );
-  }
   const initialRaw = await fs.readFile(sourcePath, 'utf-8');
   const initialDoc = parseOrgTasksDocument(initialRaw, sourcePath, { expectedTaskModel: taskModel });
   const initialTarget = resolveTaskStructureBySelector(initialDoc, taskId);
@@ -1653,12 +1637,6 @@ export async function taskGateReleaseCommand(
   if (!context) return;
   const { root, change, changeDir, sourcePath } = context;
   const { taskModel } = await readChangeTaskModel(changeDir, root.path);
-  if (taskModel !== ORG_TASK_MODEL_WORKFLOW_V1) {
-    throw new OrgTaskEditError(
-      `task gate release requires task_model '${ORG_TASK_MODEL_WORKFLOW_V1}', got '${taskModel}'.`,
-      'workflow_model_required'
-    );
-  }
   const recordedAt = options.recordedAt ?? new Date().toISOString();
   const targetId = await withOrgTaskFileLock(changeDir, sourcePath, async () => {
     const raw = await fs.readFile(sourcePath, 'utf-8');
@@ -1719,12 +1697,6 @@ export async function taskReviseCommand(
   if (!context) return;
   const { root, change, changeDir, sourcePath } = context;
   const { taskModel } = await readChangeTaskModel(changeDir, root.path);
-  if (taskModel !== ORG_TASK_MODEL_WORKFLOW_V1) {
-    throw new OrgTaskEditError(
-      `task revise requires task_model '${ORG_TASK_MODEL_WORKFLOW_V1}', got '${taskModel}'.`,
-      'workflow_model_required'
-    );
-  }
   const recordedAt = options.recordedAt ?? new Date().toISOString();
   const outcome = await withOrgTaskFileLock(changeDir, sourcePath, async () => {
     const raw = await fs.readFile(sourcePath, 'utf-8');
@@ -1993,12 +1965,10 @@ export async function taskAcceptCommand(
     const context = await resolveOrgTaskContext(options);
     if (!context) return;
     const { taskModel } = await readChangeTaskModel(context.changeDir, context.root.path);
-    if (taskModel === ORG_TASK_MODEL_WORKFLOW_V1) {
-      const raw = await fs.readFile(context.sourcePath, 'utf-8');
-      const doc = parseOrgTasksDocument(raw, context.sourcePath, { expectedTaskModel: taskModel });
-      const target = resolveTaskStructureBySelector(doc, taskId);
-      assertOrgTaskWorkflowDone(target.task, resolveGuardedTasks(doc, target.task));
-    }
+    const raw = await fs.readFile(context.sourcePath, 'utf-8');
+    const doc = parseOrgTasksDocument(raw, context.sourcePath, { expectedTaskModel: taskModel });
+    const target = resolveTaskStructureBySelector(doc, taskId);
+    assertOrgTaskWorkflowDone(target.task, resolveGuardedTasks(doc, target.task));
   }
   try {
     await taskMutateCommand(
@@ -2157,19 +2127,17 @@ export async function taskCommand(
     const context = await resolveOrgTaskContext(scopedOptions);
     if (!context) return;
     const { taskModel } = await readChangeTaskModel(context.changeDir, context.root.path);
-    if (taskModel === ORG_TASK_MODEL_WORKFLOW_V1) {
-      await resumePendingDecisionsIfResolved(context.changeDir, context.sourcePath, taskModel);
-      if (!options.runnable) {
-        const raw = await fs.readFile(context.sourcePath, 'utf-8');
-        const doc = parseOrgTasksDocument(raw, context.sourcePath, { expectedTaskModel: taskModel });
-        assertDispatchPriorities(doc);
-        const next = selectNextOrgTask(evaluateOrgTaskExecution(doc));
-        if (next.state === 'ready' && next.orgId) {
-          const target = doc.tasks.find((entry) => entry.task.id === next.orgId)?.task;
-          if (target?.kind === 'decision' || (target?.kind === 'join' && target.joinMode === 'best_of_n')) {
-            await taskStartCommand(`id:${target.id}`, scopedOptions);
-            return;
-          }
+    await resumePendingDecisionsIfResolved(context.changeDir, context.sourcePath, taskModel);
+    if (!options.runnable) {
+      const raw = await fs.readFile(context.sourcePath, 'utf-8');
+      const doc = parseOrgTasksDocument(raw, context.sourcePath, { expectedTaskModel: taskModel });
+      assertDispatchPriorities(doc);
+      const next = selectNextOrgTask(evaluateOrgTaskExecution(doc));
+      if (next.state === 'ready' && next.orgId) {
+        const target = doc.tasks.find((entry) => entry.task.id === next.orgId)?.task;
+        if (target?.kind === 'decision' || (target?.kind === 'join' && target.joinMode === 'best_of_n')) {
+          await taskStartCommand(`id:${target.id}`, scopedOptions);
+          return;
         }
       }
     }

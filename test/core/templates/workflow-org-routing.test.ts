@@ -226,13 +226,13 @@ describe('workflow skill and command templates preserve Markdown and route Org s
     });
   }
 
-  it('teaches leaf-v1 rather than plain group headings in propose and continue templates', () => {
+  it('teaches workflow-v1 rather than plain group headings in propose and continue templates', () => {
     for (const workflowId of ['propose', 'continue'] as const) {
       for (const [surfaceName, body] of [
         ['skill', skillByWorkflow.get(workflowId)],
         ['command', commandByWorkflow.get(workflowId)],
       ] as const) {
-        expect(body, `${workflowId} ${surfaceName}`).toContain('leaf-v1');
+        expect(body, `${workflowId} ${surfaceName}`).toContain('workflow-v1');
         expect(body, `${workflowId} ${surfaceName}`).toContain('tspec task check-id');
         expect(body, `${workflowId} ${surfaceName}`).not.toContain('write plain group headings first');
       }

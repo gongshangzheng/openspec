@@ -218,9 +218,9 @@ function projectNode(
       : {}),
     ...(structure.task.driver !== undefined ? { driver: structure.task.driver } : {}),
     ...(structure.task.priority !== undefined ? { priority: structure.task.priority } : {}),
-    ...(doc.taskModel === 'workflow-v1' && structure.task.kind !== undefined ? { kind: structure.task.kind } : {}),
-    ...(doc.taskModel === 'workflow-v1' && structure.task.joinMode !== undefined ? { joinMode: structure.task.joinMode } : {}),
-    ...(doc.taskModel === 'workflow-v1' && structure.task.kind === 'decision'
+    ...(structure.task.kind !== undefined ? { kind: structure.task.kind } : {}),
+    ...(structure.task.joinMode !== undefined ? { joinMode: structure.task.joinMode } : {}),
+    ...(structure.task.kind === 'decision'
       ? {
           decisionContext: {
             title: structure.task.title,
@@ -233,7 +233,7 @@ function projectNode(
 }
 
 /**
- * Projects a parsed leaf-v1 Org task document and its shared execution/persisted graph
+ * Projects a parsed workflow-v1 Org task document and its shared execution/persisted graph
  * into an ownership + explicit-dependency graph without re-computing readiness gates.
  */
 export function projectOrgTaskGraph(
@@ -308,16 +308,14 @@ export function projectOrgTaskGraph(
     });
   });
 
-  if (doc.taskModel === 'workflow-v1') {
-    for (const node of nodes) {
-      if (node.parentId !== undefined) {
-        edges.push({ fromTaskId: node.id, toTaskId: node.parentId, kind: 'parent', resolved: true, fromRole: node.role, toRole: roleById.get(node.parentId) });
-      }
-      const target = taskById.get(node.id)?.task.revisits;
-      if (target !== undefined) {
-        const toRole = roleById.get(target);
-        edges.push({ fromTaskId: node.id, toTaskId: target, kind: 'revisits', resolved: toRole !== undefined, fromRole: node.role, ...(toRole !== undefined ? { toRole } : {}) });
-      }
+  for (const node of nodes) {
+    if (node.parentId !== undefined) {
+      edges.push({ fromTaskId: node.id, toTaskId: node.parentId, kind: 'parent', resolved: true, fromRole: node.role, toRole: roleById.get(node.parentId) });
+    }
+    const target = taskById.get(node.id)?.task.revisits;
+    if (target !== undefined) {
+      const toRole = roleById.get(target);
+      edges.push({ fromTaskId: node.id, toTaskId: target, kind: 'revisits', resolved: toRole !== undefined, fromRole: node.role, ...(toRole !== undefined ? { toRole } : {}) });
     }
   }
 
@@ -339,7 +337,7 @@ export function projectOrgTaskGraph(
 }
 
 /**
- * Parses a raw leaf-v1 Org task document and projects its shared dependency graph.
+ * Parses a raw workflow-v1 Org task document and projects its shared dependency graph.
  */
 export function buildOrgTaskGraphFromContent(
   content: string,

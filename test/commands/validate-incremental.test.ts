@@ -31,7 +31,7 @@ const FSM_REL_PATH = path.join('fsms', 'dual-flow.mmd');
 
 const VALID_TASKS_ORG = [
   '#+TITLE: Tasks',
-  '#+TSPEC_TASK_MODEL: leaf-v1',
+  '#+TSPEC_TASK_MODEL: workflow-v1',
   '#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED',
   '',
   '* TODO Leaf 1',
@@ -196,7 +196,7 @@ describe('tspec change validate Model/Graph dual checkers and incremental cache'
 
   it('reports ERROR for dependency cycles and dangling dependencies in tasks.org and never caches a failed Graph domain', async () => {
     const danglingTasks = [
-      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* TODO Broken task',
       ':PROPERTIES:',
@@ -246,7 +246,7 @@ describe('tspec change validate Model/Graph dual checkers and incremental cache'
 
     // Replace with a cycle -> still fails with cycle ERROR and line number
     const cyclicTasks = [
-      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* TODO Cycle A',
       ':PROPERTIES:',

@@ -13,7 +13,7 @@ describe('Org task parser round-trip properties', () => {
     for (let example = 0; example < 120; example += 1) {
       const eols = ['\n', '\r\n', '\r'];
       const lines: Array<{ text: string; eol: string }> = [
-        { text: '#+OPENSPEC_TASK_MODEL: leaf-v1', eol: rng.pick(eols) },
+        { text: '#+OPENSPEC_TASK_MODEL: workflow-v1', eol: rng.pick(eols) },
         { text: '#+TODO: TODO DOING | DONE CANCELLED', eol: rng.pick(eols) },
       ];
       const taskCount = rng.int(1, 4);
@@ -47,7 +47,7 @@ describe('Org task parser round-trip properties', () => {
       const rng = createRng(0x1d00 + example);
       const duplicateId = `dup-${rng.string(SAFE_ALPHABET, 6)}`;
       const content = [
-        '#+OPENSPEC_TASK_MODEL: leaf-v1',
+        '#+OPENSPEC_TASK_MODEL: workflow-v1',
         `* TODO First ${rng.string(SAFE_ALPHABET, 6)}`,
         ':PROPERTIES:',
         `:ID: ${duplicateId}`,

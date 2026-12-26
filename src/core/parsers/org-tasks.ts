@@ -18,11 +18,8 @@ import { hasResearchTypTodoDeclaration } from '../research/org-entity-model.js';
 import { OrgDocument, type Heading } from './org-structure.js';
 
 export const ORG_TASK_MODEL_DIRECTIVE = 'TSPEC_TASK_MODEL';
-export const ORG_TASK_MODEL_LEAF_V1 = 'leaf-v1' as const;
 export const ORG_TASK_MODEL_WORKFLOW_V1 = 'workflow-v1' as const;
-export type OrgTaskModel =
-  | typeof ORG_TASK_MODEL_LEAF_V1
-  | typeof ORG_TASK_MODEL_WORKFLOW_V1;
+export type OrgTaskModel = typeof ORG_TASK_MODEL_WORKFLOW_V1;
 
 export const ORG_WORKFLOW_NODE_KINDS = ['task', 'decision', 'gate', 'join'] as const;
 export type OrgWorkflowNodeKind = (typeof ORG_WORKFLOW_NODE_KINDS)[number];
@@ -329,26 +326,12 @@ function parseNonEmptyScalar(
 function parseOrgTaskWorkflowDeclaration(
   drawer: OrgTaskStructure['propertyDrawer'],
   visibleLines: readonly string[],
-  taskModel: OrgTaskModel,
   sourcePath: string,
   taskId: string,
   taskLine: number,
   continuations: readonly OrgTaskDrawerContinuation[]
 ): OrgTaskWorkflowDeclaration {
   const workflowEntries = (drawer?.properties ?? []).filter((entry) => isOrgWorkflowPropertyKey(entry.key));
-
-  if (taskModel === ORG_TASK_MODEL_LEAF_V1) {
-    if (workflowEntries.length > 0) {
-      const first = workflowEntries[0];
-      const rawKey = parseRawPropertyKey(visibleLines[first.line], first.key);
-      throw new OrgTaskParseError(
-        sourcePath,
-        first.line + 1,
-        `:${rawKey}: is only allowed in ${ORG_TASK_MODEL_WORKFLOW_V1}; task ${taskId} uses ${ORG_TASK_MODEL_LEAF_V1}`
-      );
-    }
-    return {};
-  }
 
   const continued = continuations.find((entry) => isOrgWorkflowPropertyKey(entry.key));
   if (continued) {
@@ -690,7 +673,7 @@ function parseOrgTaskModel(
     throw new OrgTaskParseError(
       sourcePath,
       legacy.line,
-      `legacy #+OPENSPEC_TASK_MODEL directive is not supported; use #+${ORG_TASK_MODEL_DIRECTIVE}: ${ORG_TASK_MODEL_LEAF_V1}`
+      `legacy #+OPENSPEC_TASK_MODEL directive is not supported; use #+${ORG_TASK_MODEL_DIRECTIVE}: ${ORG_TASK_MODEL_WORKFLOW_V1}`
     );
   }
 
@@ -704,7 +687,7 @@ function parseOrgTaskModel(
     : undefined;
 
   if (declarations.length === 0) {
-    if (expected === ORG_TASK_MODEL_WORKFLOW_V1 && expectedLocation) {
+    if (expectedLocation) {
       throw new OrgTaskParseError(
         sourcePath,
         1,
@@ -714,7 +697,7 @@ function parseOrgTaskModel(
     throw new OrgTaskParseError(
       sourcePath,
       1,
-      `missing #+${ORG_TASK_MODEL_DIRECTIVE}: ${expected ?? ORG_TASK_MODEL_LEAF_V1} declaration`
+      `missing #+${ORG_TASK_MODEL_DIRECTIVE}: ${expected ?? ORG_TASK_MODEL_WORKFLOW_V1} declaration`
     );
   }
   if (declarations.length > 1) {
@@ -732,27 +715,17 @@ function parseOrgTaskModel(
       `#+${ORG_TASK_MODEL_DIRECTIVE} declaration must appear before the first heading`
     );
   }
-  if (
-    declaration.value !== ORG_TASK_MODEL_LEAF_V1 &&
-    declaration.value !== ORG_TASK_MODEL_WORKFLOW_V1
-  ) {
+  if (declaration.value !== ORG_TASK_MODEL_WORKFLOW_V1) {
     const shown = declaration.value === '' ? '(empty)' : `'${declaration.value}'`;
     throw new OrgTaskParseError(
       sourcePath,
       declaration.line,
-      `unsupported #+${ORG_TASK_MODEL_DIRECTIVE} value ${shown} (expected '${ORG_TASK_MODEL_LEAF_V1}' or '${ORG_TASK_MODEL_WORKFLOW_V1}')`
+      `unsupported #+${ORG_TASK_MODEL_DIRECTIVE} value ${shown} (expected '${ORG_TASK_MODEL_WORKFLOW_V1}')`
     );
   }
   if (expected !== undefined && declaration.value !== expected) {
     const metadataPath = expectedSource?.path ?? '.openspec.yaml';
     const locationSuffix = expectedLocation ? ` at ${expectedLocation}` : '';
-    if (declaration.value === ORG_TASK_MODEL_WORKFLOW_V1) {
-      throw new OrgTaskParseError(
-        sourcePath,
-        declaration.line,
-        `#+${ORG_TASK_MODEL_DIRECTIVE} declares '${declaration.value}', which is not enabled by task_model '${expected}'${locationSuffix}; set 'task_model: ${declaration.value}' in ${metadataPath} or change the directive to '${expected}'`
-      );
-    }
     throw new OrgTaskParseError(
       sourcePath,
       declaration.line,
@@ -1227,7 +1200,6 @@ export function parseOrgTasksDocument(
         parseOrgTaskWorkflowDeclaration(
           propertyDrawer,
           doc.visible,
-          taskModel,
           sourcePath,
           id,
           line,
@@ -1238,8 +1210,7 @@ export function parseOrgTasksDocument(
       const subheadings: Array<{ line: number; level: number; title: string }> = [];
       collectSubheadings(heading.children, subheadings);
 
-      const allowsLeafWaiting =
-        taskModel === ORG_TASK_MODEL_WORKFLOW_V1 && task.kind === 'decision';
+      const allowsLeafWaiting = task.kind === 'decision';
       if (task.state === 'WAITING' && childTasks.length === 0 && !allowsLeafWaiting) {
         throw new OrgTaskParseError(
           sourcePath,
@@ -1337,7 +1308,7 @@ export function parseOrgTasksDocumentOrEmpty(
   if (withoutBom.trim() === '') {
     return {
       sourcePath,
-      taskModel: options?.expectedTaskModel ?? ORG_TASK_MODEL_LEAF_V1,
+      taskModel: options?.expectedTaskModel ?? ORG_TASK_MODEL_WORKFLOW_V1,
       hasBom,
       eol: withoutBom.includes('\r\n') ? '\r\n' : '\n',
       trailingNewline: true,

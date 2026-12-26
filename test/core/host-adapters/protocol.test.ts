@@ -35,7 +35,7 @@ describe('host-adapters shared preview/approval CLI protocol', () => {
     tasksPath = path.join(changeDir, 'tasks.org');
     initialTasks = [
       '#+TITLE: Tasks',
-      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+OPENSPEC_TASK_MODEL: workflow-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '',
       '* TODO Implementation',

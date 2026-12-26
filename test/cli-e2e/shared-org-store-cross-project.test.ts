@@ -412,7 +412,7 @@ describe('Phase 5: Shared Org Store & Cross-Project Acceptance', () => {
         path.join(changeDir, 'tasks.org'),
         [
           '#+TITLE: Tasks',
-          '#+TSPEC_TASK_MODEL: leaf-v1',
+          '#+TSPEC_TASK_MODEL: workflow-v1',
           '#+TODO: TODO DOING | DONE CANCELLED',
           '',
           '* TODO Implementation',
@@ -584,7 +584,7 @@ describe('Phase 5: Shared Org Store & Cross-Project Acceptance', () => {
         tasksPath,
         [
           '#+TITLE: Adapter Smoke',
-          '#+TSPEC_TASK_MODEL: leaf-v1',
+          '#+TSPEC_TASK_MODEL: workflow-v1',
           '#+TODO: TODO DOING | DONE CANCELLED',
           '',
           '* TODO Verification',
