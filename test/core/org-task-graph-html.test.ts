@@ -468,11 +468,12 @@ function wikiDocument() {
   };
 }
 
-function wikiRuntime(html: string) {
+function wikiRuntime(html: string, initialNodes: Array<Record<string, unknown>> = []) {
   const dom = wikiDocument();
   const requests: string[] = [];
   const requestOptions: Array<Record<string, unknown>> = [];
-  let payload: Record<string, unknown> = { status: 'unavailable', reason: 'active_core_unavailable' };
+  let payload: unknown = { status: 'unavailable', reason: 'active_core_unavailable' };
+  let responder: ((url: string, options: Record<string, unknown>) => Promise<{ ok: boolean; status?: number; json: () => Promise<unknown> }>) | null = null;
   const window = {
     matchMedia: () => ({ matches: false }),
     requestAnimationFrame: () => 1,
@@ -485,7 +486,7 @@ function wikiRuntime(html: string) {
     },
   };
   dom.byId['task-graph-data'].textContent = JSON.stringify({
-    change: 'demo', stats: { nodes: 0 }, nodes: [], edges: [], treeEdges: [], steps: [], changes: [],
+    change: 'demo', stats: { nodes: initialNodes.length }, nodes: initialNodes, edges: [], treeEdges: [], steps: [], changes: [],
     serve: { change: 'demo', eventsUrl: '/api/events', snapshotUrl: '/api/graph', evidenceUrl: '/api/evidence', changeListUrl: '/api/changes' },
   });
   const script = html.split('<script>\n')[1].split('</script>')[0];
@@ -495,7 +496,8 @@ function wikiRuntime(html: string) {
     async (url: string, options: Record<string, unknown>) => {
       requests.push(url);
       requestOptions.push(options);
-      return { ok: true, json: async () => payload };
+      if (responder) return await responder(url, options);
+      return { ok: true, status: 200, json: async () => payload };
     },
     class { abort(): void {} get signal() { return { aborted: false }; } },
     URLSearchParams,
@@ -505,7 +507,10 @@ function wikiRuntime(html: string) {
     dom,
     requests,
     requestOptions,
-    setPayload(next: Record<string, unknown>) { payload = next; },
+    setPayload(next: unknown) { payload = next; responder = null; },
+    setResponder(next: ((url: string, options: Record<string, unknown>) => Promise<{ ok: boolean; status?: number; json: () => Promise<unknown> }>) | null) {
+      responder = next;
+    },
     click(id: string) { dom.byId[id].dispatch('click', { target: dom.byId[id] }); },
   };
 }
@@ -546,13 +551,72 @@ describe('task graph HTML design principles view', () => {
     expect(runtime.dom.byId.graph.children.length).toBeGreaterThan(0);
     runtime.dom.byId['wiki-toc'].children[1].dispatch('click', { target: runtime.dom.byId['wiki-toc'].children[1] });
     expect(runtime.dom.byId['wiki-content'].children.find((node) => node.id === 'wiki-section-2')?.focused).toBe(true);
+    expect(runtime.dom.byId['wiki-content'].children.find((node) => node.id === 'wiki-section-2')?.scrolled).toBe(true);
+    expect(runtime.dom.byId['wiki-toc'].children[0].style.paddingLeft).toBe('6px');
+    expect(runtime.dom.byId['wiki-toc'].children[1].style.paddingLeft).toBe('18px');
+    expect(runtime.dom.byId['wiki-open'].getAttribute('aria-pressed')).toBe('true');
     runtime.click('wiki-back');
     expect(runtime.dom.byId.app.classList.contains('is-wiki')).toBe(false);
     expect(runtime.dom.byId['wiki-view'].hidden).toBe(true);
+    expect(runtime.dom.byId['wiki-open'].getAttribute('aria-pressed')).toBe('false');
     expect(runtime.dom.byId.graph.children[0]).toBe(graphFirstChild);
     expect(runtime.dom.document.documentElement.getAttribute('data-theme')).toBe('light');
     runtime.dom.document.dispatch('keydown', { key: 'Escape', target: runtime.dom.document });
     expect(runtime.dom.byId['wiki-view'].hidden).toBe(true);
+  });
+
+  it('shows loading state immediately and ignores stale responses after closing wiki', async () => {
+    const runtime = wikiRuntime(renderOrgTaskGraphHtml(fixture()));
+    let resolveFirst!: (value: { ok: boolean; status: number; json: () => Promise<unknown> }) => void;
+    runtime.setResponder(() => new Promise((resolve) => { resolveFirst = resolve; }));
+    runtime.click('wiki-open');
+    expect(runtime.dom.byId['wiki-status'].textContent).toBe('正在读取设计原则…');
+    expect(runtime.dom.byId['wiki-refresh'].disabled).toBe(true);
+    expect(runtime.dom.byId['wiki-meta'].hidden).toBe(true);
+    expect(runtime.dom.byId['wiki-content'].children).toEqual([]);
+    runtime.dom.document.dispatch('keydown', { key: 'Escape', target: runtime.dom.document });
+    expect(runtime.dom.byId['wiki-view'].hidden).toBe(true);
+    expect(runtime.dom.byId['wiki-refresh'].disabled).toBe(false);
+    resolveFirst({
+      ok: true,
+      status: 200,
+      json: async () => ({ status: 'ready', schemaVersion: 1, coreVersion: '9.9.3', contentSha256: 'a'.repeat(64), content: '* Late\nlate\n' }),
+    });
+    await settle();
+    expect(runtime.dom.byId['wiki-status'].textContent).toBe('尚未读取');
+    expect(runtime.dom.byId['wiki-content'].children).toEqual([]);
+    expect(runtime.dom.byId['wiki-toc'].children).toEqual([]);
+  });
+
+  it('preserves selected node detail and graph state when exiting wiki via Escape or back', async () => {
+    const runtime = wikiRuntime(renderOrgTaskGraphHtml(fixture()), [
+      { id: 'task-1', position: '1', title: 'Keep Selected', state: 'TODO', role: 'leaf', treeDepth: 1, treeOrder: 0, wave: 0, dependencies: [], dependents: [], waveDependencies: [], incompleteDependencies: [], files: [], resources: [], conflicts: [], blockedBy: [], descriptionBlocks: [], criteriaBlocks: [], evidenceSummaries: [], evidenceBlocks: [] },
+    ]);
+    const findNode = (nodes: WikiNode[]): WikiNode | undefined => {
+      for (const node of nodes) {
+        if (node.getAttribute('data-id') === 'task-1') return node;
+        const found = findNode(node.children.filter((child) => child instanceof WikiNode));
+        if (found) return found;
+      }
+      return undefined;
+    };
+    const nodeGroup = findNode(runtime.dom.byId.graph.children);
+    expect(nodeGroup).toBeDefined();
+    nodeGroup!.dispatch('click', { target: nodeGroup! });
+    expect(runtime.dom.byId.detail.hidden).toBe(false);
+    expect(runtime.dom.byId['detail-title'].textContent).toContain('Keep Selected');
+    runtime.click('theme-toggle');
+    const graphFirstChild = runtime.dom.byId.graph.children[0];
+    runtime.setPayload({ status: 'ready', schemaVersion: 1, coreVersion: '1.2.3', contentSha256: 'f'.repeat(64), content: '* Heading   \nBody\n' });
+    runtime.click('wiki-open');
+    await settle();
+    expect(runtime.dom.byId['wiki-toc'].children.map((node) => node.textContent)).toEqual(['Heading']);
+    runtime.dom.document.dispatch('keydown', { key: 'Escape', target: runtime.dom.document });
+    expect(runtime.dom.byId.app.classList.contains('is-wiki')).toBe(false);
+    expect(runtime.dom.byId.detail.hidden).toBe(false);
+    expect(runtime.dom.byId['detail-title'].textContent).toContain('Keep Selected');
+    expect(runtime.dom.byId.graph.children[0]).toBe(graphFirstChild);
+    expect(runtime.dom.document.documentElement.getAttribute('data-theme')).toBe('light');
   });
 
   it('refreshes with fresh content and clears old text on failure', async () => {
@@ -567,7 +631,7 @@ describe('task graph HTML design principles view', () => {
     expect(runtime.dom.byId['wiki-content'].children[1].textContent).toBe('new body');
     expect(runtime.dom.byId['wiki-version'].textContent).toBe('torcho-core 10.0.0');
     expect(runtime.dom.byId['wiki-checksum'].textContent).toBe('b'.repeat(64));
-    runtime.setPayload({ status: 'unavailable', reason: 'active_core_unavailable' });
+    runtime.setPayload({ status: 'unavailable', reason: 'active_core_unavailable', content: '* Leaked\nsecret\n' });
     runtime.click('wiki-refresh');
     await settle();
     expect(runtime.dom.byId['wiki-content'].children.map((node) => node.textContent)).toEqual([
@@ -576,17 +640,82 @@ describe('task graph HTML design principles view', () => {
     expect(runtime.dom.byId['wiki-toc'].children).toEqual([]);
     expect(runtime.dom.byId['wiki-meta'].hidden).toBe(true);
     expect(runtime.dom.byId['wiki-status'].textContent).toBe('设计原则不可用');
+    runtime.setPayload({ status: 'ready', schemaVersion: 1, coreVersion: '10.0.1', contentSha256: 'c'.repeat(64), content: '* Restored\nrestored body\n' });
+    runtime.click('wiki-refresh');
+    await settle();
+    runtime.setResponder(async () => ({ ok: false, status: 500, json: async () => ({}) }));
+    runtime.click('wiki-refresh');
+    await settle();
+    expect(runtime.dom.byId['wiki-status'].textContent).toBe('设计原则不可用');
+    expect(runtime.dom.byId['wiki-content'].children.map((node) => node.textContent)).toEqual([
+      '设计原则不可用：读取服务失败。 HTTP 500',
+    ]);
+    expect(runtime.dom.byId['wiki-toc'].children).toEqual([]);
+    expect(runtime.dom.byId['wiki-meta'].hidden).toBe(true);
+    expect(runtime.dom.byId['wiki-refresh'].disabled).toBe(false);
+    runtime.setPayload(null);
+    runtime.click('wiki-refresh');
+    await settle();
+    expect(runtime.dom.byId['wiki-status'].textContent).toBe('设计原则不可用');
+    expect(runtime.dom.byId['wiki-refresh'].disabled).toBe(false);
+    expect(runtime.dom.byId['wiki-meta'].hidden).toBe(true);
+  });
+
+  it('rejects incomplete or invalid ready payloads without rendering content', async () => {
+    const runtime = wikiRuntime(renderOrgTaskGraphHtml(fixture()));
+    runtime.click('wiki-open');
+    await settle();
+    const invalidPayloads = [
+      { status: 'ready', schemaVersion: 2, coreVersion: '9.9.3', contentSha256: 'a'.repeat(64), content: '* Bad\nbody' },
+      { status: 'ready', schemaVersion: 1, coreVersion: '', contentSha256: 'a'.repeat(64), content: '* Bad\nbody' },
+      { status: 'ready', schemaVersion: 1, coreVersion: '9.9.3', contentSha256: 'a'.repeat(63), content: '* Bad\nbody' },
+      { status: 'ready', schemaVersion: 1, coreVersion: '9.9.3', contentSha256: 'A'.repeat(64), content: '* Bad\nbody' },
+      { status: 'ready', schemaVersion: 1, coreVersion: '9.9.3', contentSha256: 'a'.repeat(64) },
+    ];
+    for (const invalid of invalidPayloads) {
+      runtime.setPayload(invalid);
+      runtime.click('wiki-refresh');
+      await settle();
+      expect(runtime.dom.byId['wiki-status'].textContent).toBe('设计原则不可用');
+      expect(runtime.dom.byId['wiki-meta'].hidden).toBe(true);
+      expect(runtime.dom.byId['wiki-toc'].children).toEqual([]);
+      expect(runtime.dom.byId['wiki-content'].children.map((node) => node.textContent)).toEqual([
+        '设计原则不可用：服务返回的就绪结果不完整。',
+      ]);
+    }
   });
 
   it('shows version mismatch without content and never loads document links', async () => {
     const runtime = wikiRuntime(renderOrgTaskGraphHtml(fixture()));
-    runtime.setPayload({ status: 'version-mismatch', receivedSchemaVersion: 2, supportedSchemaVersion: 1, binaryVersion: '9.9.3' });
+    runtime.setPayload({
+      status: 'version-mismatch',
+      receivedSchemaVersion: 2,
+      supportedSchemaVersion: 1,
+      binaryVersion: '9.9.3',
+      content: '* Leaked\nsecret\n',
+    });
     runtime.click('wiki-open');
     await settle();
     expect(runtime.dom.byId['wiki-status'].textContent).toBe('设计原则版本不匹配');
     expect(runtime.dom.byId['wiki-content'].children[0].textContent).toBe('更新 torcho-core 或 tspec 后重试。');
     expect(runtime.dom.byId['wiki-content'].children[1].children.map((node) => node.textContent)).toEqual([
       '已安装 torcho-core 版本', '9.9.3', '收到的契约版本', '2', '当前支持的契约版本', '1',
+    ]);
+    expect(runtime.dom.byId['wiki-meta'].hidden).toBe(true);
+    expect(runtime.dom.byId['wiki-toc'].children).toEqual([]);
+    runtime.setPayload({
+      status: 'version-mismatch',
+      receivedSchemaVersion: 1,
+      supportedSchemaVersion: 1,
+      binaryVersion: '0.1.23',
+      declaredCoreVersion: '0.1.22',
+      content: '* Leaked\nsecret\n',
+    });
+    runtime.click('wiki-refresh');
+    await settle();
+    expect(runtime.dom.byId['wiki-status'].textContent).toBe('设计原则版本不匹配');
+    expect(runtime.dom.byId['wiki-content'].children[1].children.map((node) => node.textContent)).toEqual([
+      '已安装 torcho-core 版本', '0.1.23', '收到的契约版本', '1', '当前支持的契约版本', '1', '输出声明的内核版本', '0.1.22',
     ]);
     expect(runtime.dom.byId['wiki-meta'].hidden).toBe(true);
     expect(runtime.dom.byId['wiki-toc'].children).toEqual([]);
@@ -610,12 +739,14 @@ describe('task graph HTML design principles view', () => {
         '#+TITLE: ignored',
         '* Structures',
         'Inline ~alpha~ and =beta=.',
+        '- bullet one',
+        '+ bullet two',
         '1. first',
         '2) second',
         '| a | b |',
         '|---+---|',
         '| c | <script>d</script> |',
-        '#+begin_src ts',
+        '#+begin_src\tts',
         'const x = 1;',
         '#+end_src',
         '#+begin_example',
@@ -633,6 +764,7 @@ describe('task graph HTML design principles view', () => {
     expect(content.find((node) => node.className === 'wiki-doc__paragraph' && node.textContent.includes('alpha'))?.children
       .filter((node) => node.className === 'wiki-doc__code')
       .map((node) => node.textContent)).toEqual(['alpha', 'beta']);
+    expect(content.find((node) => node.tagName === 'ul')?.children.map((node) => node.textContent)).toEqual(['bullet one', 'bullet two']);
     expect(content.find((node) => node.tagName === 'ol')?.children.map((node) => node.textContent)).toEqual(['first', 'second']);
     expect(content.find((node) => node.tagName === 'table')?.children[0].children.map((row) => row.children.map((cell) => cell.textContent)))
       .toEqual([['a', 'b'], ['c', '<script>d</script>']]);
@@ -679,9 +811,21 @@ describe('task graph HTML design principles view', () => {
       await settle();
       expect(runtime.dom.byId['wiki-content'].children.map((node) => node.textContent)).toEqual([message]);
     }
-    runtime.setPayload({ status: 'unavailable', reason: 'unknown_fixture_reason' });
+    runtime.setPayload({ status: 'ready', schemaVersion: 1, coreVersion: '9.9.3', contentSha256: 'f'.repeat(64), content: '' });
     runtime.click('wiki-refresh');
     await settle();
-    expect(runtime.dom.byId['wiki-content'].children[0].textContent).toBe(WIKI_UNAVAILABLE_MESSAGES.active_core_fixed_failed);
+    expect(runtime.dom.byId['wiki-content'].children.map((node) => node.textContent)).toEqual(['文档没有可显示内容。']);
+    expect(runtime.dom.byId['wiki-toc'].children.map((node) => node.textContent)).toEqual(['文档没有标题。']);
+    runtime.setPayload({ status: 'ready', schemaVersion: 1, coreVersion: '9.9.3', contentSha256: 'f'.repeat(64), content: 'Plain paragraph only\n' });
+    runtime.click('wiki-refresh');
+    await settle();
+    expect(runtime.dom.byId['wiki-content'].children.map((node) => node.textContent)).toEqual(['Plain paragraph only']);
+    expect(runtime.dom.byId['wiki-toc'].children.map((node) => node.textContent)).toEqual(['文档没有标题。']);
+    for (const unknownReason of ['unknown_fixture_reason', 'constructor', 'toString']) {
+      runtime.setPayload({ status: 'unavailable', reason: unknownReason });
+      runtime.click('wiki-refresh');
+      await settle();
+      expect(runtime.dom.byId['wiki-content'].children[0].textContent).toBe(WIKI_UNAVAILABLE_MESSAGES.active_core_fixed_failed);
+    }
   });
 });
