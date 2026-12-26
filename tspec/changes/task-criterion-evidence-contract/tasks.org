@@ -103,7 +103,7 @@ Independently verified HEAD b20b5180 (feat b8095ad4, submit 6cbde985) covering s
 :RECORDER: script-verifier
 :END:
 Accepted by script-verifier after independent verification.
-* VERIFY 处理失效与 Research 边界
+* DONE 处理失效与 Research 边界
 :PROPERTIES:
 :ID: 5493d10d-7b6c-4170-abbd-30ab8befb27e
 :HANDLE: invalidation-research-boundary
@@ -129,6 +129,27 @@ Accepted by script-verifier after independent verification.
 :RECORDED_AT: 2026-12-26T16:00:18.888Z
 :END:
 Implemented leaf invalidation-research-boundary (5493d10d) based on local main f473878f (after bcf1450b). Per coordinator decision msg_f8047046ce16, adopted Option A (criterion-level invalidation) and recorded the resolution in proposal.org, design.org, and tasks.org (22dfee11 untouched). Added src/core/org-task-criterion-submission.ts (parseTaskSubmitInput/readTaskSubmitInputOption with strict JSON and --input/--input-file mutual exclusion, computeCriterionSnapshotEntry/buildSubmissionSnapshot excluding title and order, evaluateSubmissionReplay for replay dedup and verifier reassignment with Run revocation, assertActiveRunForSignoff rejecting stale/invalidated/mismatched Runs, evaluateCriterionInvalidation implementing Option A criterion-level invalidation for standard/script/input/verifier changes while retaining all prior evidence IDs and returning ScriptReview/JudgmentPending/Passed Criteria to Pending without sending invalidated reviews to Verifier handoff, and inspectCriterionResearchBoundary reusing parseAcceptanceLinks/validateLegacyBridgeProperties so Research links stay non-gating task materials without legacy closure fields). Wired optional --input and --input-file validation into ~tspec task submit~ in src/cli/commands/task.ts, src/cli/command-definitions/registry.ts, and src/commands/task.ts before mutating tasks.org. Added unmocked tests in test/core/org-task-criterion-submission.test.ts (6/6 passed) and test/cli-e2e/task-submit-input.test.ts (2/2 passed). Verified pnpm run build (passed, pre-existing instruction-budget warnings), pnpm exec tsc --noEmit (passed), focused eslint on all 4 modified/created src/ files (passed), vitest suites org-task-criterion-submission (6/6), task-submit-input (2/2), command-definitions (9/9), static-vs-dynamic-auth (passed), org-task-criterion (passed), task-criterion-material (passed), acceptance-mapping (14/14), research-change-workflow (12/12), research-guidance-isolation (9/9), org-task-acceptance (7/7), org-task-evidence core (13/13), org-task-verify-state (6/6), org-tasks-verify (5/5), org-task-criterion-script (10/10 with --testTimeout=30000; note default 10s timed out at 10.01s on 11-spawn test), and node bin/tspec.js change validate --all --strict --no-cache (32/32 passed). Pre-existing unrelated failure noted: test/commands/org-task-evidence.test.ts:180 expects unknown command for task list, which was added in cbcbcf99.
+*** [PASS] 2026-12-26T16:04:06.295Z Independent verification passed for 9a0598fe (5493d10d)
+:PROPERTIES:
+:ID: 3703961f-cf28-421a-84df-9e5d32917b41
+:SLUG: record-2
+:RESULT: pass
+:CRITERIA_SHA256: f9c716461691768017e10994c53ecdf245a1b0ba92b1639b990b055c1fd3af60
+:RECORDED_AT: 2026-12-26T16:04:06.295Z
+:STAGE: independent
+:RECORDER: submission-verifier
+:END:
+Independently verified HEAD 9a0598fe (commit 9a0598fe94aa8c7a46d690fcc5be6e62ca1fcaa9; branch gongshangzheng/verify-leaf-5493d10d fast-forwarded from f47401cf to 9a0598fe to match main). Reviewed src/core/org-task-criterion-submission.ts, src/cli/command-definitions/registry.ts, src/cli/commands/task.ts, src/commands/task.ts, test/core/org-task-criterion-submission.test.ts, and test/cli-e2e/task-submit-input.test.ts against Criterion entry-4 (all 7 Scenarios: replay deduplication without re-enqueue and verifier reassignment with Run revocation, title and order change stability, ScriptReview and JudgmentPending script Criteria returning to Pending to rerun on INPUT change without entering Verifier handoff, Option A criterion-level invalidation on standard/script/INPUT/verifier change retaining prior Evidence IDs and unaffected Criteria, invalid submit input/conflict/missing file and stale or invalidated Run rejection, Research links treated as non-gating task material, and non-Research settlement free of legacy closure fields). Zero legacy fallbacks and zero mocks in both test files. All checks passed: pnpm run build (pass, pre-existing instruction-budget warnings), pnpm exec tsc --noEmit (pass), focused eslint on all 4 modified/created src/ files (pass), vitest on test/core/org-task-criterion-submission.test.ts (6/6) and test/cli-e2e/task-submit-input.test.ts (2/2) totaling 2 files and 8/8 tests passed, and node bin/tspec.js change validate --all --strict --no-cache (32/32 passed). Non-blocking notes: SubmissionContractErrorCode declares unused criterion_not_found; verifierRequestsEqual and computeInputSha256 use non-canonical JSON.stringify key order; taskSubmitCommand validates --input/--input-file and discards the parsed payload because snapshot/queue/dispatch state is owned by torcho-core.
+*** [PASS] 2026-12-26T16:04:06.807Z Accepted by submission-verifier
+:PROPERTIES:
+:ID: a64c5607-fb97-4941-8b6d-8697c21f5b44
+:SLUG: record-3
+:RESULT: pass
+:CRITERIA_SHA256: f9c716461691768017e10994c53ecdf245a1b0ba92b1639b990b055c1fd3af60
+:RECORDED_AT: 2026-12-26T16:04:06.807Z
+:RECORDER: submission-verifier
+:END:
+Accepted by submission-verifier after independent verification.
 * DONE 接入最小交接与认证裁决
 :PROPERTIES:
 :ID: 22dfee11-a395-43e7-9c00-35b4f0d4873c
