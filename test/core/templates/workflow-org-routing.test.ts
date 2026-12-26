@@ -4,6 +4,34 @@ import {
   getCommandTemplates,
   getSkillTemplates,
 } from '../../../src/core/shared/skill-generation.js';
+import { getApplyChangeSkillTemplate } from '../../../src/core/templates/workflows/apply-change.js';
+import { getArchiveChangeSkillTemplate } from '../../../src/core/templates/workflows/archive-change.js';
+import { getBulkArchiveChangeSkillTemplate } from '../../../src/core/templates/workflows/bulk-archive-change.js';
+import { getContinueChangeSkillTemplate } from '../../../src/core/templates/workflows/continue-change.js';
+import { getFfChangeSkillTemplate } from '../../../src/core/templates/workflows/ff-change.js';
+import { getNewChangeSkillTemplate } from '../../../src/core/templates/workflows/new-change.js';
+import { getOnboardSkillTemplate } from '../../../src/core/templates/workflows/onboard.js';
+import { getOpsxProposeSkillTemplate } from '../../../src/core/templates/workflows/propose.js';
+import { getRouterSkillTemplate } from '../../../src/core/templates/workflows/router.js';
+import { getSyncSpecsSkillTemplate } from '../../../src/core/templates/workflows/sync-specs.js';
+import { getUpdateChangeSkillTemplate } from '../../../src/core/templates/workflows/update-change.js';
+import { getVerifyChangeSkillTemplate } from '../../../src/core/templates/workflows/verify-change.js';
+
+function buildSkillByWorkflow(): Map<string, string> {
+  return new Map([
+    ['apply', generateSkillContent(getApplyChangeSkillTemplate(), 'Test Target')],
+    ['propose', generateSkillContent(getOpsxProposeSkillTemplate(), 'Test Target')],
+    ['update', generateSkillContent(getUpdateChangeSkillTemplate(), 'Test Target')],
+    ['verify', generateSkillContent(getVerifyChangeSkillTemplate(), 'Test Target')],
+    ['sync', generateSkillContent(getSyncSpecsSkillTemplate(), 'Test Target')],
+    ['archive', generateSkillContent(getArchiveChangeSkillTemplate(), 'Test Target')],
+    ['continue', generateSkillContent(getContinueChangeSkillTemplate(), 'Test Target')],
+    ['ff', generateSkillContent(getFfChangeSkillTemplate(), 'Test Target')],
+    ['bulk-archive', generateSkillContent(getBulkArchiveChangeSkillTemplate(), 'Test Target')],
+    ['new', generateSkillContent(getNewChangeSkillTemplate(), 'Test Target')],
+    ['onboard', generateSkillContent(getOnboardSkillTemplate(), 'Test Target')],
+  ]);
+}
 
 const UPDATED_WORKFLOW_IDS = [
   'apply',
@@ -29,14 +57,15 @@ const EXPECTATIONS: Record<WorkflowId, WorkflowSurfaceExpectation> = {
     requiredPatterns: [
       /spec-driven-org/,
       /tasks\.org/,
-      /tspec task list/,
+      /tspec task tree/,
       /tspec task show/,
       /tspec task next --start/,
       /follow any returned guidance/,
       /id:<org-id>/,
       /tspec task evidence .*--result pass --body/,
       /--criteria\` or add them first via \`tspec task edit <id> --criteria/,
-      /tspec task done/,
+      /tspec task submit/,
+      /tspec task accept/,
       /tspec task reopen/,
       /tspec task ready/,
       /tasks\.md/,
@@ -60,7 +89,7 @@ const EXPECTATIONS: Record<WorkflowId, WorkflowSurfaceExpectation> = {
       /--preview-hash <hash> --json/,
       /--body\` is only for \`tspec task evidence\`/,
       /details\.orgId/,
-      /tasks\[\]\.id/,
+      /tspec task tree --identity-ids --json/,
       /tasks\.md/,
     ],
     markdownPreservedPatterns: [
@@ -112,7 +141,7 @@ const EXPECTATIONS: Record<WorkflowId, WorkflowSurfaceExpectation> = {
     ],
     markdownPreservedPatterns: [
       /## ADDED Requirements/,
-      /tspec validate --specs/,
+      /tspec spec validate --all/,
     ],
   },
   archive: {
@@ -127,7 +156,7 @@ const EXPECTATIONS: Record<WorkflowId, WorkflowSurfaceExpectation> = {
       /tasks\.md/,
     ],
     markdownPreservedPatterns: [
-      /tspec list --json/,
+      /tspec change list --json/,
       /tspec status --change "<name>" --json/,
       /Artifact rules constrain only/,
     ],
@@ -144,7 +173,7 @@ const EXPECTATIONS: Record<WorkflowId, WorkflowSurfaceExpectation> = {
       /--preview-hash <hash> --json/,
       /--body\` is only for \`tspec task evidence\`/,
       /details\.orgId/,
-      /tasks\[\]\.id/,
+      /tspec task tree --identity-ids --json/,
       /tasks\.md/,
     ],
     markdownPreservedPatterns: [
@@ -166,7 +195,7 @@ const EXPECTATIONS: Record<WorkflowId, WorkflowSurfaceExpectation> = {
       /--preview-hash <hash> --json/,
       /--body\` is only for \`tspec task evidence\`/,
       /details\.orgId/,
-      /tasks\[\]\.id/,
+      /tspec task tree --identity-ids --json/,
       /tasks\.md/,
     ],
     markdownPreservedPatterns: [
@@ -183,19 +212,14 @@ const EXPECTATIONS: Record<WorkflowId, WorkflowSurfaceExpectation> = {
       /tasks\.md/,
     ],
     markdownPreservedPatterns: [
-      /tspec list --json/,
+      /tspec change list --json/,
       /tspec instructions archive/,
     ],
   },
 };
 
 describe('workflow skill and command templates preserve Markdown and route Org schemas natively', () => {
-  const skillByWorkflow = new Map(
-    getSkillTemplates().map((entry) => [
-      entry.workflowId,
-      generateSkillContent(entry.template, 'Test Target'),
-    ])
-  );
+  const skillByWorkflow = buildSkillByWorkflow();
   const commandByWorkflow = new Map(
     getCommandTemplates().map((entry) => [entry.id, entry.template.content])
   );
@@ -251,12 +275,7 @@ describe('workflow templates require Org syntax for .org change documents', () =
     'onboard',
   ] as const;
 
-  const skillByWorkflow = new Map(
-    getSkillTemplates().map((entry) => [
-      entry.workflowId,
-      generateSkillContent(entry.template, 'Test Target'),
-    ])
-  );
+  const skillByWorkflow = buildSkillByWorkflow();
   const commandByWorkflow = new Map(
     getCommandTemplates().map((entry) => [entry.id, entry.template.content])
   );
@@ -286,9 +305,8 @@ describe('workflow templates require Org syntax for .org change documents', () =
       expect(body, surfaceName).toContain('never use Markdown syntax');
     }
 
-    const refs = getSkillTemplates().find(
-      ({ dirName }) => dirName === 'openspec'
-    )?.template.references;
+    expect(getSkillTemplates().map((entry) => entry.dirName)).toEqual(['tspec']);
+    const refs = getRouterSkillTemplate().references;
     expect(refs).toBeDefined();
     const withoutSkills = refs?.['without-skills.md'] ?? '';
     expect(withoutSkills).toContain('follow the returned `syntaxHint`');
