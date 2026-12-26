@@ -599,7 +599,7 @@ describe('apply role contracts', () => {
     const contract = instructions.roleContract ?? '';
 
     expect(contract).toContain('Read only');
-    expect(contract).toContain('Acceptance Criteria');
+    expect(contract).toContain('each Criterion');
     expect(contract).toContain('do not modify business source');
     expect(contract).toContain('tspec task accept');
     expect(contract).toContain('tspec task reject');

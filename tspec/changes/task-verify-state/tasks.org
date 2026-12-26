@@ -76,6 +76,16 @@ Accepted by verify-state-verifier after independent verification.
 :VERIFIER: intelligence
 :END:
 ~tspec task next --start --change <name> --role verifier --json~ 返回 ~verifier~ 的 5 至 10 行契约卡并包含 ~task accept~ 与 ~task reject~；传入非法 ~--role~ 值时被拒绝并列出合法角色枚举；~executor~ 契约卡允许 ~task submit~ 并禁止 ~task accept~、~task reject~、~task evidence~、~task abort~、~task reopen~；所有契约卡不再包含 ~task done~；~pnpm exec vitest run test/commands/org-task-editing.test.ts test/commands/apply-instructions-tasks.test.ts~ 与 ~pnpm exec tsc --noEmit~ 通过。
+*** Evidences
+**** [PASS] 2026-12-26T16:51:15.731Z Independent verifier (verify-role-evidence-verifier) pass on 03fc0ec2
+:PROPERTIES:
+:ID: eb0fcd71-a387-4059-a5b2-7ecfd3b0255c
+:SLUG: record-1
+:RESULT: pass
+:CRITERIA_SHA256: a0d85c20147aac943df9caefa4a6af6d4f27014ebcc556035d5f00c9ed01b9e4
+:RECORDED_AT: 2026-12-26T16:51:15.731Z
+:END:
+Independent verification by verify-role-evidence-verifier on HEAD 03fc0ec2. Audited src/commands/workflow/role-contract.ts against Criterion entry-3 of 70551d7c (WORKFLOW_ROLES restricted to solo, planner, executor, verifier; all cards 6 to 8 lines with zero task done; executor allows ~tspec task submit~ and forbids accept/reject/evidence/abort/reopen; verifier is read-only with ~tspec task accept~ and ~tspec task reject~). Updated stale assertion at test/commands/apply-instructions-tasks.test.ts:602 from Acceptance Criteria to each Criterion matching role-contract.ts:52. Verified: pnpm exec tsc --noEmit exit 0, vitest 2/2 files 77/77 tests passed (test/commands/org-task-editing.test.ts 47/47, test/commands/apply-instructions-tasks.test.ts 30/30), and isolated temp-dir live CLI probes (~tspec task next --start --change probe --role verifier --json~ exit 0 returning 8-line verifier card; --role bogus exit 1 listing solo, planner, executor, verifier).
 ** DONE 实现 submit/accept/reject 转移与记录者校验
 :PROPERTIES:
 :ID: 6404045a-d344-4620-bf5b-0b2563c3b16f
