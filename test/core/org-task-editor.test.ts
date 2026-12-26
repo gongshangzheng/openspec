@@ -596,6 +596,74 @@ describe('org-task-editor', () => {
     expect(await nodeFs.readFile(sourcePath, 'utf-8')).toBe(invalidSource);
   });
 
+  it('preserves :PRIORITY: when moving a leaf and rejects creating a child under a prioritized leaf', async () => {
+    const source = [
+      '#+TSPEC_TASK_MODEL: workflow-v1',
+      '#+TODO: TODO DOING | DONE CANCELLED',
+      '* TODO Group',
+      ':PROPERTIES:',
+      ':ID: group',
+      ':HANDLE: group',
+      ':END:',
+      '** TODO First child',
+      ':PROPERTIES:',
+      ':ID: first-child',
+      ':HANDLE: first-child',
+      ':END:',
+      '** TODO Prioritized leaf',
+      ':PROPERTIES:',
+      ':ID: prioritized-leaf',
+      ':HANDLE: prioritized-leaf',
+      ':PRIORITY: high',
+      ':END:',
+      '* TODO Other leaf',
+      ':PROPERTIES:',
+      ':ID: other-leaf',
+      ':HANDLE: other-leaf',
+      ':END:',
+      '',
+    ].join('\n');
+    const sourcePath = path.join(tempDir, 'priority-move.org');
+    await nodeFs.writeFile(sourcePath, source, 'utf-8');
+
+    const movedLeaf = planOrgTaskMutation(source, sourcePath, {
+      type: 'move',
+      taskId: 'id:prioritized-leaf',
+      before: 'id:first-child',
+    });
+    const movedTasks = readOrgTasks(movedLeaf.nextContent, sourcePath);
+    expect(movedTasks.find((task) => task.id === 'prioritized-leaf')?.priority).toBe('high');
+    expect(movedTasks.map((task) => task.id)).toEqual([
+      'group',
+      'prioritized-leaf',
+      'first-child',
+      'other-leaf',
+    ]);
+
+    const invalidParentSource = [
+      '#+TSPEC_TASK_MODEL: workflow-v1',
+      '#+TODO: TODO DOING | DONE CANCELLED',
+      '* TODO Prioritized leaf',
+      ':PROPERTIES:',
+      ':ID: prioritized-leaf',
+      ':HANDLE: prioritized-leaf',
+      ':PRIORITY: high',
+      ':END:',
+      '',
+    ].join('\n');
+    const invalidParentPath = path.join(tempDir, 'priority-create-child.org');
+    await nodeFs.writeFile(invalidParentPath, invalidParentSource, 'utf-8');
+
+    await expect(
+      applyOrgTaskMutation(invalidParentPath, {
+        type: 'create',
+        id: '1.1',
+        title: 'Child under prioritized leaf',
+      })
+    ).rejects.toThrow(/:PRIORITY:.*leaf/i);
+    expect(await nodeFs.readFile(invalidParentPath, 'utf-8')).toBe(invalidParentSource);
+  });
+
   it('edits title, description, criteria, dependencies, and custom sections while preserving DONE state and raw evidence', () => {
     const evidence = [
       '** Historical Evidence',

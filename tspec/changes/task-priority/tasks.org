@@ -100,12 +100,13 @@ Independently verified on 6e43452c (including b8850444) by priority-verifier. Re
 :RECORDER: priority-verifier
 :END:
 Accepted by priority-verifier after independent verification.
-** TODO 创建与编辑优先级及 JSON 暴露
+** VERIFY 创建与编辑优先级及 JSON 暴露
 :PROPERTIES:
 :ID: 611f82f6-0483-414b-88c4-3d97e80b3fb3
 :HANDLE: priority-editing
 :DEPENDS_ON: 37d48812-df8d-4efa-be89-ce6946ac76d9
 :FILES: src/core/org-task-editor.ts,src/commands/task.ts,test/core/org-task-editor.test.ts,test/core/org-task-dispatch.test.ts
+:DRIVER: orca
 :END:
 ~task create~ 与 ~task edit~ 接受 ~--priority~，空串清除；编辑器在拆分与移动时维护叶级不变量；父任务设置被拒绝。
 *** Criteria
@@ -116,6 +117,16 @@ Accepted by priority-verifier after independent verification.
 :VERIFIER: intelligence
 :END:
 ~task create --priority high~ 写入抽屉；~task edit --priority ""~ 移除；未传时原值保留并计入预览哈希。父任务设置优先级在预览阶段报错且不落盘；~task split~ 后子任务不继承优先级。~task show --json~ 与 ~task list --json~ 在声明时暴露 ~priority~；~pnpm exec vitest run test/core/org-task-editor.test.ts~ 通过；~pnpm exec tsc --noEmit~ 通过。
+*** Evidences
+**** [PASS] 2026-12-26T15:40:39.247Z Verified priority create/edit/split/move invariants and --dispatch JSON exposure with unit and CLI e2e tests
+:PROPERTIES:
+:ID: 40435b9c-72b9-41af-bfda-1d573ab0f440
+:SLUG: record-1
+:RESULT: pass
+:CRITERIA_SHA256: 722964967c74c209f8c1e5b9a805f6d10d216ecd8856773613a589f851372a79
+:RECORDED_AT: 2026-12-26T15:40:39.247Z
+:END:
+Verified existing src/core/org-task-editor.ts, src/commands/task.ts, and src/cli/commands/task.ts implementations cover --priority create/edit/clear, omitted value preservation and previewHash participation, parent-task rejection during preview without writing, split non-inheritance with --priority guidance, and --dispatch JSON exposure on task show/tree (note: task list is removed on this branch and task show/tree expose priority under --dispatch; task next --runnable/--waves expose priority directly). Added unmocked test in test/core/org-task-editor.test.ts covering leaf move preservation and rejection of creating a child under a prioritized leaf, plus unmocked CLI e2e suite test/cli-e2e/task-priority-editing.test.ts. Verified: pnpm run build, pnpm exec tsc --noEmit, pnpm exec eslint src/core/org-task-editor.ts src/commands/task.ts, 13 priority-related vitest suites (312/312 passing after test fix; 77/77 in org-task-editor.test.ts), and node bin/tspec.js change validate --all --strict (32/32).
 * DONE 变更级优先级
 :PROPERTIES:
 :ID: d839ba25-8be5-4c6f-b03d-021d8d77b0ab
@@ -310,7 +321,7 @@ Independently verified by verify-auditor on HEAD 07d3f64a: cited commits 03d6565
 :RECORDER: verify-auditor
 :END:
 Accepted by verify-auditor after independent verification.
-** DOING CLI 与 agent 契约文档
+** VERIFY CLI 与 agent 契约文档
 :PROPERTIES:
 :ID: 861f4ef3-de86-4d62-b5fc-f16124ee2318
 :HANDLE: priority-contract-docs
@@ -346,6 +357,15 @@ Repository has no docs/cli.md, docs/agent-contract.md, or docs/commands.md; upda
 :RECORDER: priority-verifier
 :END:
 On 6e43452c (b8850444), docs-lab/reference/cli.md:1688 documents a nonexistent command ~task change validate~ instead of ~tspec change validate~. Other priority contract content in docs-lab/reference/cli.md (lines 652, 1606, 1621, 1688) and docs-lab/reference/configuration/change-metadata.md (lines 20, 46-50) matches the implementation, including minimum CLI version 0.1.0 and untested older-version caveat; canonical docs-lab paths satisfy the leaf because docs/cli.md, docs/agent-contract.md, and docs/commands.md do not exist. Fix ~task change validate~ to ~tspec change validate~ and re-submit. (Pre-existing note: change-metadata.md lines 1, 7, 74 still reference .openspec.yaml while line 50 specifies .tspec.yaml.)
+**** [PASS] 2026-12-26T15:40:37.519Z Fixed task change validate typo and stale .openspec.yaml references in docs-lab
+:PROPERTIES:
+:ID: cf02b760-a965-4d30-a86d-6df7b0c78d29
+:SLUG: record-3
+:RESULT: pass
+:CRITERIA_SHA256: abc0a13b6e78657d5f0bc70e0961651fa5f307d1d14d02108d072a3ca5920491
+:RECORDED_AT: 2026-12-26T15:40:37.519Z
+:END:
+Updated docs-lab/reference/cli.md:1688 from task change validate to tspec change validate, and updated docs-lab/reference/configuration/change-metadata.md lines 1, 7, and 72 (all three remaining occurrences in the file) from .openspec.yaml to .tspec.yaml. Verified via node bin/tspec.js change validate --all --strict (32 passed, 0 failed), pnpm run build, and pnpm exec tsc --noEmit. All other priority contract claims (including minimum CLI version 0.1.0 and untested older-version note) match the implementation.
 * TODO 独立验证优先级变更
 :PROPERTIES:
 :ID: 0098d8f1-2d26-475c-844e-d7770ec2aed9
