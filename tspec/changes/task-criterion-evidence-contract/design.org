@@ -42,7 +42,7 @@
 - Core 授权 schema 未冻结；tspec 不判定权限，只要求认证服务提供的记录者身份、送验快照和 Criterion 引用可核对。
 - 脚本执行必须受信边界限制；脚本不解析为 shell 命令，不指定其他任务，也不能自行签名。Executor 预写可信裁决无效，直接改文件不产生签核资格。
 - Criterion 标准、脚本内容或其 ~:INPUT:~ 变化会废除旧通过结果；内容未变时的重提交可复用仍有效脚本结果，但授权上游必须撤销旧 Verifier 签核资格。
-- 标题和排序不使结果失效；标准、脚本内容或 Criterion INPUT 变化后旧裁决不可复用。~Passed~ 失效采用条目级还是任务级重开仍未裁决；实现任务保持阻塞，旧 Evidence 始终保留审计且不得复用放行。
+- 标题和排序不使结果失效；标准、脚本内容或 Criterion INPUT 变化后旧裁决不可复用。~Passed~ 失效已裁定为方案 A（条目级失效）：只让受影响 Criterion 回到 ~Pending~ 重跑或重判，未受影响 Criterion 保留现有状态与结果，旧 Evidence 始终保留审计且不得复用放行。
 - 正文链接不授予读取权，也不自动构成验收门禁；启用 Research 时的跨仓读取和失效映射由 Research 集成契约决定。
 
 * Open Questions

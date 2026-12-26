@@ -67,6 +67,7 @@ import {
   type OrgTasksDocument,
   type OrgWorkflowNodeKind,
 } from '../core/parsers/org-tasks.js';
+import { readTaskSubmitInputOption } from '../core/org-task-criterion-submission.js';
 import {
   ORG_TASK_EVIDENCE_REPORT_MAX_CHARS,
   ORG_TASK_GATE_STAGES,
@@ -280,7 +281,12 @@ export interface TaskBatchOptions extends TaskMutationBaseOptions {
   reason?: string;
 }
 
-export type TaskSubmitOptions = TaskDirectMutationOptions;
+export interface TaskSubmitOptions extends TaskDirectMutationOptions {
+  /** Optional inline JSON submit payload carrying only `report` and `verifier`. */
+  input?: string;
+  /** Optional path to a JSON submit payload file (mutually exclusive with `input`). */
+  inputFile?: string;
+}
 export interface TaskAcceptOptions extends TaskDirectMutationOptions {
   recorder: string;
   recordedAt?: string;
@@ -2275,6 +2281,10 @@ export async function taskSubmitCommand(
   taskId: string,
   options: TaskSubmitOptions
 ): Promise<void> {
+  readTaskSubmitInputOption({
+    input: options.input,
+    inputFile: options.inputFile,
+  });
   await taskMutateCommand({ type: 'submit', taskId }, options);
 }
 

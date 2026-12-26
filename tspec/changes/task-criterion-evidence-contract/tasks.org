@@ -103,13 +103,14 @@ Independently verified HEAD b20b5180 (feat b8095ad4, submit 6cbde985) covering s
 :RECORDER: script-verifier
 :END:
 Accepted by script-verifier after independent verification.
-* TODO 处理失效与 Research 边界
+* VERIFY 处理失效与 Research 边界
 :PROPERTIES:
 :ID: 5493d10d-7b6c-4170-abbd-30ab8befb27e
 :HANDLE: invalidation-research-boundary
 :DEPENDS_ON: d2d21447-f540-4bdf-9555-9f00dd134ec3
+:DRIVER: orca
 :END:
-实现送验快照、重放去重、送验内容、标准、脚本或 Criterion INPUT 变化后的旧证据失效和 Research 正文边界。条目级失效与任务级重开两案的 owner 裁决前不合并实现。
+实现送验快照、重放去重、送验内容、标准、脚本或 Criterion INPUT 变化后的旧证据失效和 Research 正文边界。已按裁决采用方案 A（条目级失效），只重验受影响 Criterion，旧 Evidence 保留审计且不得复用放行。
 ** Criteria
 *** 旧裁决失效与研究材料隔离
 :PROPERTIES:
@@ -117,7 +118,17 @@ Accepted by script-verifier after independent verification.
 :SLUG: entry-4
 :VERIFIER: intelligence
 :END:
-覆盖 Scenario: 重放不重复入队、Scenario: 标题变化不触发重验、Scenario: review 等待中 INPUT 变化后回 Pending 重跑、Scenario: 标准、脚本或 Criterion INPUT 变化后旧裁决失效、Scenario: 无效 submit 输入或旧 Run 被拒绝、Scenario: Research 链接只是任务材料、Scenario: 未启用 Research 的普通结算；失效路径实现保持阻塞。
+覆盖 Scenario: 重放不重复入队、Scenario: 标题变化不触发重验、Scenario: review 等待中 INPUT 变化后回 Pending 重跑、Scenario: 标准、脚本或 Criterion INPUT 变化后旧裁决失效、Scenario: 无效 submit 输入或旧 Run 被拒绝、Scenario: Research 链接只是任务材料、Scenario: 未启用 Research 的普通结算；按方案 A 实现条目级失效。
+** Evidences
+*** [PASS] 2026-12-26T16:00:18.888Z Implemented submission snapshot, replay dedup, Option A criterion-level invalidation, submit input validation, and Research boundary
+:PROPERTIES:
+:ID: 625af7a8-629a-4cf0-bd09-57f892d97078
+:SLUG: record-1
+:RESULT: pass
+:CRITERIA_SHA256: f9c716461691768017e10994c53ecdf245a1b0ba92b1639b990b055c1fd3af60
+:RECORDED_AT: 2026-12-26T16:00:18.888Z
+:END:
+Implemented leaf invalidation-research-boundary (5493d10d) based on local main f473878f (after bcf1450b). Per coordinator decision msg_f8047046ce16, adopted Option A (criterion-level invalidation) and recorded the resolution in proposal.org, design.org, and tasks.org (22dfee11 untouched). Added src/core/org-task-criterion-submission.ts (parseTaskSubmitInput/readTaskSubmitInputOption with strict JSON and --input/--input-file mutual exclusion, computeCriterionSnapshotEntry/buildSubmissionSnapshot excluding title and order, evaluateSubmissionReplay for replay dedup and verifier reassignment with Run revocation, assertActiveRunForSignoff rejecting stale/invalidated/mismatched Runs, evaluateCriterionInvalidation implementing Option A criterion-level invalidation for standard/script/input/verifier changes while retaining all prior evidence IDs and returning ScriptReview/JudgmentPending/Passed Criteria to Pending without sending invalidated reviews to Verifier handoff, and inspectCriterionResearchBoundary reusing parseAcceptanceLinks/validateLegacyBridgeProperties so Research links stay non-gating task materials without legacy closure fields). Wired optional --input and --input-file validation into ~tspec task submit~ in src/cli/commands/task.ts, src/cli/command-definitions/registry.ts, and src/commands/task.ts before mutating tasks.org. Added unmocked tests in test/core/org-task-criterion-submission.test.ts (6/6 passed) and test/cli-e2e/task-submit-input.test.ts (2/2 passed). Verified pnpm run build (passed, pre-existing instruction-budget warnings), pnpm exec tsc --noEmit (passed), focused eslint on all 4 modified/created src/ files (passed), vitest suites org-task-criterion-submission (6/6), task-submit-input (2/2), command-definitions (9/9), static-vs-dynamic-auth (passed), org-task-criterion (passed), task-criterion-material (passed), acceptance-mapping (14/14), research-change-workflow (12/12), research-guidance-isolation (9/9), org-task-acceptance (7/7), org-task-evidence core (13/13), org-task-verify-state (6/6), org-tasks-verify (5/5), org-task-criterion-script (10/10 with --testTimeout=30000; note default 10s timed out at 10.01s on 11-spawn test), and node bin/tspec.js change validate --all --strict --no-cache (32/32 passed). Pre-existing unrelated failure noted: test/commands/org-task-evidence.test.ts:180 expects unknown command for task list, which was added in cbcbcf99.
 * VERIFY 接入最小交接与认证裁决
 :PROPERTIES:
 :ID: 22dfee11-a395-43e7-9c00-35b4f0d4873c

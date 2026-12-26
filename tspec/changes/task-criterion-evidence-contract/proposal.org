@@ -44,4 +44,4 @@
 * Open Questions
 
 - 脚本的受信执行边界、固定版本表示、授权查询 schema 与认证服务凭据仍需与 torcho-core 对齐；本契约固定路径、输出和记录职责，不选运行期凭据表示。
-- ~Passed~ 的失效路径保留两案：方案 A 为条目级失效，只重验受影响 Criterion；方案 B 为任务级重开，重验范围更简单但更粗。实现任务在 owner 裁决前保持阻塞。
+- ~Passed~ 的失效路径已裁定为方案 A（条目级失效）：标准、脚本内容或 Criterion 的 ~:INPUT:~ 变化时，只使受影响 Criterion 失效并回到 ~Pending~ 重验，未受影响 Criterion 保留现有状态与历史审计记录。

@@ -471,6 +471,8 @@ export function registerTaskCommand(
     task
       .command('submit <task-id>')
       .description('Submit a DOING Org task for independent acceptance (DOING -> VERIFY)')
+      .option('--input <json>', 'Optional inline JSON submit payload (report and verifier only; mutually exclusive with --input-file)')
+      .option('--input-file <path>', 'Optional path to a JSON submit payload file (mutually exclusive with --input)')
   ));
   submitCmd.action(async (taskId: string) => {
     await runTaskAction<TaskSubmitOptions>(submitCmd, async (options) => {
