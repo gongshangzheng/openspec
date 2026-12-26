@@ -50,24 +50,6 @@ describe('ChangeCommand.show', () => {
     }
   });
 
-  it('show --json --diff includes deltas array', async () => {
-    const logs: string[] = [];
-    const origLog = console.log;
-    try {
-      console.log = (msg?: any, ...args: any[]) => {
-        logs.push([msg, ...args].filter(Boolean).join(' '));
-      };
-
-      await cmd.show(changeName, { json: true, diff: true });
-
-      const parsed = JSON.parse(logs.join('\n'));
-      expect(parsed).toHaveProperty('deltas');
-      expect(Array.isArray(parsed.deltas)).toBe(true);
-    } finally {
-      console.log = origLog;
-    }
-  });
-
   it('show --json --section returns only the requested section body and rejects unknown names', async () => {
     const logs: string[] = [];
     const origLog = console.log;

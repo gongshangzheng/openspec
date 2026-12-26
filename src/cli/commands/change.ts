@@ -63,10 +63,9 @@ export function registerChangeCommand(program: Command, helpers: RegisterChangeC
     .description('Show a change summary, section headings, or one named proposal section')
     .option('--json', 'Output as JSON')
     .option('--section <name>', 'Read one proposal section by exact heading')
-    .option('--diff', 'Show per-requirement diffs for delta specs')
     .option('--no-interactive', 'Disable interactive prompts')
     .option('--store <id>', STORE_OPTION_DESCRIPTION)
-    .action(async (changeName?: string, options?: { json?: boolean; section?: string; diff?: boolean; noInteractive?: boolean; store?: string }) => {
+    .action(async (changeName?: string, options?: { json?: boolean; section?: string; noInteractive?: boolean; store?: string }) => {
       try {
         const { ShowCommand } = await import('../../commands/show.js');
         await new ShowCommand().execute(changeName, options ?? {});

@@ -64,5 +64,16 @@ export function registerSpecCommand(rootProgram: Command): Command {
       await specSearchCommand(query, options);
     });
 
+  specCommand
+    .command('diff <capability>')
+    .description('Diff one capability between a change delta spec and the main spec')
+    .requiredOption('--change <id>', 'Change name')
+    .option('--json', 'Output as JSON')
+    .option('--store <id>', STORE_OPTION_DESCRIPTION)
+    .action(async (capability: string, options: { change: string; json?: boolean; store?: string }) => {
+      const { specDiffCommand } = await import('../../commands/spec.js');
+      await specDiffCommand(capability, options);
+    });
+
   return specCommand;
 }

@@ -672,9 +672,22 @@ function missingChangeFix(error: CommanderError, argv: string[]): string | undef
   return `Re-run with --change <name>: ${['tspec', ...fixedArgs].join(' ')}`;
 }
 
-function parseErrorFix(error: CommanderError, argv: string[]): string {
+function commandParseFix(error: CommanderError, argv: string[]): string | undefined {
   const changeFix = missingChangeFix(error, argv);
   if (changeFix) return changeFix;
+  if (
+    error.code === 'commander.unknownOption' &&
+    /unknown option ['"]--diff['"]/u.test(error.message)
+  ) {
+    const tokens = commandOperands(argv);
+    if (tokens[0] === 'change' && tokens[1] === 'show') {
+      return 'Use `tspec spec diff <capability> --change <slug>` instead of `change show --diff`.';
+    }
+  }
+  return undefined;
+}
+
+function parseErrorFix(error: CommanderError): string {
   switch (error.code) {
     case 'commander.unknownCommand':
       return 'Run `tspec --help` and select a registered command path.';
@@ -818,10 +831,10 @@ export function runCli(argv = process.argv): void {
         return;
       }
       // Commander already wrote the human message unless --json suppressed it.
-      const fix = missingChangeFix(error, argv);
+      const customFix = commandParseFix(error, argv);
       if (!jsonRequested) {
-        if (fix) {
-          console.error(`Fix: ${fix}`);
+        if (customFix) {
+          console.error(`Fix: ${customFix}`);
         }
         process.exitCode = error.exitCode || 1;
         return;
@@ -830,7 +843,7 @@ export function runCli(argv = process.argv): void {
         severity: 'error',
         code: parseErrorCode(error),
         message: error.message.replace(/^error:\s*/u, ''),
-        fix: parseErrorFix(error, argv),
+        fix: customFix ?? parseErrorFix(error),
       };
       const payload = isQuickChangeInvocation(argv)
         ? {
