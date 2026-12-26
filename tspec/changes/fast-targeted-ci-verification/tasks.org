@@ -1,0 +1,54 @@
+#+TITLE: Tasks
+#+STARTUP: num
+#+TSPEC_TASK_MODEL: workflow-v1
+#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED
+
+* TODO 实现独立 Windows graph 定向工作流
+:PROPERTIES:
+:ID: 0f37a1d2-6f1c-4f97-8250-c6d3388f17fa
+:HANDLE: implement-windows-graph-workflow
+:KIND: task
+:END:
+新建独立 ~workflow_dispatch~ 工作流和证据助手，定义 ~windows-graph~ 固定目标、冷/热缓存执行面、锁文件安装、构建、固定测试命令、job summary 输出和 14 天 artifact 上传。
+** Criteria
+*** 工作流与证据契约实现
+:PROPERTIES:
+:ID: 2df4930a-0a16-4d55-a6ba-42fdd1c0e840
+:SLUG: workflow-evidence-implementation
+:VERIFIER: intelligence
+:END:
+按 ~Scenario: 手动触发运行固定组合目标~、~Scenario: Windows 仓库相对测试路径保持固定~、~Scenario: 阶段结果和耗时可审计~、~Scenario: 阶段边界对应固定执行命令~、~Scenario: 两种缓存模式可比较~、~Scenario: 定向入口与完整门禁隔离~ 和 ~Scenario: 受限输入与发布边界~ 检查工作流；固定命令、测试清单、四阶段证据、两种缓存模式、job summary 和 14 天 artifact 契约全部落地。
+
+* TODO 取得真实冷热缓存证据
+:PROPERTIES:
+:ID: 7f30dbcd-40ba-4285-a6cd-283920f6a808
+:HANDLE: collect-cold-warm-cache-evidence
+:KIND: task
+:DEPENDS_ON: 0f37a1d2-6f1c-4f97-8250-c6d3388f17fa
+:END:
+在 GitHub Actions Windows runner 上分别执行冷缓存和热缓存目标，保存 summary 和 artifact，并按同一提交、同一测试清单比较四阶段耗时；提速结论只从实测数据计算。
+** Criteria
+*** 缓存对照证据验收
+:PROPERTIES:
+:ID: 516b7bae-57fb-4c30-b22f-9c820a01d5a1
+:SLUG: cold-warm-evidence-check
+:VERIFIER: intelligence
+:END:
+冷缓存和热缓存 artifact 均通过 schema 字段检查；两份证据的提交 SHA、目标标识、测试清单和阶段名称一致，缓存请求模式与命中观察值明确区分；~queue/init~、~install~、~build~ 和 ~test~ 耗时可直接比较。
+
+* TODO 严格校验并审计 CI 隔离边界
+:PROPERTIES:
+:ID: c944825d-ea6c-4470-89f1-27a5c147e84c
+:HANDLE: validate-targeted-ci-boundary
+:KIND: task
+:DEPENDS_ON: 7f30dbcd-40ba-4285-a6cd-283920f6a808
+:END:
+运行严格变更校验和定向工作流静态审计，确认工作流触发、固定命令、固定路径、证据载体和保留期没有偏离本变更契约。
+** Criteria
+*** 严格校验与边界审计
+:PROPERTIES:
+:ID: 667e4cfd-7f10-4b70-98cf-93d34bd15a37
+:SLUG: strict-validation-boundary-audit
+:VERIFIER: intelligence
+:END:
+~node bin/tspec.js change validate fast-targeted-ci-verification --strict~ 通过；审计确认工作流只有 ~workflow_dispatch~ 触发、不读取任意命令或测试路径、不接入完整门禁、不自动 release，且 artifact 保留 14 天。

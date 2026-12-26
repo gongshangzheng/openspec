@@ -1,0 +1,39 @@
+#+TITLE: Design
+
+* Context
+现有完整 CI 继续保留所有质量门禁。定向验证只解决指定提交上 graph 相关测试的快速反馈问题，不改变 tspec CLI、依赖、工作区数据或发布流程。Windows 是首个强制目标，因为既有运行显示完整矩阵的 Windows job 耗时最长并且曾因 cwd 预选步骤失败。
+
+* Architecture & Module Breakdown
+- 新建 ~.github/workflows/targeted-windows-verification.yml~：声明独立的 ~workflow_dispatch~ 入口，定义 ~windows-graph~ 固定目标、冷/热缓存两个执行面、固定准备命令、固定测试命令和证据上传。
+- 新建 ~scripts/ci/targeted-verification-evidence.mjs~：记录阶段开始/结束时间，从 GitHub event 和 runner 环境读取执行标识，生成 UTF-8 JSON 证据，并追加同一结构化内容到 job summary。
+- 修改 ~tspec/changes/fast-targeted-ci-verification/.openspec.yaml~：移除本变更的 ~skip_specs~ 并声明 ~task_model: workflow-v1~。
+
+* Approach
+工作流在每次手动触发中运行两个 ~windows-graph~ 执行面：~cold~ 关闭依赖缓存，~warm~ 启用 pnpm 依赖缓存。两者都使用固定目标标识 ~windows-graph~，因此比较对象是同一目标在不同缓存模式下的执行，而不是不同测试范围。~warm~ 执行会记录依赖缓存命中观察值；首次热缓存运行可能报告未命中，证据不得把请求模式伪装成实际命中。
+
+每个执行面使用同一阶段边界：
+- ~queue/init~ 从 workflow ~created_at~ 开始，到 checkout、工具设置和缓存恢复完成且依赖安装开始前结束。
+- ~install~ 覆盖 ~pnpm install --frozen-lockfile~。
+- ~build~ 覆盖 ~pnpm run build~。
+- ~test~ 覆盖固定 Vitest 命令。
+
+测试阶段只运行以下固定清单：
+#+BEGIN_SRC text
+test/commands/graph.test.ts
+test/core/org-task-graph-changes.test.ts
+test/core/org-task-graph-svg-sample.test.ts
+#+END_SRC
+
+对应命令固定为：
+#+BEGIN_SRC sh
+pnpm exec vitest run test/commands/graph.test.ts test/core/org-task-graph-changes.test.ts test/core/org-task-graph-svg-sample.test.ts
+#+END_SRC
+
+证据助手输出 ~schema_version: 1~、提交 SHA、workflow 标识、run id、run attempt、操作系统、目标标识、缓存请求模式、依赖缓存命中观察值、精确测试清单和命令、四个阶段的结果/开始时间/结束时间/毫秒耗时，以及总结果。workflow 标识使用稳定 workflow 文件路径，避免为了数值 workflow id 增加对 GitHub API 的网络依赖。job summary 与 artifact 使用同一 JSON 证据；artifact 的 ~retention-days~ 固定为 ~14~。所有时间使用 UTC ISO-8601，耗时使用不含本地时区歧义的毫秒整数。
+
+任务必须串行执行：先落地工作流与证据助手，再在真实 Windows runner 取得两类缓存证据，最后用严格校验和边界审计关闭规划。没有可并行写域。
+
+* Risks & Boundaries
+首次 ~warm~ 执行可能缺少 GitHub 缓存，其证据必须同时记录请求模式和实际缓存命中结果，避免把冷启动误报为热启动收益。~queue/init~ 覆盖 GitHub 排队和 runner 初始化的聚合时间；若后续需要细分，应作为新的证据 schema 版本处理，不在本变更内猜测内部计费分界。
+
+定向工作流只允许 ~workflow_dispatch~，只绑定固定命令和固定测试清单，不读取任意 workflow input 作为命令或路径。它不接入 PR、合并、发布或自动 release；完整 CI 的验收语义保持不变。
