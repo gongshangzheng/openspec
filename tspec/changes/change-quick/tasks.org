@@ -22,7 +22,7 @@
 :CRITERIA_SHA256: f00dd06448ff96a4293d17644c1b5cf7863cf9148bb9effc2b1dbc6f2926fffc
 :RECORDED_AT: 2026-12-26T06:22:03.197Z
 :END:
-At 0f11632b (landed via 3d446e03 and 5b2b0959), src/core/change-metadata/schema.ts declares quick metadata, src/commands/change-quick.ts implements tspec change quick scaffolding with automatic skip_specs: true when --spec is omitted, and --add-req/--remove-req are absent. test/cli-e2e/change-quick.test.ts passed (10/10); subsequent apply/docs/coverage leaves remain TODO due to unsatisfied_dependency.
+At 0f11632b (landed via 3d446e03 and 5b2b0959), src/core/change-metadata/schema.ts declares quick metadata, src/commands/change-quick.ts implements ~tspec change quick~ scaffolding with automatic skip_specs: true when --spec is omitted, and --add-req/--remove-req are absent. test/cli-e2e/change-quick.test.ts passed (10/10); subsequent apply/docs/coverage leaves remain TODO due to unsatisfied_dependency.
 *** [PASS] 2026-12-26T07:01:53.628Z Independent audit on 07d3f64a (430/430 across 24 cited suites)
 :PROPERTIES:
 :ID: 5301057e-094c-4875-a08d-ecc7055ab2c9

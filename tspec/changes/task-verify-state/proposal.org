@@ -1,7 +1,7 @@
 #+TITLE: 新增待验收态 VERIFY 与独立验收门禁
 
 * Why
-任务从实现到完成只有两个位置：~DOING~ 表示在做，~DONE~ 表示做完。~task done~ 的前置条件只有“状态是 ~DOING~ 且当前验收标准下有 ~pass~ 证据”（~src/core/org-task-editor.ts:2193-2226~），因此执行实现的一方既能写 ~pass~ 证据，也能紧接着把任务标成 ~DONE~。角色边界只写在 ~src/commands/workflow/role-contract.ts~ 的文字契约里（~executor~ 第 38 行要求“Never run tspec task done...”，~verifier~ 第 46 行要求“Do not change task state”），CLI 与图模型没有任何机械门禁。
+任务从实现到完成只有两个位置：~DOING~ 表示在做，~DONE~ 表示做完。~task done~ 的前置条件只有“状态是 ~DOING~ 且当前验收标准下有 ~pass~ 证据”（~src/core/org-task-editor.ts:2193-2226~），因此执行实现的一方既能写 ~pass~ 证据，也能紧接着把任务标成 ~DONE~。角色边界只写在 ~src/commands/workflow/role-contract.ts~ 的文字契约里（~executor~ 第 38 行要求“Never run ~tspec task done~...”，~verifier~ 第 46 行要求“Do not change task state”），CLI 与图模型没有任何机械门禁。
 
 证据结构中已有 ~:RECORDER:~ 与任务属性 ~:DRIVER:~，但“两者不同”只在 gate 任务的 ~--stage independent~ 路径检查（~src/core/org-task-evidence.ts:411-438~），普通叶任务没有这条约束。~torcho-core~ 的派发也只区分 ~TODO~ 与其它状态，无法分辨一个 ~DOING~ 任务是“仍在实现”还是“实现完成、等待独立验收”。
 

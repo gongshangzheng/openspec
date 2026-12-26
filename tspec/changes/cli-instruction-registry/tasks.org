@@ -8,7 +8,7 @@
 :ID: 8d2533ea-c242-45e0-beba-50309b12dfa8
 :HANDLE: task-help-leaf-detail
 :END:
-从真实注册的可见业务子命令派生 tspec task --help，只列命令与一条叶子查看提示，保留叶子完整帮助。
+从真实注册的可见业务子命令派生 ~tspec task --help~，只列命令与一条叶子查看提示，保留叶子完整帮助。
 ** Criteria
 覆盖 Scenario: 任务组帮助收敛、Scenario: 叶子帮助保持完整。
 ** Evidences
@@ -118,12 +118,23 @@ Independently verified by cli-verifier on HEAD 5b399421 (merging 6531529e over 8
 :RECORDER: cli-verifier
 :END:
 Accepted by cli-verifier after independent verification.
-* TODO 补 Org literal 与跨平台路径检查
+* VERIFY 补 Org literal 与跨平台路径检查
 :PROPERTIES:
 :ID: 17a7bd9a-a364-42ca-a864-f1e8a9aecca5
 :HANDLE: org-literal-cross-platform-paths
 :DEPENDS_ON: 78d238fc-8c7c-4596-ae58-ea13db023d32
+:DRIVER: orca
 :END:
 为模板、场景和校验覆盖路径/代码 literal、path.join 期望、错误提示与绝对 home 路径诊断。
 ** Criteria
-覆盖 Scenario: 路径与代码保持可读、Scenario: 绝对 home 路径被报告；tspec change validate cli-instruction-registry --strict --no-cache --no-interactive --json 通过。
+覆盖 Scenario: 路径与代码保持可读、Scenario: 绝对 home 路径被报告；~tspec change validate cli-instruction-registry --strict --no-cache --no-interactive --json~ 通过。
+** Evidences
+*** [PASS] 2026-12-26T15:46:45.744Z Implemented cross-platform Org literal, home-path, and unmarked-command checks with full repo cleanup and unmocked tests
+:PROPERTIES:
+:ID: f9f5e508-71c5-42bd-8a07-c2f5a5a091aa
+:SLUG: record-1
+:RESULT: pass
+:CRITERIA_SHA256: 2aec142779b2b4276e0a42af82c06dab3210687a7aaa385bbb5506e871c316ac
+:RECORDED_AT: 2026-12-26T15:46:45.744Z
+:END:
+Fast-forwarded branch from 0243d127 to main (ee5c8c6e, including 47d322d1). Updated src/core/validation/org-markup.ts: extended findOrgAbsoluteHomePathViolations to detect macOS /Users/<user>, Linux /home/<user>, and Windows <drive>:\Users\<user> / <drive>:/Users/<user> (with URL/relative-path boundaries and platform-appropriate replacement hints); fixed findOrgEmphasisViolations for CRLF endings, indented comments/property drawers, and !=/<=/>= inside ~...~ without breaking =...<id>= closing delimiters; added findOrgUnmarkedCommandViolations for unmarked tspec/openspec CLI commands outside Org literals/comments/drawers/blocks; wired all three into checkOrgMarkup. Updated src/commands/schema.ts to also enforce findOrgAbsoluteHomePathViolations on .org schema templates. Cleaned all unmarked tspec/openspec command references across tspec/ (14 files) and replaced the hardcoded Windows user home path with ~%USERPROFILE%\AppData\Roaming~ in ~openspec/changes/torcho-spec-rebrand/specs/global-config/spec.org~. Added unmocked tests in test/core/validation/org-markup.test.ts, test/specs/org-emphasis.test.ts (now covering both openspec/ and tspec/), and test/commands/schema-template-validation.test.ts covering both spec scenarios across Windows, macOS, and Linux. Verified: pnpm run build exit 0, pnpm exec tsc --noEmit exit 0, eslint src/core/validation/org-markup.ts src/commands/schema.ts exit 0, vitest (6/6 files, 68/68 tests), and ~tspec change validate --all --strict --no-cache~ (32/32). Notes: (1) wrapping unmarked commands in ** Criteria of 4 already-DONE tasks made their existing CRITERIA_SHA256 hashes stale (left untouched, not forged): decision-pending-escalation/e75c4d88, role-boundary-pause/d99c8ac2, tspec-baseline-specs-and-fsm/2e6124d5, tspec-baseline-specs-and-fsm/ad41d7ca; (2) pre-existing unrelated failure in test/specs/org-workflow-v1-cross-platform.test.ts:101 because openspec/changes/torcho-spec-workflow-v1/fsms/workflow-v1.mmd uses legacy target= header.

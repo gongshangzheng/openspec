@@ -122,4 +122,4 @@ Accepted by criterion-verifier after independent verification.
 :SLUG: entry-7
 :VERIFIER: intelligence
 :END:
-覆盖 Scenario: list 只返回子项目录、Scenario: show 按 selector 返回选定正文、Scenario: sections 与定向 selector 混用被拒绝；tspec change validate task-criterion-evidence-contract --strict --no-cache --no-interactive --json 通过；tspec fsm show criterion-settlement --json 可读取；模板和安装版 CLI 不再暴露旧入口。
+覆盖 Scenario: list 只返回子项目录、Scenario: show 按 selector 返回选定正文、Scenario: sections 与定向 selector 混用被拒绝；~tspec change validate task-criterion-evidence-contract --strict --no-cache --no-interactive --json~ 通过；~tspec fsm show criterion-settlement --json~ 可读取；模板和安装版 CLI 不再暴露旧入口。

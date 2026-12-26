@@ -49,7 +49,7 @@ Accepted by verify-auditor after independent verification.
 :END:
 在帮助、模板、技能和任务指引中保持角色删除暂停，明确跨面同步与历史迁移条件。
 ** Criteria
-覆盖 Scenario: 未决角色删除不进入实施、Scenario: 恢复删除需要跨面同步；tspec change validate role-boundary-pause --strict --no-interactive --json 通过。
+覆盖 Scenario: 未决角色删除不进入实施、Scenario: 恢复删除需要跨面同步；~tspec change validate role-boundary-pause --strict --no-interactive --json~ 通过。
 ** Evidences
 *** [PASS] 2026-12-26T06:22:40.442Z Verified ROLE_SET_CHANGE_PAUSE condition across role contracts on aae2a52d
 :PROPERTIES:

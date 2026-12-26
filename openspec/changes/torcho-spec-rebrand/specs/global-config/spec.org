@@ -34,5 +34,5 @@ The system SHALL resolve the global configuration directory path using ~GLOBAL_C
 
 *** Scenario: Windows platform
 - *WHEN* the platform is Windows
-- *AND* ~%APPDATA%~ is set to ~C:\Users\User\AppData\Roaming~
-- *THEN* ~getGlobalConfigDir()~ returns ~C:\Users\User\AppData\Roaming\tspec~
+- *AND* ~%APPDATA%~ is set to ~%USERPROFILE%\AppData\Roaming~
+- *THEN* ~getGlobalConfigDir()~ returns ~%USERPROFILE%\AppData\Roaming\tspec~

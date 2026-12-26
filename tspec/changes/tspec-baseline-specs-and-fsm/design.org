@@ -226,7 +226,7 @@ State 与 Event 只在所属机器内解析。同一事件可在多个状态下�
 
 每个非终态状态都有出边，全部状态从 ~[*]~ 可达，同一 ~(source, event, guard)~ 只对应一个目标状态，满足 ~src/core/model/state-machine-checker.ts~ 的结构检查。
 
-** tspec change quick 轻量 Change 入口
+** ~tspec change quick~ 轻量 Change 入口
 
 ~tspec change quick~ 是轻量创建入口，用于减少小改动的规划开销，仍完整落在 Change 生命周期中。它的命令选项、创建产物、JSON 形状、~--apply~ 顺序与边界守卫由 ~tspec/changes/change-quick/~ 唯一定义；本基线只引用该 owner，不重复列出选项或守卫条件。起草时两种入口都可按需生成模板；普通激活不得省略必需制品，轻量变更由 ~--apply~ 严格检查通过后从 ~planning~ 直接归档为 ~completed~，创建入口本身由 ~change-new-template-contract~ 定义；本文件只说明两者都不绕过 Change 生命周期与归档顺序。
 
