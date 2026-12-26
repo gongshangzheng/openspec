@@ -95,21 +95,23 @@ export class ValidateCommand {
   async execute(itemName: string | undefined, options: ExecuteOptions = {}): Promise<void> {
     const bulk = options.all || options.changes || options.specs;
     let findingsScope: BulkScope | undefined;
-    const directFindings = itemName !== undefined && options.report === 'findings';
+    const directFindings = itemName !== undefined && !bulk && !options.archived && options.report === 'findings';
     if (options.report !== undefined) {
       const message = options.report !== 'full' && options.report !== 'findings'
         ? `Unknown validation report '${options.report}'.`
-        : itemName !== undefined && options.report !== 'findings'
-          ? 'Only --report findings can be combined with an item name.'
-          : options.archived && bulk
-            ? 'A validation report cannot combine archived and active scopes.'
-            : directFindings ? undefined
-              : !options.archived && !bulk
-              ? 'A validation report requires an explicit bulk scope.'
-              : undefined;
+        : itemName !== undefined && (bulk || options.archived)
+          ? 'A validation report cannot combine an item name with a bulk or archived scope.'
+          : itemName !== undefined && options.report !== 'findings'
+            ? 'Only --report findings can be combined with an item name.'
+            : options.archived && bulk
+              ? 'A validation report cannot combine archived and active scopes.'
+              : directFindings ? undefined
+                : !options.archived && !bulk
+                  ? 'A validation report requires an explicit bulk scope.'
+                  : undefined;
       if (message) {
         const fix = itemName
-          ? 'Use --report findings with an item name, or --report full|findings with an explicit bulk scope.'
+          ? 'Use --report findings with an item name (without bulk or archived flags), or --report full|findings with an explicit bulk scope.'
           : 'Use --report full|findings with --all or --archived, without an item name. Do not combine archived and active scopes.';
         if (options.json) {
           console.log(JSON.stringify({ status: [{ severity: 'error', code: 'invalid_validation_report_request', message, fix }] }, null, 2));

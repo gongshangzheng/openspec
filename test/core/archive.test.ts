@@ -728,7 +728,7 @@ describe('ArchiveCommand', () => {
       }
     );
 
-    it('archives when the whole openspec directory is a project-owned symlink', async () => {
+    it('rejects when the whole tspec directory is a symlink resolving outside the repo', async () => {
       const changeName = 'linked-openspec';
       const docsRepo = realpathSync.native(
         await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-docs-repo-'))
@@ -748,10 +748,18 @@ describe('ArchiveCommand', () => {
         process.platform === 'win32' ? 'junction' : 'dir'
       );
 
-      await archiveCommand.execute(changeName, { yes: true, noValidate: true, skipSpecs: true });
-
-      const archived = await fs.readdir(path.join(sharedOpenspec, 'changes', 'archive'));
-      expect(archived.some((name) => name.endsWith(`-${changeName}`))).toBe(true);
+      await expect(
+        archiveCommand.execute(changeName, { yes: true, noValidate: true, skipSpecs: true })
+      ).rejects.toMatchObject({
+        name: 'RootSelectionError',
+        diagnostic: {
+          severity: 'error',
+          code: 'invalid_planning_dir',
+          message: expect.stringMatching(/outside the allowed directory/u),
+        },
+      });
+      await expect(fs.access(path.join(sharedOpenspec, 'changes', changeName))).resolves.not.toThrow();
+      await expect(fs.access(path.join(sharedOpenspec, 'changes', 'archive'))).rejects.toThrow();
     });
 
     it('rejects an archive directory that escapes a symlinked changes directory', async () => {
