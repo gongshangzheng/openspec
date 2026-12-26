@@ -230,7 +230,7 @@ describe('change status policy - next step', () => {
         const step = resolveNextStep({ ...candidate, researchBlocker: blocker });
 
         expect(step?.command).toBe(
-          'tspec research diagnostics --closure-root 4e946e50-068a-4f76-a34a-a2a89c09e5e9 --json'
+          'tspec research diagnostics --viewer "<viewer>" --closure-root 4e946e50-068a-4f76-a34a-a2a89c09e5e9 --json'
         );
         expect(step?.sentence).toContain('Research support chain requires reverification');
         expect(step?.sentence).toContain('derived_needs_reverification, refuted_dependency');
@@ -261,7 +261,7 @@ describe('change status policy - next step', () => {
         input({ researchBlocker: blocker, storeId: 'team-context' })
       );
       expect(blocked?.command).toBe(
-        'tspec research diagnostics --closure-root 4e946e50-068a-4f76-a34a-a2a89c09e5e9 --store team-context --json'
+        'tspec research diagnostics --viewer "<viewer>" --closure-root 4e946e50-068a-4f76-a34a-a2a89c09e5e9 --store team-context --json'
       );
 
       const cleared = resolveNextStep(input({ storeId: 'team-context' }));

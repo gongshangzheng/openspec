@@ -9,11 +9,11 @@ import {
   resolveResearchEnablement,
 } from '../core/research/research-guidance.js';
 import {
+  parseReasoningDocument,
   parseReasoningEventsDocument,
   type ReasoningEvent,
 } from '../core/research/reasoning-records.js';
 import {
-  parseResearchOrgDocument,
   RESEARCH_ENTITY_TYPE_SET,
   type ResearchOrgDocument,
 } from '../core/research/org-entity-model.js';
@@ -373,7 +373,7 @@ function readResearchDocuments(
   for (const fullPath of orgFiles(researchRoot)) {
     const content = readFileSync(fullPath, 'utf8');
     try {
-      documents.push(parseResearchOrgDocument(content, fullPath));
+      documents.push(parseReasoningDocument(content, fullPath));
       linkedSources.push(...extractResearchLinkedSources(content));
     } catch (error) {
       throw researchReadError();

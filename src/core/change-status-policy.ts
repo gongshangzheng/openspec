@@ -166,7 +166,7 @@ function researchBlockerStep(
   storeFlag: string
 ): ChangeNextStep {
   const rootFlags = blocker.roots.map((root) => ` --closure-root ${root}`).join('');
-  const command = `tspec research diagnostics${rootFlags}${storeFlag} --json`;
+  const command = `tspec research diagnostics --viewer "<viewer>"${rootFlags}${storeFlag} --json`;
   const summary = blocker.roots.length > 0 ? blocker.roots.join(', ') : 'declared closure';
   const reasonText = blocker.reasons.length > 0 ? ` (${blocker.reasons.join(', ')})` : '';
   return {

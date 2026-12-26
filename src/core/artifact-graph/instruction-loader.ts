@@ -45,6 +45,7 @@ import {
   type ResearchReferenceDiagnostic,
 } from '../research/research-guidance.js';
 import { getResearchTemplates } from '../research/research-templates.js';
+import type { ResearchOrgDocument } from '../research/org-entity-model.js';
 
 export { ORG_SYNTAX_HINT } from '../org-authoring-guidance.js';
 
@@ -611,10 +612,10 @@ export function resolveResearchGuidance(input: {
       gate: { code: 'research_root_missing', next: gate.next },
     };
   }
-  const stage = researchStageFor(input.artifactId);
+  const documents = scanResearchDocuments(enablement);
+  const stage = researchStageFor(input.artifactId, documents);
   const guidance = researchStageGuidance(stage);
   const templates = getResearchTemplates({ enabled: true, stage });
-  const documents = scanResearchDocuments(enablement);
   return {
     stage,
     next: guidance.next,
@@ -624,9 +625,19 @@ export function resolveResearchGuidance(input: {
   };
 }
 
-function researchStageFor(artifactId: string): 'planning' | 'executing' | 'accepting' {
+function researchStageFor(
+  artifactId: string,
+  documents: readonly ResearchOrgDocument[]
+): ResearchInstructions['stage'] {
   if (artifactId === 'tasks') return 'executing';
   if (artifactId === 'specs' || artifactId === 'design') return 'accepting';
+  if (
+    documents.some((doc) =>
+      doc.records.some((record) => record.type === 'HYP' && record.properties.STATE === 'researching')
+    )
+  ) {
+    return 'researching';
+  }
   return 'planning';
 }
 

@@ -649,4 +649,95 @@ describe('research diagnostics CLI', () => {
     expect(text.stdout).toContain(`entity ${lemmaA}`);
     expect(text.stdout).toContain('derived=invalid');
   });
+
+  it('parses graphs containing BY and REFUTES relations and fails closed without --viewer', async () => {
+    const hypId = 'e1000000-0000-4000-8000-000000000001';
+    const expId = 'e1000000-0000-4000-8000-000000000002';
+    const anomalyId = 'e1000000-0000-4000-8000-000000000003';
+    const reviewId = 'e1000000-0000-4000-8000-000000000004';
+    const concId = 'e1000000-0000-4000-8000-000000000005';
+    const domainFile = path.join(root, 'tspec', 'research', 'domain.org');
+    const current = await fs.readFile(domainFile, 'utf-8');
+    await fs.writeFile(
+      domainFile,
+      [
+        current,
+        record('HYP', 'Confirmed hypothesis', {
+          ID: hypId,
+          STATE: 'confirmed',
+          QUESTION: HYP_ID,
+          AUTHOR_ID: 'researcher@1',
+          FROM: AXIOM_ID,
+          BY: expId,
+          SCOPE,
+          READERS: 'owner,research-agent',
+        }),
+        record('EXP', 'Completed experiment', {
+          ID: expId,
+          STATE: 'completed',
+          HYP: hypId,
+          AUTHOR_ID: 'researcher@1',
+          SCOPE,
+          READERS: 'owner,research-agent',
+        }),
+        record('CONC', 'Declared answer', {
+          ID: concId,
+          HYP: hypId,
+          FROM: expId,
+          ANSWER_FOR: HYP_ID,
+          ANSWER_KIND: 'accepted',
+          AUTHOR_ID: 'researcher@1',
+          SCOPE,
+          READERS: 'owner,research-agent',
+        }),
+        record('OBS', 'Refuting anomaly', {
+          ID: anomalyId,
+          ATTR: 'anomaly',
+          OBSERVED_AT: '2026-12-24T00:00:00Z',
+          SOURCE: 'artifact:rerun@2026-12',
+          AUTHOR_ID: 'auditor@1',
+          REFUTES: hypId,
+          SCOPE,
+          READERS: 'owner,research-agent',
+        }),
+        record('JUDGMENT', 'Independent anomaly review', {
+          ID: reviewId,
+          JUDGE_KIND: 'human',
+          JUDGE_ID: 'owner@1',
+          TARGET: anomalyId,
+          REVIEW_OF: anomalyId,
+          EVIDENCE: anomalyId,
+          VERDICT: 'review_confirmed',
+          SCOPE,
+          READERS: 'owner,research-agent',
+        }),
+      ].join('\n\n'),
+      'utf-8'
+    );
+
+    const authorized = await runCLI(
+      ['research', 'diagnostics', '--viewer', 'research-agent', '--closure-root', concId, '--json'],
+      { cwd: root }
+    );
+    expect(authorized.exitCode, `${authorized.stdout}\n${authorized.stderr}`).toBe(0);
+    const payload = JSON.parse(authorized.stdout) as {
+      closure: { closed: boolean; roots: Array<{ root_uuid: string; closed: boolean }> };
+      diagnostics: Array<{ code: string }>;
+    };
+    expect(payload.closure.closed).toBe(false);
+    expect(payload.closure.roots).toEqual(
+      expect.arrayContaining([expect.objectContaining({ root_uuid: concId, closed: false })])
+    );
+    expect(payload.diagnostics).toEqual([]);
+
+    const missingViewer = await runCLI(
+      ['research', 'diagnostics', '--closure-root', concId, '--json'],
+      { cwd: root }
+    );
+    expect(missingViewer.exitCode, missingViewer.stderr).toBe(0);
+    const missingPayload = JSON.parse(missingViewer.stdout) as {
+      diagnostics: Array<{ code: string }>;
+    };
+    expect(missingPayload.diagnostics).toEqual([{ code: 'unknown_entity' }]);
+  });
 });

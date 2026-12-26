@@ -172,7 +172,7 @@ describe('ordinary project Research isolation', () => {
       { cwd: fixture.root, env }
     );
     expect(detail.exitCode, detail.stderr).toBe(0);
-    expect(detail.stdout).toContain('planning');
+    expect(detail.stdout).toContain('researching');
     expect(detail.stdout).toContain('QUESTION');
 
     const apply = await runCLI(['instructions', 'apply', '--change', 'audio-project', '--json'], {
@@ -233,7 +233,7 @@ describe('ordinary project Research isolation', () => {
     expect(`${detail.stdout}\n${detail.stderr}`).toContain('must declare #+TYP_TODO:');
   });
 
-  it('emits complete entity definitions in enabled research instructions detail', async () => {
+  it('emits complete entity definitions and reaches researching and planning stages from instructions', async () => {
     const fixture = await createFixture({ researchEnabled: true, researchRoot: true });
     roots.push(fixture.root);
     const env = isolatedEnv(fixture.root);
@@ -247,11 +247,14 @@ describe('ordinary project Research isolation', () => {
       detail: {
         value: {
           stage: string;
+          next: string;
           entityDefinitions: Array<{ type: string; role: string; requiredProperties: string[] }>;
         };
       };
     };
-    expect(payload.detail.value.stage).toBe('planning');
+    expect(payload.detail.value.stage).toBe('researching');
+    expect(payload.detail.value.next).toContain('existing reasoning entities');
+    expect(payload.detail.value.next).not.toContain('OBS');
     expect(payload.detail.value.entityDefinitions.map((entry) => entry.type)).toEqual([
       'QUESTION',
       'DEF',
@@ -263,6 +266,23 @@ describe('ordinary project Research isolation', () => {
       'CONC',
       'JUDGMENT',
     ]);
+
+    const domainPath = path.join(fixture.root, 'tspec', 'research', 'domain.org');
+    fs.writeFileSync(
+      domainPath,
+      researchDocument().replace(':STATE: researching', ':STATE: open'),
+      'utf-8'
+    );
+    const planningDetail = await runCLI(
+      ['instructions', 'proposal', '--change', 'audio-project', '--detail', 'research', '--json'],
+      { cwd: fixture.root, env }
+    );
+    expect(planningDetail.exitCode, planningDetail.stderr).toBe(0);
+    const planningPayload = JSON.parse(planningDetail.stdout) as {
+      detail: { value: { stage: string; next: string } };
+    };
+    expect(planningPayload.detail.value.stage).toBe('planning');
+    expect(planningPayload.detail.value.next).toContain('QUESTION');
   });
 
   it('prioritizes pending decisions over research reverification blockers and clears after reverification', async () => {
@@ -335,6 +355,8 @@ describe('ordinary project Research isolation', () => {
     const researchFile = path.join(fixture.root, 'tspec', 'research', 'domain.org');
     fs.writeFileSync(researchFile, refutedGraph, 'utf-8');
 
+    const expectedHint = `tspec research diagnostics --viewer "<viewer>" --closure-root ${concId} --json`;
+    let emittedNext = '';
     for (const args of [
       ['status', '--change', 'audio-project', '--json'],
       ['change', 'show', 'audio-project', '--json'],
@@ -344,9 +366,72 @@ describe('ordinary project Research isolation', () => {
     ]) {
       const res = await runCLI(args, { cwd: fixture.root, env });
       expect(res.exitCode, `${args.join(' ')}: ${res.stderr}`).toBe(0);
-      const parsed = JSON.parse(res.stdout) as { next?: string };
-      expect(parsed.next, args.join(' ')).toContain(`tspec research diagnostics --closure-root ${concId} --json`);
+      const parsed = JSON.parse(res.stdout) as {
+        next?: string;
+        nextSteps?: string[];
+        blocked?: boolean;
+        researchBlocker?: { roots: string[]; reasons: string[] };
+        detailPath?: string;
+      };
+      expect(parsed.next, args.join(' ')).toContain(expectedHint);
+      if (args[0] === 'instructions' && args[1] === 'specs') {
+        expect(parsed.blocked).toBe(true);
+        expect(parsed.researchBlocker?.roots).toEqual([concId]);
+        expect(parsed.nextSteps).toEqual([parsed.next]);
+        expect(parsed.detailPath).toBeUndefined();
+        emittedNext = parsed.next!;
+      }
     }
+
+    const specsText = await runCLI(['instructions', 'specs', '--change', 'audio-project'], {
+      cwd: fixture.root,
+      env,
+    });
+    expect(specsText.exitCode, specsText.stderr).toBe(0);
+    expect(specsText.stdout).toContain('<warning>');
+    expect(specsText.stdout).toContain(`Next: Research support chain requires reverification for ${concId}`);
+
+    for (const detailArgs of [
+      ['instructions', 'specs', '--change', 'audio-project', '--detail', 'instruction', '--json'],
+      ['instructions', 'specs', '--change', 'audio-project', '--detail', 'instruction'],
+    ]) {
+      const blockedDetail = await runCLI(detailArgs, { cwd: fixture.root, env });
+      expect(blockedDetail.exitCode, `${detailArgs.join(' ')}: ${blockedDetail.stderr}`).toBe(0);
+      if (detailArgs.includes('--json')) {
+        const parsedDetail = JSON.parse(blockedDetail.stdout) as {
+          blocked?: boolean;
+          next?: string;
+          detail?: unknown;
+        };
+        expect(parsedDetail.blocked).toBe(true);
+        expect(parsedDetail.next).toContain(expectedHint);
+        expect(parsedDetail.detail).toBeUndefined();
+      } else {
+        expect(blockedDetail.stdout).toContain('<warning>');
+        expect(blockedDetail.stdout).toContain(expectedHint);
+      }
+      expect(blockedDetail.stdout).not.toContain('Org syntax only');
+    }
+
+    const commandMatch = /Run (tspec research diagnostics --viewer "<viewer>" --closure-root [0-9a-f-]+ --json)/u.exec(
+      emittedNext
+    );
+    expect(commandMatch, emittedNext).not.toBeNull();
+    const probeArgs = commandMatch![1]
+      .replace(/^tspec\s+/u, '')
+      .replace('"<viewer>"', 'research-agent')
+      .split(' ');
+    const probe = await runCLI(probeArgs, { cwd: fixture.root, env });
+    expect(probe.exitCode, `${probe.stdout}\n${probe.stderr}`).toBe(0);
+    const probePayload = JSON.parse(probe.stdout) as {
+      closure: { closed: boolean; roots: Array<{ root_uuid: string; closed: boolean }> };
+      diagnostics: Array<{ code: string }>;
+    };
+    expect(probePayload.closure.closed).toBe(false);
+    expect(probePayload.closure.roots).toEqual(
+      expect.arrayContaining([expect.objectContaining({ root_uuid: concId, closed: false })])
+    );
+    expect(probePayload.diagnostics.some((entry) => entry.code === 'unknown_entity')).toBe(false);
 
     const statusText = await runCLI(['status', '--change', 'audio-project'], { cwd: fixture.root, env });
     expect(statusText.exitCode, statusText.stderr).toBe(0);

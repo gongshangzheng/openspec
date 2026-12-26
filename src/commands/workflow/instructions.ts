@@ -276,6 +276,38 @@ export async function instructionsCommand(
       return;
     }
 
+    if (context.researchBlocker) {
+      spinner?.stop();
+      if (options.json) {
+        console.log(
+          JSON.stringify(
+            {
+              changeName,
+              ...(artifactId ? { artifactId } : {}),
+              schemaName: context.schemaName,
+              changeDir: context.changeDir,
+              blocked: true,
+              researchBlocker: context.researchBlocker,
+              ...(status.next ? { next: status.next, nextSteps: status.nextSteps } : {}),
+              root: toRootOutput(root),
+            },
+            null,
+            2
+          )
+        );
+        return;
+      }
+      console.log('<warning>');
+      console.log(
+        `Change "${escapeEnvelopeTags(changeName)}" is blocked pending Research reverification.`
+      );
+      console.log('</warning>');
+      if (status.next) {
+        console.log(`Next: ${status.next}`);
+      }
+      return;
+    }
+
     if (!artifactId) {
       spinner?.stop();
       const validIds = context.graph.getAllArtifacts().map((a) => a.id);
