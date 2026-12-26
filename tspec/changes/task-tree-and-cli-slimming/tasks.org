@@ -95,7 +95,7 @@ Independent verification by batch-verifier-2 on HEAD 258f4944 (leaf commit 44c31
 :END:
 Accepted by batch-verifier-2 after independent verification.
 
-* VERIFY 收敛任务只读入口并实现 task tree 与 task list
+* DONE 收敛任务只读入口并实现 task tree 与 task list
 :PROPERTIES:
 :ID: 4d26b021-d1a0-4c35-9dc1-f1b536edff25
 :HANDLE: task-tree-list-read-entry
@@ -136,6 +136,25 @@ Accepted by batch-verifier-2 after independent verification.
 :RECORDED_AT: 2026-12-26T15:48:58.651Z
 :END:
 Implemented leaf 4d26b021 (task-tree-list-read-entry) on branch gongshangzheng/orca-task-40d34b779dfb (rebased onto main f6495e29). Registered ~tspec task list <task-id> --change <id> --sections <criteria,evidences>~ (rejecting missing selector, missing/empty/singular/unknown --sections, and --criterion/--evidence flags; returning only direct slug/title with no body, properties, INPUT, or full UUID) and added --tag <slug> filtering to ~tspec task tree~ (explicit membership only, preserving hierarchy level, respecting depth/focus bounds, zero writes, and no untagged intermediate nodes emitted) in src/cli/command-definitions/registry.ts, src/cli/commands/task.ts, and src/commands/task.ts. Updated test/cli/command-definitions.test.ts, test/commands/org-task-reading.test.ts, test/core/org-schema-resolution.test.ts, and test/cli-e2e/task-tree-and-cli-slimming.test.ts with unmocked tests covering entry-3, entry-4, and entry-5. Verified after rebase onto f6495e29: pnpm run build (passed), vitest (test/core/org-schema-resolution.test.ts 4/4, test/cli-e2e/task-tree-and-cli-slimming.test.ts 18/18), and node bin/tspec.js change validate --all --strict --no-cache (32/32 passed). Upstream 9dadbd8d is DONE on f6495e29; ~tspec task start 4d26b021~ and ~tspec task submit 4d26b021~ moved 4d26b021 to VERIFY.
+*** [PASS] 2026-12-26T15:53:54.476Z Independent verifier (tree-verifier) pass on e9d2783f (cbcbcf99 + 6d34241b)
+:PROPERTIES:
+:ID: 98703f3d-ce09-48ac-8406-61dec55b36a7
+:SLUG: record-2
+:RESULT: pass
+:CRITERIA_SHA256: 0bde5ed044e67a2c460333211fd0795797f110024e5cbe5f7e9f800f6254cefc
+:RECORDED_AT: 2026-12-26T15:53:54.476Z
+:END:
+Independent verification by tree-verifier on HEAD e9d2783f (Merge commit 6d34241b containing cbcbcf99 and 6d34241b; fast-forwarded gongshangzheng/verify-task-tree-cli from 7dd606a4). Reviewed src/cli/command-definitions/registry.ts, src/cli/commands/task.ts, src/commands/task.ts, test/cli-e2e/task-tree-and-cli-slimming.test.ts, test/cli/command-definitions.test.ts, and test/commands/org-task-reading.test.ts: task list <task-id> --sections <criteria,evidences> requires selector and valid plural section names, returns only direct {slug, title} entries without full UUIDs/bodies/properties/INPUT, and works with handle, short ID, and id:<uuid>; task tree --tag <slug> validates slug, filters strictly by explicit tag membership preserving relative level, respects depth and focus bounds, omits untagged intermediate nodes, reports hidden tagged count in truncation, and performs zero writes; task current and task graph remain rejected and task --help lists next, tree, list, show without current or graph. Zero legacy fallbacks in cbcbcf99; zero mocks added in cbcbcf99 (one pre-existing vi.spyOn(console, 'log') exists at test/commands/org-task-reading.test.ts:296). Verified: pnpm run build exit 0, pnpm exec tsc --noEmit exit 0, focused eslint on the 3 src/ files exit 0, vitest 4/4 files 58/58 tests (test/cli-e2e/task-tree-and-cli-slimming.test.ts, test/core/org-schema-resolution.test.ts, test/cli/command-definitions.test.ts, test/commands/org-task-reading.test.ts), and node bin/tspec.js change validate --all --strict --no-cache (32/32 passed). Non-blocking notes: (1) line 566 of test/cli-e2e/task-tree-and-cli-slimming.test.ts uses demoSummary.startableTasks ?? runnableSecond.runnable.startable.length because change list --json does not emit startableTasks; (2) task-level visibility filtering does not yet exist in src/commands/task.ts (hiddenTaskCount reflects depth truncation only); (3) missing --change on task list exits 1 with standard Commander required option message rather than a custom placeholder hint.
+*** [PASS] 2026-12-26T15:53:54.712Z Accepted by tree-verifier
+:PROPERTIES:
+:ID: 68f393a6-bf65-4fd8-942b-0e92e461369d
+:SLUG: record-3
+:RESULT: pass
+:CRITERIA_SHA256: 0bde5ed044e67a2c460333211fd0795797f110024e5cbe5f7e9f800f6254cefc
+:RECORDED_AT: 2026-12-26T15:53:54.712Z
+:RECORDER: tree-verifier
+:END:
+Accepted by tree-verifier after independent verification.
 
 * TODO 实现跨 Change 的 task next 只读分组查询
 :PROPERTIES:
