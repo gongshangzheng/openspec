@@ -3,7 +3,7 @@
 #+TSPEC_TASK_MODEL: workflow-v1
 #+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED
 
-* VERIFY 解析 Criterion 身份与 Task 材料
+* DONE 解析 Criterion 身份与 Task 材料
 :PROPERTIES:
 :ID: 32922813-0294-45ac-ab90-57ab1cc9b224
 :HANDLE: criterion-task-material-parsing
@@ -35,6 +35,27 @@
 :RECORDED_AT: 2026-12-26T15:41:58.318Z
 :END:
 Completed leaf criterion-task-material-parsing on branch gongshangzheng/torcho-spec-task-81a014b (base 3f2bb0a9). Parser & validator (src/core/parsers/org-task-criterion.ts, src/core/parsers/org-tasks.ts): reject legacy Criterion:/Evidence: prefixes both on direct task child headings and inside Criteria/Evidences containers; reject :INPUT: on intelligence Criteria; harden DuplicateKeyJsonParser against __proto__ prototype mutation; reject control characters and Windows drive-letter paths in script: verifiers; fix 0-based line numbers in parseEntryDrawer to exact 1-based lines; wrap OrgTaskCriterionParseError into OrgTaskParseError so validator/graph-checker/archive report structured path+line errors. Writer (src/core/parsers/org-task-criterion-writer.ts): preserve stable existing.slug when editing Criterion title; check currentInput when editing verifier to intelligence so existing :INPUT: cannot persist; reject legacy title prefixes in validateTitle with accurate labels; attach StoreDiagnostic to OrgTaskCriterionEditError; validate JSON.stringify output in serializeInput. CLI & registry (src/cli/commands/task.ts, src/commands/task.ts, src/cli/command-definitions/registry.ts): add task criterion add/edit (no legacy flags, --input parsed through DuplicateKeyJsonParser, raw input omitted from output) and support Task-level material append on task evidence when --result is omitted (rejecting --stage/--recorder/--verification-mode without --result and --title with --result). Tests: updated test/core/parsers/org-task-criterion.test.ts (8/8 passed) and added unmocked CLI integration test test/cli-e2e/task-criterion-material.test.ts (3/3 passed). Verified pnpm run build (passed), pnpm exec tsc --noEmit (passed), focused eslint on all 6 modified src/ files (passed), test/cli-e2e/org-task-evidence.test.ts (1/1 passed), test/commands/org-task-evidence.test.ts (12/12 passed), test/commands/org-task-editing.test.ts (47/47 passed), test/core/org-task-editor.test.ts (76/76 passed), test/core/parsers/org-tasks*.test.ts & org-workflow-model.test.ts (46/46 passed), and node bin/tspec.js change validate --all --strict (32/32 passed). Note: test/commands/task-evidence-report.test.ts has 3 pre-existing failures because its fixture uses legacy openspec/changes/demo, #+OPENSPEC_TASK_MODEL:, and *** Acceptance Criteria (left untouched as out of scope).
+*** [PASS] 2026-12-26T15:44:28.828Z Independent verification passed for 258f4944 (bb022df5)
+:PROPERTIES:
+:ID: 305b9e2a-fd33-4a40-afab-775547c5c01d
+:SLUG: record-2
+:RESULT: pass
+:CRITERIA_SHA256: 5c35a9bb9573bbd230d3976925e99442af9e3f98a6d0475870c0d63498b91c45
+:RECORDED_AT: 2026-12-26T15:44:28.828Z
+:STAGE: independent
+:RECORDER: criterion-verifier
+:END:
+Independently verified commit bb022df5 (merge 258f4944) against both Criteria (entry, entry-2) and task-criterion-evidence/spec.org. Zero legacy fallbacks and zero mocks in test/core/parsers/org-task-criterion.test.ts and test/cli-e2e/task-criterion-material.test.ts. All checks passed: pnpm run build (pass, pre-existing clarify.md instruction-budget warning), pnpm exec tsc --noEmit (pass), focused eslint on 6 modified src/ files (pass), vitest on org-task-criterion, task-criterion-material, and org-task-evidence suites (5 files, 37/37 tests passed), and node bin/tspec.js change validate --all --strict (32/32 passed). Minor non-blocking notes: parseCriterionVerifier rejects NUL/CR/LF but not other ASCII control chars like tab/ESC; validateVerifier in org-task-criterion-writer.ts strips error prefix via regex instead of reading error.detail.
+*** [PASS] 2026-12-26T15:44:33.653Z Accepted by criterion-verifier
+:PROPERTIES:
+:ID: 44fb002b-5278-48e7-95e9-87a9c25dabcc
+:SLUG: record-3
+:RESULT: pass
+:CRITERIA_SHA256: 5c35a9bb9573bbd230d3976925e99442af9e3f98a6d0475870c0d63498b91c45
+:RECORDED_AT: 2026-12-26T15:44:33.653Z
+:RECORDER: criterion-verifier
+:END:
+Accepted by criterion-verifier after independent verification.
 * TODO 接入脚本三态与执行错误
 :PROPERTIES:
 :ID: d2d21447-f540-4bdf-9555-9f00dd134ec3
