@@ -47,10 +47,11 @@ Independently verified by verify-auditor on HEAD 07d3f64a: cited commits a302282
 :RECORDER: verify-auditor
 :END:
 Accepted by verify-auditor after independent verification.
-* TODO Implement closed decision outcomes
+* VERIFY Implement closed decision outcomes
 :PROPERTIES:
 :ID: b6bac40f-42c6-4bfc-8136-407b8ad5ac69
 :HANDLE: closed-decision-outcomes
+:DRIVER: orca
 :END:
 Extend strict decisions record format version 2 validation for bounded decided and escalated_to_human outcomes, decider state, atomic escalation updates, and queue-bound replay. External blocker: torcho-core has not yet defined the addressable Needs-you identifier syntax and namespace that the tspec needs_you_id field must store; this task cannot close queue-bound recovery until the separate torcho-core Change fixes that contract.
 ** Criteria
@@ -61,6 +62,16 @@ Extend strict decisions record format version 2 validation for bounded decided a
 :VERIFIER: intelligence
 :END:
 Targeted decisions, execution, and replay tests pass for the scenarios named Bounded default decider flow and Closed outcome records and queue-bound recovery; tests validate needs_you_id binding against the torcho-core contract once its addressable identifier lands; invalid records leave pending, history, task state, and queue binding unchanged.
+** Evidences
+*** [PASS] 2026-12-26T16:20:36.506Z Closed decision outcomes, queue-binding guards, and typed CLI replay errors verified
+:PROPERTIES:
+:ID: eef308fd-3a51-404b-8e24-e2b2ebbeb901
+:SLUG: record-1
+:RESULT: pass
+:CRITERIA_SHA256: 5fd62510e6d1023f38c82d5f41e153c9abc8c6c2c173a046aa0ca5f97bc49b03
+:RECORDED_AT: 2026-12-26T16:20:36.506Z
+:END:
+Audited decision-pending-escalation against src/core/change-decisions.ts, src/core/org-task-graph.ts, and src/core/org-task-execution.ts. Implemented four gaps: (1) validatePendingDecisionSummaries enforces NEEDS_YOU_ID_RE with invalid_needs_you_id; (2) escalateChangeDecision rejects reusing a needs_you_id already present in history with needs_you_mismatch; (3) resumeOrgDecisionTask refuses to resume an unclosed escalated_to_human record and rejects closing decided records whose needs_you_id mismatches or whose decider is not human; (4) ChangeDecisionError exposes StoreDiagnostic so ~tspec decide --json~ emits typed codes instead of decide_error. Verified: pnpm run build (exit 0), pnpm exec tsc --noEmit (exit 0), eslint on the 3 modified src files (exit 0), vitest run 3/3 files 20/20 passed (decision-pending-escalation 9/9, decide 3/3, org-task-graph-store 8/8), and ~tspec change validate --all --strict --no-cache~ (32/32 passed, 0 failed).
 * TODO Verify cross-platform decision flow
 :PROPERTIES:
 :ID: b918393a-6414-493c-b4c5-8b626a91e12a

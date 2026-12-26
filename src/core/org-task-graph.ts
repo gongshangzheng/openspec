@@ -2,6 +2,7 @@ import {
   DECISION_BLOCKER_SOURCES,
   DECISION_DECIDERS,
   DECISION_DECIDER_STATUSES,
+  NEEDS_YOU_ID_RE,
   validateDecisionSlug,
   type ChangeDecisions,
   type DecisionBlockerSource,
@@ -903,6 +904,7 @@ export type PendingDecisionProjectionErrorCode =
   | 'invalid_blocker_source'
   | 'invalid_decider_state'
   | 'missing_needs_you_id'
+  | 'invalid_needs_you_id'
   | 'decision_record_mismatch';
 
 export class PendingDecisionProjectionError extends Error {
@@ -1004,6 +1006,13 @@ export function validatePendingDecisionSummaries(
         throw new PendingDecisionProjectionError(
           `Pending decision summary for node '${summary.node_id}' requires needs_you_id when decider_status is 'needs_you_active'.`,
           'missing_needs_you_id',
+          summary.node_id
+        );
+      }
+      if (!NEEDS_YOU_ID_RE.test(summary.needs_you_id)) {
+        throw new PendingDecisionProjectionError(
+          `Pending decision summary for node '${summary.node_id}' has invalid needs_you_id '${summary.needs_you_id}': must match needs-you-<seq> (positive integer without leading zeros).`,
+          'invalid_needs_you_id',
           summary.node_id
         );
       }

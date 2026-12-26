@@ -4,6 +4,7 @@ import * as path from 'node:path';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
 import { z } from 'zod';
 import { FileSystemUtils } from '../utils/file-system.js';
+import type { StoreDiagnostic } from './store/errors.js';
 import { formatZodIssues } from './zod-issues.js';
 
 export const CHANGE_DECISIONS_FILENAME = 'decisions.yaml';
@@ -61,6 +62,8 @@ export type ChangeDecisionErrorCode =
   | 'io_error';
 
 export class ChangeDecisionError extends Error {
+  readonly diagnostic: StoreDiagnostic;
+
   constructor(
     message: string,
     public readonly code: ChangeDecisionErrorCode,
@@ -69,6 +72,11 @@ export class ChangeDecisionError extends Error {
   ) {
     super(message);
     this.name = 'ChangeDecisionError';
+    this.diagnostic = {
+      severity: 'error',
+      code,
+      message,
+    };
   }
 }
 
@@ -634,6 +642,13 @@ export function escalateChangeDecision(
   }
 
   const needsYouId = validateNeedsYouId(input.needsYouId, decisionsPath);
+  if (existing.history.some((entry) => entry.needs_you_id === needsYouId)) {
+    throw new ChangeDecisionError(
+      `Needs you item '${needsYouId}' is already bound to a prior decision record`,
+      'needs_you_mismatch',
+      decisionsPath
+    );
+  }
   const escalationReason = requireNonEmptyText(
     input.reason,
     'Escalation reason',
