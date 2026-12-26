@@ -192,7 +192,7 @@ Accepted by tree-verifier after independent verification.
 :END:
 Based on main (cdd09a2e, after 10a17eac). Cross-change read-only task next grouping was already landed in src/commands/task-next-groups.ts and src/commands/task-next-candidates.ts (6ac3cace); audited against entry-18 and entry-19 and fixed missing --change <name> repair hints in src/cli/index.ts (missingChangeFix for missingMandatoryOptionValue on required --change <id>, in both text stderr and JSON fix, preserving -- separator). Expanded unmocked CLI tests in test/commands/task-next-cli.test.ts with real 36-char UUIDs, duplicate/reversed --change order, empty/malformed --change rejection, hidden Change/task exclusion, SHA-256 recursive no-side-effect verification, and sole-active-Change refusal with --change <name> repair hint for task tree, task list, task show, and task start. Verified: pnpm run build (passed), pnpm exec tsc --noEmit (passed), focused eslint on src/cli/index.ts, src/commands/task-next-groups.ts, and src/commands/task-next-candidates.ts (passed), vitest (7 files, 40/40 tests passed), and node bin/tspec.js change validate --all --strict --no-cache (32/32 passed).
 
-* TODO 保留任务图内部只读数据接口
+* VERIFY 保留任务图内部只读数据接口
 :PROPERTIES:
 :ID: 315058ed-2188-4a88-b2ab-56a16e56e439
 :HANDLE: internal-graph-data-interface
