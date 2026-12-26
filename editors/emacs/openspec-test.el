@@ -33,21 +33,25 @@
    "#+TITLE: Tasks\n"
    "#+STARTUP: num\n"
    "#+TSPEC_TASK_MODEL: workflow-v1\n"
-   "#+TODO: TODO DOING | DONE CANCELLED\n\n"
+   "#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED\n\n"
    "* TODO First task\n"
    ":PROPERTIES:\n"
    ":ID: t1\n"
+   ":HANDLE: first-task\n"
+   ":DRIVER: impl-agent\n"
    ":END:\n"
    "Implement first task.\n"
-   "** Acceptance Criteria\n"
+   "** Criteria\n"
    "First task tests pass.\n\n"
    "* TODO Second task\n"
    ":PROPERTIES:\n"
    ":ID: t2\n"
+   ":HANDLE: second-task\n"
+   ":DRIVER: impl-agent\n"
    ":DEPENDS_ON: t1\n"
    ":END:\n"
    "Implement second task.\n"
-   "** Acceptance Criteria\n"
+   "** Criteria\n"
    "Second task tests pass.\n")
   "Baseline `tasks.org' content for ERT tests.")
 
@@ -94,7 +98,7 @@ Returns plist `(:project-dir DIR :change \"demo\" :tasks-path PATH)'."
     (openspec-test--write-file
      (expand-file-name "tspec/config.yaml" project-dir)
      (or config-yaml "schema: spec-driven-org\n"))
-    (let ((new-res (openspec-test--raw-cli project-dir "change" "new" "demo" "--json")))
+    (let ((new-res (openspec-test--raw-cli project-dir "change" "new" "demo" "--clarified" "--json")))
       (unless (eql (plist-get new-res :exit-code) 0)
         (error "tspec change new failed: %s" (plist-get new-res :stderr))))
     (openspec-test--write-file
@@ -136,6 +140,19 @@ Returns plist `(:project-dir DIR :change \"demo\" :tasks-path PATH)'."
          (kill-buffer openspec-preview-buffer-name))
        (delete-directory ,env-var t))))
 
+(defun openspec-test--register-store (home-dir store-id store-root)
+  "Register STORE-ID pointing at STORE-ROOT under HOME-DIR's XDG data dir."
+  (let* ((canonical (file-truename store-root))
+         (registry-path (expand-file-name ".local/share/tspec/stores/registry.yaml" home-dir))
+         (metadata-path (expand-file-name ".openspec-store/store.yaml" canonical)))
+    (openspec-test--write-file
+     registry-path
+     (format "version: 1\nstores:\n  %s:\n    backend:\n      type: git\n      local_path: %s\n"
+             store-id canonical))
+    (openspec-test--write-file
+     metadata-path
+     (format "version: 1\nid: %s\n" store-id))))
+
 (ert-deftest openspec-test-native-position-choices-bind-stable-identity ()
   "Choosing a display position captures an Org ID before later writes."
   (openspec-test--with-sandbox tmp
@@ -143,9 +160,9 @@ Returns plist `(:project-dir DIR :change \"demo\" :tasks-path PATH)'."
            (default-directory (file-name-as-directory (plist-get ctx :project-dir)))
            (change (plist-get ctx :change))
            (tasks-path (plist-get ctx :tasks-path))
-           (header "#+TSPEC_TASK_MODEL: workflow-v1\n#+TODO: TODO DOING | DONE CANCELLED\n")
-           (a "* TODO Alpha\n:PROPERTIES:\n:ID: alpha\n:END:\n")
-           (b "* TODO Beta\n:PROPERTIES:\n:ID: beta\n:END:\n")
+           (header "#+TSPEC_TASK_MODEL: workflow-v1\n#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED\n")
+           (a "* TODO Alpha\n:PROPERTIES:\n:ID: alpha\n:HANDLE: alpha\n:END:\n")
+           (b "* TODO Beta\n:PROPERTIES:\n:ID: beta\n:HANDLE: beta\n:END:\n")
            (confirm-calls 0)
            (openspec-confirm-function (lambda (_prompt) (cl-incf confirm-calls) t)))
       (openspec-test--write-file tasks-path (concat header a b))
@@ -179,14 +196,15 @@ Returns plist `(:project-dir DIR :change \"demo\" :tasks-path PATH)'."
       (let* ((listed (openspec-list-tasks change))
              (tasks (plist-get listed :tasks)))
         (should (= (length tasks) 2))
-        (should (equal (plist-get (car tasks) :orgId) "t1")))
+        (should (equal (plist-get (car tasks) :id) "t1")))
       (let* ((next-res (openspec-next-task change))
-             (next-info (plist-get next-res :next)))
-        (should (equal (plist-get next-info :state) "ready"))
-        (should (equal (plist-get next-info :orgId) "t1")))
-      (let* ((shown (openspec-show-task change "id:t1" "all"))
+             (runnable (plist-get next-res :runnable))
+             (first-startable (car (plist-get runnable :startable))))
+        (should (equal (plist-get runnable :state) "runnable"))
+        (should (equal (plist-get first-startable :id) "t1")))
+      (let* ((shown (openspec-show-task change "id:t1" "description,criteria,evidence,custom"))
              (task (plist-get shown :task)))
-        (should (equal (plist-get task :orgId) "t1"))
+        (should (equal (plist-get task :id) "t1"))
         (should (string-match-p "First task tests pass" (plist-get task :criteria))))
 
       ;; ready when tasks are TODO returns :ready :false without signaling an error.
@@ -202,32 +220,42 @@ Returns plist `(:project-dir DIR :change \"demo\" :tasks-path PATH)'."
                      :custom '(("Notes" . "Custom note entry")))))
         (should (eq (plist-get edited :applied) t))
         (should (eq (plist-get edited :changed) t)))
-      (let ((shown (openspec-show-task change "id:t1" "all")))
+      (let ((shown (openspec-show-task change "id:t1" "description,criteria,evidence,custom")))
         (should (equal (plist-get (plist-get shown :task) :title) "First task updated"))
         (should (equal (plist-get (car (plist-get (plist-get shown :task) :custom)) :title)
                        "Notes")))
 
-      ;; start + evidence + done + reopen on t1
+      ;; start + evidence + submit/accept (via mark-done with explicit recorder) + reopen on t1
       (openspec-start-task change "id:t1")
       (let ((ev (openspec-record-evidence
                  change "id:t1" "pass" "All checks passed." "Verified t1")))
         (should (eq (plist-get ev :applied) t)))
-      (let ((done-res (openspec-mark-done change "id:t1")))
+      (let ((err (should-error (openspec-mark-done change "id:t1" nil)
+                               :type 'openspec-error)))
+        (should (equal (openspec-error-code err) "missing_recorder")))
+      (let ((done-res (openspec-mark-done change "id:t1" "reviewer")))
         (should (eq (plist-get done-res :applied) t)))
-      (should (equal (plist-get (plist-get (openspec-next-task change) :next) :orgId) "t2"))
+      (should (equal (plist-get (car (plist-get (plist-get (openspec-next-task change) :runnable)
+                                                :startable))
+                                :id)
+                     "t2"))
 
       ;; Reopen t1 back to TODO
       (let ((reopen-res (openspec-reopen-task change "id:t1" "Needs refinement")))
         (should (eq (plist-get reopen-res :applied) t)))
-      (should (equal (plist-get (plist-get (openspec-next-task change) :next) :orgId) "t1"))
+      (should (equal (plist-get (car (plist-get (plist-get (openspec-next-task change) :runnable)
+                                                :startable))
+                                :id)
+                     "t1"))
 
-      ;; Complete both tasks to verify ready = t
+      ;; Complete both tasks (testing explicit submit + accept and mark-done) to verify ready = t
       (openspec-start-task change "id:t1")
       (openspec-record-evidence change "id:t1" "pass" "Re-verified t1.")
-      (openspec-mark-done change "id:t1")
+      (should (eq (plist-get (openspec-submit-task change "id:t1") :applied) t))
+      (should (eq (plist-get (openspec-accept-task change "id:t1" "reviewer") :applied) t))
       (openspec-start-task change "id:t2")
       (openspec-record-evidence change "id:t2" "pass" "Verified t2.")
-      (openspec-mark-done change "id:t2")
+      (openspec-mark-done change "id:t2" "reviewer")
       (let ((ready-res (openspec-ready change)))
         (should (eq (plist-get ready-res :ready) t))
         (should (= (plist-get ready-res :verifiedDoneCount) 2)))
@@ -280,7 +308,6 @@ Returns plist `(:project-dir DIR :change \"demo\" :tasks-path PATH)'."
                              (:id "3b" :title "Split part B" :criteria "Part B ready"))
                            "children"))
                (parts (plist-get (plist-get split-res :details) :newTaskIds))
-               (part-a (concat "id:" (nth 0 parts)))
                (part-b (concat "id:" (nth 1 parts))))
           (should (eq (plist-get split-res :applied) t))
           (let ((disk (openspec-test--read-file tasks-path)))
@@ -346,7 +373,7 @@ Returns plist `(:project-dir DIR :change \"demo\" :tasks-path PATH)'."
       ;; Direct CLI remains operational when Emacs adapter is disabled.
       (let ((cli-res (openspec-test--raw-cli
                       (plist-get ctx :project-dir)
-                      "task" "list" "--change" change "--json")))
+                      "task" "tree" "--change" change "--json")))
         (should (eql (plist-get cli-res :exit-code) 0))))
 
     ;; 2. Store + store: pointer repo switch resolution and --store routing
@@ -355,12 +382,9 @@ Returns plist `(:project-dir DIR :change \"demo\" :tasks-path PATH)'."
                        store-base
                        "schema: spec-driven-org\nadapters:\n  emacs:\n    enabled: true\n"))
            (store-root (plist-get store-ctx :project-dir))
-           (reg-res (openspec-test--raw-cli
-                     tmp "store" "register" store-root "--id" "team-org" "--yes" "--json"))
            (pointer-repo (expand-file-name "pointer-repo" tmp))
            (other-dir (expand-file-name "unrelated-dir" tmp)))
-      (unless (eql (plist-get reg-res :exit-code) 0)
-        (error "tspec store register failed: %s" (plist-get reg-res :stderr)))
+      (openspec-test--register-store home-dir "team-org" store-root)
       (make-directory other-dir t)
       ;; Pointer repo sets local adapters.emacs.enabled: false (inert per spec),
       ;; while store config keeps emacs enabled.
@@ -401,9 +425,10 @@ Returns plist `(:project-dir DIR :change \"demo\" :tasks-path PATH)'."
            (default-directory (file-name-as-directory (plist-get ctx :project-dir)))
            (change (plist-get ctx :change))
            (openspec-confirm-function (lambda (_prompt) t)))
-      ;; Marking DONE without passing evidence preserves CLI code & fix.
+      ;; Recording evidence without acceptance criteria preserves CLI code & fix.
       (openspec-start-task change "id:t1")
-      (let ((err (should-error (openspec-mark-done change "id:t1")
+      (openspec-edit-task change "id:t1" :criteria "")
+      (let ((err (should-error (openspec-record-evidence change "id:t1" "pass" "No criteria.")
                                :type 'openspec-cli-error)))
         (should (openspec--nonempty-string-p (openspec-error-code err)))
         (should-not (equal (openspec-error-code err) "cli_execution_failed"))
@@ -519,7 +544,7 @@ Returns plist `(:project-dir DIR :change \"demo\" :tasks-path PATH)'."
       (should (equal org-todo-keyword-faces default-faces)))))
 
 (ert-deftest openspec-test-task-delivery-summary-shows-materialized-states ()
-  "Delivery summary reports parent WAITING, closed counts, and stale headings."
+  "Delivery summary reports parent state, closed counts, and open reason."
   (openspec-test--with-sandbox tmp
     (let* ((ctx (openspec-test--setup-project tmp))
            (default-directory (file-name-as-directory (plist-get ctx :project-dir)))
@@ -530,25 +555,24 @@ Returns plist `(:project-dir DIR :change \"demo\" :tasks-path PATH)'."
              "#+TITLE: Tasks\n"
              "#+STARTUP: num\n"
              "#+TSPEC_TASK_MODEL: workflow-v1\n"
-             "#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED\n\n"
+             "#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED\n\n"
              "* DONE Parent Scope\n"
-             ":PROPERTIES:\n:ID: p1\n:END:\n"
+             ":PROPERTIES:\n:ID: p1\n:HANDLE: parent-scope\n:END:\n"
              "** ABORTED Failed Child\n"
-             ":PROPERTIES:\n:ID: c1\n:END:\n"
+             ":PROPERTIES:\n:ID: c1\n:HANDLE: failed-child\n:END:\n"
              "*** Cancellation\nRecorded at: 2026-12-03T01:00:00.000Z\nUpstream API removed\n"
              "** TODO Pending Child Two\n"
-             ":PROPERTIES:\n:ID: c2\n:END:\n"
+             ":PROPERTIES:\n:ID: c2\n:HANDLE: pending-child-two\n:END:\n"
              "** TODO Pending Child Three\n"
-             ":PROPERTIES:\n:ID: c3\n:END:\n"
+             ":PROPERTIES:\n:ID: c3\n:HANDLE: pending-child-three\n:END:\n"
              "** TODO Pending Child Four\n"
-             ":PROPERTIES:\n:ID: c4\n:END:\n"))
+             ":PROPERTIES:\n:ID: c4\n:HANDLE: pending-child-four\n:END:\n"))
            (before nil))
       (openspec-test--write-file tasks-path content)
       (setq before (openspec-test--read-file tasks-path))
       (let ((summary (openspec-task-delivery-summary change)))
-        (should (string-match-p "WAITING Parent Scope (0/4 closed)" summary))
-        (should (string-match-p "stale_states: heading DONE" summary))
-        (should (string-match-p "ABORTED Failed Child" summary)))
+        (should (string-match-p "1 DONE Parent Scope (0/4 closed) \\[undelivered_children\\]" summary))
+        (should (string-match-p "1\\.1 ABORTED Failed Child" summary)))
       (should (equal (openspec-test--read-file tasks-path) before)))))
 
 (provide 'openspec-test)

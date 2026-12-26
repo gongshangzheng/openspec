@@ -157,6 +157,8 @@ a keyword list)."
       (symbol-value spec)
     spec))
 
+(defvar org-todo-keyword-faces)
+
 (defun openspec-configure-org-task-states ()
   "Configure the current Org buffer from `openspec-task-model-styles'.
 Installs buffer-local TODO keywords, keyword faces, and font-lock rules for
@@ -480,8 +482,8 @@ returned instead of signaling an error."
       (directory-file-name (expand-file-name found)))))
 
 (defun openspec--resolve-root-path-via-cli ()
-  "Resolve the authoritative planning root path using `tspec list --json'."
-  (let* ((res (openspec--run-cli (openspec--append-store-arg '("list" "--json"))))
+  "Resolve the authoritative planning root path using `tspec change list --json'."
+  (let* ((res (openspec--run-cli (openspec--append-store-arg '("change" "list" "--json"))))
          (root (plist-get res :root)))
     (plist-get root :path)))
 
@@ -527,11 +529,27 @@ returned instead of signaling an error."
 
 ;;; Interactive prompting & rendering helpers
 
+(defun openspec--flatten-tree-nodes (nodes &optional prefix)
+  "Flatten nested `tspec task tree' NODES in pre-order with `:position' added.
+PREFIX is the parent hierarchical position string (e.g., \"1\")."
+  (let ((index 0)
+        (out nil))
+    (dolist (node nodes)
+      (setq index (1+ index))
+      (let* ((pos (if prefix (format "%s.%d" prefix index) (number-to-string index)))
+             (children (plist-get node :children))
+             (entry (append (list :position pos) node)))
+        (push entry out)
+        (when children
+          (dolist (child (openspec--flatten-tree-nodes children pos))
+            (push child out)))))
+    (nreverse out)))
+
 (defun openspec--read-change ()
   "Prompt for an active OpenSpec change name."
   (let ((names nil))
     (condition-case nil
-        (let* ((res (openspec--run-cli (openspec--append-store-arg '("list" "--json"))))
+        (let* ((res (openspec--run-cli (openspec--append-store-arg '("change" "list" "--json"))))
                (changes (plist-get res :changes)))
           (setq names (delq nil (mapcar (lambda (c) (plist-get c :name)) changes))))
       (error nil))
@@ -540,18 +558,19 @@ returned instead of signaling an error."
       (read-string "Change: "))))
 
 (defun openspec--read-task-id (change &optional prompt)
-  "Prompt by display position in CHANGE and return a stable selector when available."
+  "Prompt by display position in CHANGE and return a stable selector."
   (let ((choices nil))
     (condition-case nil
         (let* ((res (openspec--run-cli
-                     (openspec--append-store-arg (list "task" "list" "--change" change "--json"))))
-               (tasks (plist-get res :tasks)))
+                     (openspec--append-store-arg
+                      (list "task" "tree" "--depth" "100" "--identity-ids"
+                            "--change" change "--json"))))
+               (tasks (openspec--flatten-tree-nodes (plist-get res :nodes))))
           (setq choices
                 (mapcar (lambda (task)
-                          (let ((id (plist-get task :id))
-                                (org-id (plist-get task :orgId)))
-                            (cons (or (plist-get task :position) id)
-                                  (if org-id (concat "id:" org-id) id))))
+                          (let ((id (plist-get task :id)))
+                            (cons (plist-get task :position)
+                                  (if id (concat "id:" id) (plist-get task :shortId)))))
                         tasks)))
       (error nil))
     (let* ((label (or prompt "Task position or ID: "))
@@ -639,14 +658,17 @@ user declines via `openspec-confirm-function'."
 
 ;;;###autoload
 (defun openspec-list-tasks (change)
-  "List native Org tasks for CHANGE."
+  "List native Org tasks for CHANGE via `tspec task tree'."
   (interactive (list (openspec--read-change)))
   (openspec--ensure-adapter-enabled)
-  (let ((res (openspec--run-cli
-              (openspec--append-store-arg (list "task" "list" "--change" change "--json")))))
+  (let* ((res (openspec--run-cli
+               (openspec--append-store-arg
+                (list "task" "tree" "--depth" "100" "--identity-ids"
+                      "--change" change "--json"))))
+         (tasks (openspec--flatten-tree-nodes (plist-get res :nodes)))
+         (payload (plist-put (copy-sequence res) :tasks tasks)))
     (when (called-interactively-p 'any)
-      (let ((buf (get-buffer-create "*OpenSpec Tasks*"))
-            (tasks (plist-get res :tasks)))
+      (let ((buf (get-buffer-create "*OpenSpec Tasks*")))
         (with-current-buffer buf
           (unless (derived-mode-p 'special-mode) (special-mode))
           (let ((inhibit-read-only t))
@@ -655,23 +677,23 @@ user declines via `openspec-confirm-function'."
             (if (null tasks)
                 (insert "No Org tasks have been defined.\n")
               (dolist (task tasks)
-                (insert (format "%-8s %-6s %s\n"
-                                (plist-get task :id)
+                (insert (format "%-8s %-8s %s\n"
+                                (plist-get task :position)
                                 (plist-get task :state)
                                 (plist-get task :title)))))
             (goto-char (point-min))))
         (unless noninteractive (display-buffer buf))))
-    res))
+    payload))
 
 ;;;###autoload
 (defun openspec-show-task (change task-id &optional sections)
   "Show details for TASK-ID in CHANGE.
-SECTIONS may be \"all\" or comma-separated section names."
+SECTIONS is a comma-separated list of description, criteria, evidence, custom."
   (interactive
    (let ((chg (openspec--read-change)))
      (list chg (openspec--read-task-id chg) nil)))
   (openspec--ensure-adapter-enabled)
-  (let* ((args (append (list "task" "show" task-id "--change" change "--json")
+  (let* ((args (append (list "task" "show" task-id "--change" change "--identity-ids" "--json")
                        (when (openspec--nonempty-string-p sections)
                          (list "--sections" (string-trim sections)))))
          (res (openspec--run-cli (openspec--append-store-arg args))))
@@ -692,7 +714,7 @@ SECTIONS may be \"all\" or comma-separated section names."
             (when (plist-get task :description)
               (insert (format "\nDescription:\n%s\n" (plist-get task :description))))
             (when (plist-get task :criteria)
-              (insert (format "\nAcceptance Criteria:\n%s\n" (plist-get task :criteria))))
+              (insert (format "\nCriteria:\n%s\n" (plist-get task :criteria))))
             (when (plist-get task :evidence)
               (insert (format "\nEvidence:\n%s\n" (plist-get task :evidence))))
             (goto-char (point-min))))
@@ -701,15 +723,18 @@ SECTIONS may be \"all\" or comma-separated section names."
 
 ;;;###autoload
 (defun openspec-next-task (change)
-  "Return the next actionable or blocked Org task in CHANGE."
+  "Return the runnable task snapshot for CHANGE via `tspec task next --runnable'."
   (interactive (list (openspec--read-change)))
   (openspec--ensure-adapter-enabled)
   (let ((res (openspec--run-cli
-              (openspec--append-store-arg (list "task" "next" "--change" change "--json")))))
+              (openspec--append-store-arg
+               (list "task" "next" "--runnable" "--identity-ids"
+                     "--change" change "--json")))))
     (when (called-interactively-p 'any)
-      (let* ((next (plist-get res :next))
-             (state (plist-get next :state))
-             (task-id (plist-get next :taskId)))
+      (let* ((runnable (plist-get res :runnable))
+             (state (plist-get runnable :state))
+             (first (car (plist-get runnable :startable)))
+             (task-id (and first (plist-get first :id))))
         (message "OpenSpec next (%s): %s%s"
                  change state (if task-id (format " (%s)" task-id) ""))))
     res))
@@ -759,52 +784,71 @@ SECTIONS may be \"all\" or comma-separated section names."
                (or (plist-get res :total) 0)))
     res))
 
-(defun openspec--delivery-summary-line (node)
-  "Format one derived delivery line for graph NODE."
-  (let* ((role (plist-get node :role))
-         (state (or (plist-get node :materializedState) (plist-get node :state)))
-         (heading-state (plist-get node :state))
-         (stale (plist-get node :staleStates))
-         (summary (plist-get node :summary))
-         (stale-text (if (eq stale t)
-                         (format " [stale_states: heading %s]" heading-state)
-                       "")))
-    (if (equal role "parent")
-        (format "%s %s %s (%s/%s closed)%s"
-                (plist-get node :position)
-                state
-                (plist-get node :title)
-                (or (plist-get summary :closedLeafCount) 0)
-                (or (plist-get summary :leafCount) 0)
-                stale-text)
-      (format "%s %s %s%s"
-              (plist-get node :position)
-              state
-              (plist-get node :title)
-              stale-text))))
+(defun openspec--delivery-summary-line (tree-node parent-entry leaf-entry)
+  "Format one delivery summary line for TREE-NODE using ready entries.
+PARENT-ENTRY comes from `task ready --json' `:parents'; LEAF-ENTRY comes from
+`:tasks'."
+  (let ((title (plist-get tree-node :title)))
+    (if parent-entry
+        (let* ((summary (plist-get parent-entry :summary))
+               (reason (plist-get parent-entry :reason))
+               (closed (eq (plist-get parent-entry :closed) t))
+               (status (if closed "" (format " [%s]" (or reason "open")))))
+          (format "%s %s %s (%s/%s closed)%s"
+                  (plist-get parent-entry :position)
+                  (plist-get parent-entry :state)
+                  title
+                  (or (plist-get summary :closedLeafCount) 0)
+                  (or (plist-get summary :leafCount) 0)
+                  status))
+      (let ((entry (or leaf-entry tree-node)))
+        (format "%s %s %s"
+                (or (plist-get entry :position) (plist-get tree-node :position))
+                (plist-get entry :state)
+                title)))))
 
 ;;;###autoload
 (defun openspec-task-delivery-summary (change)
-  "Return derived delivery lines for CHANGE.
-Parent lines show the materialized state and closed/leaf counts; a
-heading that disagrees with the derived state is marked as stale."
+  "Return delivery summary lines for CHANGE from `task tree' and `task ready'.
+Parent lines show the heading state, closed/leaf counts, and the CLI reason
+when the parent is not closed."
   (interactive (list (openspec--read-change)))
   (openspec--ensure-adapter-enabled)
-  (let* ((res (openspec--run-cli
-               (openspec--append-store-arg
-                (list "task" "graph" "--change" change "--json"))))
-         (nodes (plist-get (plist-get res :graph) :nodes))
-         (summary (mapconcat #'openspec--delivery-summary-line nodes "\n")))
-    (when (called-interactively-p 'any)
-      (let ((buf (get-buffer-create "*OpenSpec Delivery*")))
-        (with-current-buffer buf
-          (unless (derived-mode-p 'special-mode) (special-mode))
-          (let ((inhibit-read-only t))
-            (erase-buffer)
-            (insert (format "OpenSpec Delivery (%s)\n\n%s\n" change summary))
-            (goto-char (point-min))))
-        (unless noninteractive (display-buffer buf))))
-    summary))
+  (let* ((tree-res (openspec--run-cli
+                    (openspec--append-store-arg
+                     (list "task" "tree" "--depth" "100" "--identity-ids"
+                           "--change" change "--json"))))
+         (ready-res (openspec--run-cli
+                     (openspec--append-store-arg
+                      (list "task" "ready" "--change" change "--json"))
+                     t))
+         (flat-nodes (openspec--flatten-tree-nodes (plist-get tree-res :nodes)))
+         (parent-by-id (make-hash-table :test 'equal))
+         (leaf-by-id (make-hash-table :test 'equal)))
+    (dolist (parent (plist-get ready-res :parents))
+      (puthash (plist-get parent :taskId) parent parent-by-id))
+    (dolist (leaf (plist-get ready-res :tasks))
+      (puthash (plist-get leaf :taskId) leaf leaf-by-id))
+    (let ((summary
+           (mapconcat
+            (lambda (node)
+              (let ((id (plist-get node :id)))
+                (openspec--delivery-summary-line
+                 node
+                 (gethash id parent-by-id)
+                 (gethash id leaf-by-id))))
+            flat-nodes
+            "\n")))
+      (when (called-interactively-p 'any)
+        (let ((buf (get-buffer-create "*OpenSpec Delivery*")))
+          (with-current-buffer buf
+            (unless (derived-mode-p 'special-mode) (special-mode))
+            (let ((inhibit-read-only t))
+              (erase-buffer)
+              (insert (format "OpenSpec Delivery (%s)\n\n%s\n" change summary))
+              (goto-char (point-min))))
+          (unless noninteractive (display-buffer buf))))
+      summary)))
 
 ;;;###autoload
 (defun openspec-edit-task (change task-id &rest args)
@@ -877,17 +921,63 @@ set `--summary' and `--recorded-at'."
     res))
 
 ;;;###autoload
-(defun openspec-mark-done (change task-id)
-  "Mark TASK-ID in CHANGE as DONE after CLI evidence and dependency checks."
+(defun openspec-submit-task (change task-id)
+  "Submit DOING TASK-ID in CHANGE for independent acceptance (DOING -> VERIFY)."
   (interactive
    (let ((chg (openspec--read-change)))
      (list chg (openspec--read-task-id chg))))
   (openspec--ensure-adapter-enabled)
   (let ((res (openspec--run-cli
-              (openspec--build-task-command-args "done" change (list task-id)))))
+              (openspec--build-task-command-args "submit" change (list task-id)))))
     (when (called-interactively-p 'any)
-      (message "%s" (or (plist-get res :summary) "Marked DONE.")))
+      (message "%s" (or (plist-get res :summary) "Submitted for acceptance.")))
     res))
+
+;;;###autoload
+(defun openspec-accept-task (change task-id recorder &optional recorded-at)
+  "Accept VERIFY TASK-ID in CHANGE with independent RECORDER (VERIFY -> DONE).
+RECORDER must be a non-empty string distinct from the task `:DRIVER:'."
+  (interactive
+   (let* ((chg (openspec--read-change))
+          (tid (openspec--read-task-id chg))
+          (rec (read-string "Independent recorder: ")))
+     (list chg tid rec)))
+  (openspec--ensure-adapter-enabled)
+  (let ((trimmed-recorder (openspec--nonempty-string-p recorder)))
+    (unless trimmed-recorder
+      (openspec--signal-error
+       'openspec-error
+       "missing_recorder"
+       "Independent acceptance requires an explicit non-empty recorder."
+       "Pass a recorder distinct from the task :DRIVER:."))
+    (let* ((extra (append (list task-id "--recorder" trimmed-recorder)
+                          (when (openspec--nonempty-string-p recorded-at)
+                            (list "--recorded-at" recorded-at))))
+           (res (openspec--run-cli
+                 (openspec--build-task-command-args "accept" change extra))))
+      (when (called-interactively-p 'any)
+        (message "%s" (or (plist-get res :summary) "Accepted task.")))
+      res)))
+
+;;;###autoload
+(defun openspec-mark-done (change task-id recorder &optional recorded-at)
+  "Submit TASK-ID in CHANGE and accept it as DONE with independent RECORDER.
+Calls `openspec-submit-task' (DOING -> VERIFY) followed by
+`openspec-accept-task' (VERIFY -> DONE).  Signals `openspec-error' when
+RECORDER is omitted or blank."
+  (interactive
+   (let* ((chg (openspec--read-change))
+          (tid (openspec--read-task-id chg))
+          (rec (read-string "Independent recorder: ")))
+     (list chg tid rec)))
+  (unless (openspec--nonempty-string-p recorder)
+    (openspec--signal-error
+     'openspec-error
+     "missing_recorder"
+     "Marking a task DONE requires an explicit independent recorder."
+     "Pass a recorder distinct from the task :DRIVER:, or call openspec-submit-task and openspec-accept-task separately."))
+  (openspec-submit-task change task-id)
+  (openspec-accept-task change task-id recorder recorded-at))
 
 ;;;###autoload
 (defun openspec-reopen-task (change task-id &optional reason recorded-at)
