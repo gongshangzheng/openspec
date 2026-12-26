@@ -416,7 +416,7 @@ Independent verification by fsm-directed-verifier on HEAD/main 5b894cba (includi
 :END:
 Accepted by fsm-directed-verifier after independent verification.
 
-* VERIFY 精简 instructions 默认输出并衔接语义键查询
+* DONE 精简 instructions 默认输出并衔接语义键查询
 :PROPERTIES:
 :ID: 1ba4ebef-8f3e-4876-85ee-e9da5cc536bb
 :HANDLE: instructions-semantic-keys
@@ -442,6 +442,25 @@ Accepted by fsm-directed-verifier after independent verification.
 :RECORDED_AT: 2026-12-26T16:28:24.108Z
 :END:
 Based on main (51402a4c): narrowed default outputs of instructionsCommand, applyInstructionsCommand, and archiveInstructionsCommand in src/commands/workflow/instructions.ts (when --detail is omitted) to a single-line description in text mode and {key, description} in JSON mode, matching src/commands/instruction-pages.ts; removed unused detailCommand helper while preserving --detail <key>, pendingDecision/researchBlocker guards, and semantic-page --content routing without duplicating tspec-cli-entity-discovery options; --full remains retired and rejected as unknown option. Updated default-output assertions in test/cli-e2e/task-tree-and-cli-slimming.test.ts, test/cli-e2e/fsm-hints-instruction-separation.test.ts, test/cli-e2e/instruction-pages.test.ts, test/commands/decide.test.ts, test/commands/research-guidance-isolation.test.ts, and test/commands/artifact-workflow.test.ts (preserving underlying field assertions via --detail <key> and adding --content check on clarify). Verified: pnpm run build exit 0, pnpm exec tsc --noEmit exit 0, focused eslint on src/commands/workflow/instructions.ts exit 0, vitest 6/6 suites 155/155 tests passed (task-tree-and-cli-slimming 22/22, instruction-pages 12/12, fsm-hints-instruction-separation 2/2, decide 3/3, research-guidance-isolation 9/9, artifact-workflow 106/107 plus 1/1 after fixing roleContract assertion), and ~tspec change validate --all --strict --no-cache~ (32/32 passed). Set :DRIVER: orca.
+*** [PASS] 2026-12-26T16:30:03.224Z Independent verification PASS on 422eee3f (merge 654e7d2c / b883709f)
+:PROPERTIES:
+:ID: 626fcee9-f40f-4b9b-a897-56fff16d0257
+:SLUG: record-2
+:RESULT: pass
+:CRITERIA_SHA256: 3a96fbd8093157551c31e6818aca676ed49dca6a2f9715c931d783af59afe0b2
+:RECORDED_AT: 2026-12-26T16:30:03.224Z
+:END:
+Independent verification by instructions-keys-verifier on HEAD/main 422eee3f (containing merge 654e7d2c and commit b883709f). Reviewed commit b883709f across src/commands/workflow/instructions.ts, all 6 modified test suites, and tspec/changes/task-tree-and-cli-slimming/tasks.org against Criterion entry-13 and specs/single-skill-and-cli-contract/spec.org. Verified: instructionsCommand, applyInstructionsCommand, and archiveInstructionsCommand emit only a single-line description in text mode and {key, description} in JSON mode when --detail is omitted; --detail <key>, pendingDecision/researchBlocker guards, and single-page --content routing remain intact without duplicating tspec-cli-entity-discovery options; detailCommand, detailPath, and --full do not appear in src/commands/workflow/instructions.ts; --full remains rejected as unknown option; zero mocks (vi.mock/vi.spyOn/vi.stub/vi.fn/jest/monkeypatch/patch) exist across all 6 reviewed test files. Checks: pnpm run build exit 0 (pre-existing instruction-budget notice on task.criterion.script), pnpm exec tsc --noEmit exit 0, pnpm exec eslint src/commands/workflow/instructions.ts exit 0, pnpm exec vitest run 6/6 files 155/155 tests passed (task-tree-and-cli-slimming 22/22, instruction-pages 12/12, fsm-hints-instruction-separation 2/2, decide 3/3, research-guidance-isolation 9/9, artifact-workflow 107/107), and node bin/tspec.js change validate --all --strict --no-cache 32/32 passed (0 failed).
+*** [PASS] 2026-12-26T16:30:03.374Z Accepted by instructions-keys-verifier
+:PROPERTIES:
+:ID: a0185aff-b4ea-471c-bded-8fe94c9f5797
+:SLUG: record-3
+:RESULT: pass
+:CRITERIA_SHA256: 3a96fbd8093157551c31e6818aca676ed49dca6a2f9715c931d783af59afe0b2
+:RECORDED_AT: 2026-12-26T16:30:03.374Z
+:RECORDER: instructions-keys-verifier
+:END:
+Accepted by instructions-keys-verifier after independent verification.
 
 * TODO 同步技能、schema 指令、Pi 集成与文档
 :PROPERTIES:
