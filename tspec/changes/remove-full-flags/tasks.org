@@ -82,15 +82,26 @@ Independent verification by batch-verifier on main 3f2bb0a9 (leaf commit e3d63fa
 :END:
 Accepted by batch-verifier after independent verification.
 
-* TODO 实现 FSM 的定向读取
+* VERIFY 实现 FSM 的定向读取
 :PROPERTIES:
 :ID: 3c7a1d5e-8f2b-4e6c-9a3d-1b4e7c2a5f32
 :HANDLE: fsm-targeted-read
 :DEPENDS_ON: 2b6f4c8a-1c9d-4a2e-8d7b-5f3a9c1e4b21
+:DRIVER: orca
 :END:
 在 ~src/commands/fsm.ts~ 移除 ~--full~，保留并明确 ~--state~ 与 ~--event~ 的筛选与交集规则。
 ** Criteria
 默认输出只含状态清单与计数；按状态或事件只展开匹配转移；未知状态或事件以非零状态退出并列出可用值。验证场景：~Scenario: 按状态读取转移~、~Scenario: 按事件读取转移~、~Scenario: 未知状态或事件被拒绝~。
+** Evidences
+*** [PASS] 2026-12-26T15:40:18.163Z Hardened fsmShowCommand intersection/empty-list handling and added unmocked tests for all Criteria
+:PROPERTIES:
+:ID: 5c6d5875-2913-4bad-8e18-e31c9f9b8694
+:SLUG: record-1
+:RESULT: pass
+:CRITERIA_SHA256: 5cf7ec6607ee42b4d90692697d1a9c3fe9b3f4ba82c6c9f18543736aae5bd569
+:RECORDED_AT: 2026-12-26T15:40:18.163Z
+:END:
+Cleaned indentation and empty available-list formatting ((none)) in src/commands/fsm.ts while keeping zero --full fallback and explicit --state + --event intersection semantics (disjoint valid pair returns empty states/transitions and exit 0). Updated fsm show description in src/cli/index.ts and src/cli/command-definitions/registry.ts to document intersection when both filters are set. Expanded unmocked tests in test/commands/fsm-and-spec-query.test.ts (split by scenario with 30s timeout; 9/9 passed, covering default summary, --state, --event, intersection, shared-event disambiguation, disjoint empty pair, unknown/empty/--full rejection, eventless (none), and zero file mutation) and test/cli-e2e/task-tree-and-cli-slimming.test.ts (10/10 passed in combined run with test/cli/command-definitions.test.ts 9/9 passed). Verified pnpm run build (exit 0), pnpm exec tsc --noEmit (exit 0), eslint on src/commands/fsm.ts src/cli/index.ts src/cli/command-definitions/registry.ts (exit 0), and node bin/tspec.js change validate --all --strict (32/32 passed).
 
 * TODO 实现任务具名字段投影
 :PROPERTIES:

@@ -488,7 +488,7 @@ fsmCmd
 
 fsmCmd
   .command('show <slug>')
-  .description('Display a state machine and optionally filter by state or event')
+  .description('Display a state machine and optionally filter by state or event (intersected when both are set)')
   .option('--change <id>', 'Read only the FSM in this change')
   .option('--state <id>', 'Filter transitions and state info by state ID')
   .option('--event <name>', 'Filter transitions and referenced states by event name')

@@ -438,6 +438,9 @@ describe('task tree and compact read contracts', () => {
   });
 
   it('slims fsm show to states and counts and expands transitions through filters', async () => {
+    const flowPath = path.join(workspace, 'tspec', 'fsms', 'flow.mmd');
+    const before = await fs.readFile(flowPath);
+
     const text = await cli(['fsm', 'show', 'flow']);
     expect(text.exitCode, text.stdout + text.stderr).toBe(0);
     expect(text.stdout).toContain('Idle');
@@ -457,16 +460,47 @@ describe('task tree and compact read contracts', () => {
     const byEvent = await cli(['fsm', 'show', 'flow', '--event', 'start', '--json']);
     expect(byEvent.exitCode, byEvent.stdout + byEvent.stderr).toBe(0);
     const eventPayload = JSON.parse(byEvent.stdout);
+    expect(eventPayload.filters).toEqual({ event: 'start' });
     expect(eventPayload.transitions).toHaveLength(1);
     expect(eventPayload.transitions[0].guard).toBe('ok');
     expect(eventPayload.states.map((state: { id: string }) => state.id)).toEqual(['Idle', 'Running']);
 
     const byState = await cli(['fsm', 'show', 'flow', '--state', 'Idle', '--json']);
     expect(byState.exitCode, byState.stdout + byState.stderr).toBe(0);
-    expect(JSON.parse(byState.stdout).transitions).toHaveLength(2);
+    const statePayload = JSON.parse(byState.stdout);
+    expect(statePayload.filters).toEqual({ state: 'Idle' });
+    expect(statePayload.states.map((state: { id: string }) => state.id)).toEqual(['Idle']);
+    expect(statePayload.transitions).toHaveLength(2);
+
+    const intersected = await cli(['fsm', 'show', 'flow', '--state', 'Idle', '--event', 'start', '--json']);
+    expect(intersected.exitCode, intersected.stdout + intersected.stderr).toBe(0);
+    expect(JSON.parse(intersected.stdout)).toMatchObject({
+      filters: { state: 'Idle', event: 'start' },
+      stateCount: 2,
+      transitionCount: 1,
+    });
+
+    const disjoint = await cli(['fsm', 'show', 'flow', '--state', 'Idle', '--event', 'stop', '--json']);
+    expect(disjoint.exitCode, disjoint.stdout + disjoint.stderr).toBe(0);
+    expect(JSON.parse(disjoint.stdout)).toMatchObject({
+      filters: { state: 'Idle', event: 'stop' },
+      stateCount: 0,
+      transitionCount: 0,
+      states: [],
+      transitions: [],
+    });
+
+    const unknownState = await cli(['fsm', 'show', 'flow', '--state', 'Missing', '--json']);
+    expect(unknownState.exitCode).not.toBe(0);
+    expect(JSON.parse(unknownState.stdout).status[0].message).toContain('Available states: Idle, Running');
+
+    const unknownEvent = await cli(['fsm', 'show', 'flow', '--event', 'missing', '--json']);
+    expect(unknownEvent.exitCode).not.toBe(0);
+    expect(JSON.parse(unknownEvent.stdout).status[0].message).toContain('Available events: init, start, stop');
 
     const full = await cli(['fsm', 'show', 'flow', '--full', '--json']);
     expect(full.exitCode).not.toBe(0);
+    expect(await fs.readFile(flowPath)).toEqual(before);
   });
 
   it('rejects full expansion and cache-bypass aliases on read and validation surfaces', async () => {
