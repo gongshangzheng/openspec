@@ -599,11 +599,12 @@ Independent verification by validate-entry16-verifier on HEAD 1c143080 (Merge co
 :RECORDER: validate-entry16-verifier
 :END:
 Accepted by validate-entry16-verifier after independent verification.
-* TODO 补齐只读精简契约的端到端测试
+* VERIFY 补齐只读精简契约的端到端测试
 :PROPERTIES:
 :ID: cdaf4ca4-c709-463e-a8db-388229bec953
 :HANDLE: e2e-read-slim-contract
 :DEPENDS_ON: 69c4d926-de12-4ff8-be05-c6ec0ba59a9b
+:DRIVER: orca
 :END:
 为任务树、短句柄选择器、内部任务图接口、四个精简读取命令、退役命令拒绝与 Windows 路径行为补齐端到端与跨平台契约测试。
 ** Criteria
@@ -614,3 +615,13 @@ Accepted by validate-entry16-verifier after independent verification.
 :VERIFIER: intelligence
 :END:
 端到端测试逐项验证 ~Scenario: 默认顶层列表~、~Scenario: 指定深度展开~、~Scenario: 只展开指定子树~、~Scenario: 歧义短前缀被拒绝~、~Scenario: current 与 graph 被拒绝~、~Scenario: 缺选择器或 sections 报用法错误~、~Scenario: 默认目录输出~、~Scenario: 单目标区分上游状态和任务阻断~、~Scenario: 默认状态清单与计数~、~Scenario: 默认一行与按需路径~、~Scenario: Windows 路径下的 spec show~；每个场景断言对应默认输出或非零退出，且只读命令执行前后仓库文件无变化。
+** Evidences
+*** [PASS] 2026-12-26T16:38:29.312Z Added consolidated unmocked E2E regression covering all 11 entry-17 scenarios with SHA-256 zero-write verification
+:PROPERTIES:
+:ID: e2f9ac3d-8769-468f-b4b5-0be4f5ef8aed
+:SLUG: record-1
+:RESULT: pass
+:CRITERIA_SHA256: e784a67494e6144aa54c3c3e76c71863216cffd6c6627fe04c614f1d29c5c165
+:RECORDED_AT: 2026-12-26T16:38:29.312Z
+:END:
+Based on main (ea9ff357): audited existing unmocked E2E coverage across test/cli-e2e/task-tree-and-cli-slimming.test.ts, test/cli-e2e/spec-show-and-diff.test.ts, test/cli-e2e/change-show.test.ts, and test/commands/fsm-and-spec-query.test.ts, and added consolidated unmocked E2E suite test/cli-e2e/read-slim-contract-e2e.test.ts verifying all eleven entry-17 scenarios (default top-level tree, depth 2 expansion, subtree focus, ambiguous short prefix rejection, retired ~task current~ and ~task graph~ rejection, missing selector / invalid ~--sections~ rejection, ~spec show~ default catalog, single-target ~change show~ upstream vs task blockers, ~fsm show~ default state list/counts, ~instructions~ one-line description / ~{key, description}~ / ~--content~, and native ~path.join~ / ~path.sep~ behavior for ~spec show~) against a single recursive SHA-256 workspace snapshot confirming zero writes. Zero mocks, zero legacy fallbacks, no src/ edits needed. Verified: pnpm run build exit 0, pnpm exec tsc --noEmit exit 0, vitest 5/5 files 41/41 tests passed (read-slim-contract-e2e 1/1, task-tree-and-cli-slimming 22/22, spec-show-and-diff 4/4, change-show 5/5, fsm-and-spec-query 9/9), and ~tspec change validate --all --strict --no-cache~ (32/32 passed). Set :DRIVER: orca.
