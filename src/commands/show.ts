@@ -1,181 +1,132 @@
-import * as fs from 'node:fs';
+import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import { isInteractive } from '../utils/interactive.js';
-import { getActiveChangeIds } from '../utils/item-discovery.js';
+import {
+  buildChangeSnapshot,
+  readChangeLifecycleMetadata,
+} from '../core/change-metadata/lifecycle.js';
+import { isNodeErrorCode } from '../core/file-state.js';
 import {
   resolveRootForCommand,
-  toPlanningHome,
   toRootOutput,
-  withStoreFlag,
-  type ResolvedOpenSpecRoot,
-  type RootOutput,
-  isStoreSelectedRoot,
 } from '../core/root-selection.js';
-import { readChangeDecisions } from '../core/change-decisions.js';
-import { resolveNextStep, type PendingDecision } from '../core/change-status-policy.js';
-import { getChangeDir } from '../core/planning-home.js';
-import { ChangeCommand } from './change.js';
-import { resolveChangeNextHint } from './decide.js';
-import { nearestMatches } from '../utils/match.js';
-import { changeArtifactFormat } from '../utils/change-utils.js';
+import { FileSystemUtils } from '../utils/file-system.js';
+import {
+  formatChangeShowText,
+  isVisibleChangeSlug,
+  loadChangeShowSummary,
+  parseArtifactFilter,
+  type ChangeShowSummary,
+} from './change.js';
+import { getAvailableChanges } from './workflow/shared.js';
 
-interface ShowExecuteOptions {
+export interface ShowExecuteOptions {
   json?: boolean;
-  section?: string;
-  noInteractive?: boolean;
+  actions?: boolean;
+  artifacts?: boolean;
+  artifact?: string;
   store?: string;
-  [k: string]: any;
 }
 
 export class ShowCommand {
-  async execute(changeName?: string, options: ShowExecuteOptions = {}): Promise<void> {
-    const root = await resolveRootForCommand(options, { json: options.json });
+  async execute(changeNames: string[], options: ShowExecuteOptions = {}): Promise<void> {
+    if (options.artifacts && options.artifact !== undefined) {
+      throw new Error('The --artifacts and --artifact options are mutually exclusive.');
+    }
+    const artifactFilter =
+      options.artifact !== undefined ? parseArtifactFilter(options.artifact) : undefined;
+
+    const root = await resolveRootForCommand(options, {
+      json: options.json,
+      failurePayload: { changes: [], root: null },
+    });
     if (!root) {
       return;
     }
 
-    if (!changeName) {
-      const changes = await getActiveChangeIds(root.path);
-      if (isInteractive(options) && changes.length > 0) {
-        const { select } = await import('@inquirer/prompts');
-        changeName = await select<string>({
-          message: 'Pick a change',
-          choices: changes.map(id => ({ name: id, value: id })),
-        });
-      } else {
-        this.printNonInteractiveHint(root);
-        process.exitCode = 1;
-        return;
-      }
-    }
+    const directoryNames = (await getAvailableChanges(root.path, root.changesDir)).sort();
+    FileSystemUtils.assertPathWithin(root.changesDir, root.archiveDir);
+    const archiveEntries = await fs
+      .readdir(root.archiveDir, { withFileTypes: true })
+      .catch((error: unknown) => {
+        if (isNodeErrorCode(error, 'ENOENT')) return [];
+        throw error;
+      });
 
-    const changes = await getActiveChangeIds(root.path);
-    if (!changes.includes(changeName)) {
-      const suggestions = nearestMatches(changeName, changes);
-      const message = suggestions.length
-        ? `Unknown item '${changeName}'. Did you mean: ${suggestions.join(', ')}?`
-        : `Unknown item '${changeName}'.`;
-      if (options.json) {
-        console.log(
-          JSON.stringify(
-            { status: [{ severity: 'error', code: 'unknown_item', message }] },
-            null,
-            2
-          )
-        );
-      } else {
-        console.error(message);
-      }
-      process.exitCode = 1;
-      return;
-    }
-
-    await this.showChange(changeName, options, root);
-  }
-
-  private delegateOptions(root: ResolvedOpenSpecRoot, options: ShowExecuteOptions): ShowExecuteOptions & { rootOutput?: RootOutput } {
-    return {
-      ...options,
-      ...(options.json ? { rootOutput: toRootOutput(root) } : {}),
+    const readEntry = (parent: string, name: string) => {
+      const changeDir = path.join(parent, name);
+      return { changeDir, status: readChangeLifecycleMetadata(changeDir) };
     };
-  }
-
-  private async showChange(
-    changeName: string,
-    options: ShowExecuteOptions,
-    root: ResolvedOpenSpecRoot
-  ): Promise<void> {
-    const planningHome = toPlanningHome(root);
-    const storeId = isStoreSelectedRoot(root) ? root.storeId : undefined;
-    const changeDir = getChangeDir(planningHome, changeName);
-    const decisions = readChangeDecisions(changeDir);
-    const pendingDecision: PendingDecision | undefined = decisions?.pending
-      ? { question: decisions.pending.question, options: decisions.pending.options }
-      : undefined;
-    const format = changeArtifactFormat(root.path, changeDir);
-    const proposalPath = path.join(changeDir, format === 'org' ? 'proposal.org' : 'proposal.md');
-    const hasProposal = fs.existsSync(proposalPath);
-
-    if (pendingDecision && !hasProposal) {
-      const next = resolveNextStep({
-        changeName,
-        artifactStatuses: [],
-        allArtifactsComplete: false,
-        ...(storeId ? { storeId } : {}),
-        pendingDecision,
-      })?.sentence;
-      if (options.json) {
-        console.log(
-          JSON.stringify(
-            {
-              id: changeName,
-              suspended: true,
-              pendingDecision,
-              ...(next ? { next } : {}),
-              root: toRootOutput(root),
-            },
-            null,
-            2
-          )
-        );
-        return;
-      }
-      console.log(`Change "${changeName}" is suspended (resume_state: ${decisions!.pending!.resume_state}).`);
-      console.log(`Question: ${pendingDecision.question}`);
-      if (next) {
-        console.log(`Next: ${next}`);
-      }
-      return;
-    }
-
-    const cmd = new ChangeCommand(root.path);
-    const delegated = this.delegateOptions(root, options);
-    if (!hasProposal) {
-      await cmd.show(changeName, delegated as any);
-      return;
-    }
-
-    const { next, researchBlocker } = resolveChangeNextHint(
-      root.path,
-      changeName,
-      planningHome,
-      storeId
+    const live = directoryNames.map((name) => readEntry(root.changesDir, name));
+    const archived = archiveEntries
+      .filter((entry) => entry.isDirectory() && !entry.name.startsWith('.'))
+      .map(({ name }) => readEntry(root.archiveDir, name));
+    const liveDirs = new Set(live.map(({ changeDir }) => changeDir));
+    const liveStatusByName = new Map(
+      live.map((item) => [path.basename(item.changeDir), item.status])
     );
+
+    const snapshot = buildChangeSnapshot([...live, ...archived]);
+    if (snapshot.conflicts.length > 0) {
+      throw new Error(snapshot.conflicts.join('; '));
+    }
+
+    const visibleSlugs = new Set(
+      [...snapshot.bySlug.values()]
+        .filter(({ changeDir }) => liveDirs.has(changeDir))
+        .map(({ slug }) => slug)
+    );
+
+    const entries = changeNames.map((slug) => {
+      if (!isVisibleChangeSlug(slug)) {
+        throw new Error(`Change '${slug}' is unavailable in this planning root.`);
+      }
+      const liveStatus = liveStatusByName.get(slug);
+      if (liveStatus) {
+        if (liveStatus.kind === 'missing') {
+          throw new Error(
+            `Missing Change lifecycle metadata ${liveStatus.path}; migrate the Change metadata before using this query.`
+          );
+        }
+        if (liveStatus.kind === 'invalid') {
+          throw new Error(`${liveStatus.path}: ${liveStatus.problems.join('; ')}`);
+        }
+      }
+      const entry = snapshot.bySlug.get(slug);
+      if (!entry || !visibleSlugs.has(slug)) {
+        throw new Error(`Change '${slug}' is unavailable in this planning root.`);
+      }
+      return entry;
+    });
+
+    const summaries: ChangeShowSummary[] = [];
+    for (const entry of entries) {
+      summaries.push(
+        await loadChangeShowSummary(root, snapshot, visibleSlugs, entry, {
+          artifacts: options.artifacts,
+          artifactFilter,
+          actions: options.actions,
+        })
+      );
+    }
+
     if (options.json) {
-      const lines: string[] = [];
-      const originalLog = console.log;
-      console.log = (...args: unknown[]) => {
-        lines.push(args.map((arg) => String(arg)).join(' '));
-      };
-      try {
-        await cmd.show(changeName, delegated as any);
-      } finally {
-        console.log = originalLog;
-      }
-      const payload = JSON.parse(lines.join('\n')) as Record<string, unknown>;
-      if (pendingDecision) {
-        payload.pendingDecision = pendingDecision;
-      }
-      if (researchBlocker) {
-        payload.researchBlocker = researchBlocker;
-      }
-      if (next) {
-        payload.next = next;
-      }
-      console.log(JSON.stringify(payload, null, 2));
+      console.log(
+        JSON.stringify(
+          {
+            changes: summaries,
+            root: toRootOutput(root),
+          },
+          null,
+          2
+        )
+      );
       return;
     }
 
-    await cmd.show(changeName, delegated as any);
-    if (next) {
-      console.log('');
-      console.log(`Next: ${next}`);
-    }
-  }
-
-  private printNonInteractiveHint(root: ResolvedOpenSpecRoot): void {
-    console.error('Nothing to show. Try one of:');
-    console.error(`  ${withStoreFlag(root, 'tspec change show <name>')}`);
-    console.error('Or run in an interactive terminal.');
+    console.log(
+      formatChangeShowText(summaries, {
+        artifactsMode: Boolean(options.artifacts || artifactFilter),
+      })
+    );
   }
 }

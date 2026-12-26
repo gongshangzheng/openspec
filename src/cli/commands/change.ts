@@ -59,18 +59,23 @@ export function registerChangeCommand(program: Command, helpers: RegisterChangeC
     });
 
   change
-    .command('show [change-name]')
-    .description('Show a change summary, section headings, or one named proposal section')
+    .command('show <change-name...>')
+    .description('Show change state, leaf progress, visible blockers, artifacts, or legal actions')
     .option('--json', 'Output as JSON')
-    .option('--section <name>', 'Read one proposal section by exact heading')
-    .option('--no-interactive', 'Disable interactive prompts')
+    .option('--actions', 'Show legal actions for each target on demand')
+    .option('--artifacts', 'List all visible artifacts in schema order')
+    .option('--artifact <id,...>', 'Filter artifacts by comma-separated artifact IDs')
     .option('--store <id>', STORE_OPTION_DESCRIPTION)
-    .action(async (changeName?: string, options?: { json?: boolean; section?: string; noInteractive?: boolean; store?: string }) => {
+    .action(async (changeNames: string[], options?: { json?: boolean; actions?: boolean; artifacts?: boolean; artifact?: string; store?: string }) => {
       try {
         const { ShowCommand } = await import('../../commands/show.js');
-        await new ShowCommand().execute(changeName, options ?? {});
+        await new ShowCommand().execute(changeNames, options ?? {});
       } catch (error) {
-        await failWithError(error, { enabled: options?.json, fallbackCode: 'show_error' });
+        await failWithError(error, {
+          enabled: options?.json,
+          payload: { changes: [], root: null },
+          fallbackCode: 'show_error',
+        });
         process.exitCode = 1;
       }
     });

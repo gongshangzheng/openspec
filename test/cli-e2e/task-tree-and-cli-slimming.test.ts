@@ -671,61 +671,39 @@ describe('task tree and compact read contracts', () => {
     expect(await fs.readFile(path.join(workspace, 'tspec', 'specs', 'cap', 'spec.org'))).toEqual(before);
   });
 
-  it('slims change show to summary and sections while --section reads one proposal section', async () => {
+  it('slims change show to state, leaf progress, and visible blockers and rejects --section/--full', async () => {
     const proposalPath = path.join(changeDir, 'proposal.org');
     const before = await fs.readFile(proposalPath);
     const text = await cli(['change', 'show', 'demo']);
     expect(text.exitCode, text.stdout + text.stderr).toBe(0);
-    expect(text.stdout).toContain('demo');
-    expect(text.stdout).toContain('Why');
-    expect(text.stdout).toContain('What Changes');
-    expect(text.stdout).toContain('Next:');
+    expect(text.stdout).toContain('CHANGE      demo');
+    expect(text.stdout).toContain('STATE       active');
+    expect(text.stdout).toContain('PROGRESS    ');
+    expect(text.stdout).toContain('STARTABLE   ');
+    expect(text.stdout).not.toContain('Why');
+    expect(text.stdout).not.toContain('What Changes');
+    expect(text.stdout).not.toContain('Next:');
     expect(text.stdout).not.toContain('FULL_PROPOSAL_SENTINEL');
     expect(text.stdout).not.toContain('DELTA_BODY_SENTINEL');
 
     const json = await cli(['change', 'show', 'demo', '--json']);
     expect(json.exitCode, json.stdout + json.stderr).toBe(0);
     const payload = JSON.parse(json.stdout);
-    expect(payload.id).toBe('demo');
-    expect(payload.sections).toEqual(['Why', 'What Changes']);
-    expect(typeof payload.summary).toBe('string');
-    expect(payload.deltas).toBeUndefined();
+    expect(payload.changes).toHaveLength(1);
+    expect(payload.changes[0].change).toBe('demo');
+    expect(payload.changes[0].state).toBe('active');
+    expect(payload.changes[0].sections).toBeUndefined();
+    expect(payload.changes[0].summary).toBeUndefined();
+    expect(payload.changes[0].deltas).toBeUndefined();
+    expect(payload.changes[0].next).toBeUndefined();
+    expect(payload.changes[0].actions).toBeUndefined();
+    expect(payload.changes[0].artifacts).toBeUndefined();
     expect(json.stdout).not.toContain('FULL_PROPOSAL_SENTINEL');
     expect(json.stdout).not.toContain('DELTA_BODY_SENTINEL');
 
     const section = await cli(['change', 'show', 'demo', '--section', 'What Changes', '--json']);
-    expect(section.exitCode, section.stdout + section.stderr).toBe(0);
-    const sectionPayload = JSON.parse(section.stdout);
-    expect(sectionPayload.section.name).toBe('What Changes');
-    expect(sectionPayload.section.body).toContain('FULL_PROPOSAL_SENTINEL');
-    expect(sectionPayload.root).toBeDefined();
-    expect(sectionPayload.deltas).toBeUndefined();
-    expect(section.stdout).not.toContain('DELTA_BODY_SENTINEL');
-
-    const whySection = await cli(['change', 'show', 'demo', '--section', 'Why', '--json']);
-    expect(whySection.exitCode, whySection.stdout + whySection.stderr).toBe(0);
-    const whyPayload = JSON.parse(whySection.stdout);
-    expect(whyPayload.section.name).toBe('Why');
-    expect(whyPayload.section.body).toContain('A short rationale line for the summary.');
-    expect(whySection.stdout).not.toContain('FULL_PROPOSAL_SENTINEL');
-    expect(whySection.stdout).not.toContain('DELTA_BODY_SENTINEL');
-
-    const sectionText = await cli(['change', 'show', 'demo', '--section', 'What Changes']);
-    expect(sectionText.exitCode, sectionText.stdout + sectionText.stderr).toBe(0);
-    expect(sectionText.stdout).toContain('Section: What Changes');
-    expect(sectionText.stdout).toContain('FULL_PROPOSAL_SENTINEL');
-    expect(sectionText.stdout).not.toContain('DELTA_BODY_SENTINEL');
-
-    const unknownSection = await cli(['change', 'show', 'demo', '--section', 'Missing section']);
-    expect(unknownSection.exitCode).not.toBe(0);
-    expect(unknownSection.stdout + unknownSection.stderr).toContain('Why');
-    expect(unknownSection.stdout + unknownSection.stderr).toContain('What Changes');
-
-    const unknownSectionJson = await cli(['change', 'show', 'demo', '--section', 'Missing section', '--json']);
-    expect(unknownSectionJson.exitCode).not.toBe(0);
-    const unknownSectionPayload = JSON.parse(unknownSectionJson.stdout);
-    expect(unknownSectionPayload.status[0].message).toContain('Why');
-    expect(unknownSectionPayload.status[0].message).toContain('What Changes');
+    expect(section.exitCode).not.toBe(0);
+    expect(JSON.parse(section.stdout).status[0].code).toBe('unknown_option');
 
     const full = await cli(['change', 'show', 'demo', '--full']);
     expect(full.exitCode).not.toBe(0);
