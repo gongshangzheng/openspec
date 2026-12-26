@@ -71,10 +71,19 @@ describe('staging-release-authorization complete review sample', () => {
       matched!.drawer!.properties.find((prop) => prop.key === 'CONFIRMED_VERSION')?.value
     ).toBe(ref.version);
 
-    const parentTasksText = await fs.readFile(path.join(CHANGE_DIR, 'tasks.org'), 'utf8');
-    const parentTaskIds = new Set(
-      (parentTasksText.match(ANY_UUID_PATTERN) ?? []).map((id) => id.toLowerCase())
+    const parentTasksDoc = new OrgDocument(
+      await fs.readFile(path.join(CHANGE_DIR, 'tasks.org'), 'utf8')
     );
+    const parentTaskIds = new Set<string>();
+    const collectDrawerIds = (node: (typeof parentTasksDoc.roots)[number]): void => {
+      const id = readOrgPropertyDrawer(parentTasksDoc, node)?.properties.find(
+        (prop) => prop.key === 'ID'
+      )?.value;
+      if (id) parentTaskIds.add(id.toLowerCase());
+      for (const child of node.children) collectDrawerIds(child);
+    };
+    for (const root of parentTasksDoc.roots) collectDrawerIds(root);
+    expect(parentTaskIds.size).toBeGreaterThan(0);
     const sampleSpecText = await fs.readFile(
       path.join(SAMPLE_DIR, 'specs', 'staging-release-authorization', 'spec.org'),
       'utf8'
