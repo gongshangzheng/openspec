@@ -202,6 +202,7 @@ Accepted by handoff-verifier after independent verification.
 :ID: 1ea367f8-7814-40fa-be14-be55bef2eb72
 :HANDLE: contract-template-validation
 :DEPENDS_ON: 22dfee11-a395-43e7-9c00-35b4f0d4873c
+:DRIVER: orca
 :END:
 校验本地 FSM，同步任务模板、Instruction、CLI 和一次性迁移流程，移除旧标题、混合子项、验收依赖闭包和检查器注册表入口，并实现分开的 ~task list~ 与定向 ~task show~。
 ** Criteria
@@ -219,3 +220,13 @@ Accepted by handoff-verifier after independent verification.
 :VERIFIER: intelligence
 :END:
 覆盖 Scenario: list 只返回子项目录、Scenario: show 按 selector 返回选定正文、Scenario: sections 与定向 selector 混用被拒绝；~tspec change validate task-criterion-evidence-contract --strict --no-cache --no-interactive --json~ 通过；~tspec fsm show criterion-settlement --json~ 可读取；模板和安装版 CLI 不再暴露旧入口。
+** Evidences
+*** [PASS] 2026-12-26T16:08:05.579Z Aligned criterion-settlement FSM header, implemented targeted task show --criterion/--evidence, added task.criterion.script instruction and strict one-time migration module, synced templates/schema/skills/role-contract
+:PROPERTIES:
+:ID: 198f7eda-89bf-4cec-ab3d-8824420b65f9
+:SLUG: record-1
+:RESULT: pass
+:CRITERIA_SHA256: 02b0758dee563f7659bb6238d089ec780d68b4362be185d1ae0ec9025e598d1b
+:RECORDED_AT: 2026-12-26T16:08:05.579Z
+:END:
+Implemented leaf contract-template-validation (1ea367f8) based on main 9a0598fe. (1) Updated tspec/fsms/criterion-settlement.mmd header to mode=full slug=criterion-settlement lifecycle=terminating matching change FSM; node bin/tspec.js fsm show criterion-settlement --json passes (11 states, 24 transitions). (2) Added --criterion and --evidence comma-separated slug selectors to task show in src/cli/commands/task.ts, src/cli/command-definitions/registry.ts, and src/commands/task.ts with strict rejection of --sections mixing, empty/trailing selectors, unknown slugs, and multi-task selector calls; targeted JSON/text outputs expose only selected title, slug, and Org body with zero PROPERTIES drawer, raw INPUT, or unselected entries. (3) Added instructions/task/criterion/script.md so tspec instructions task.criterion.script --content serves the full fixed-root/stdin/stdout/stderr/error protocol and Python example; updated exact key assertions in test/cli-e2e/instruction-pages.test.ts and test/core/instruction-guidance.test.ts. (4) Added src/core/org-task-criterion-migration.ts (migrateOrgTaskCriteriaContent and migrateOrgTaskCriteriaFile) with strict AST preflight, CRLF/LF preservation, identity/slug/dependency/body/audit-history preservation, idempotent rerun (changed=false), dryRun, and zero-write refusal on unsplittable bodies, missing/invalid verifier, duplicate containers, container drawers, legacy Criterion:/Evidence: prefixes, direct legacy entries, intelligence :INPUT:, or forbidden legacy bridge keys. (5) Synced schemas/spec-driven-org/schema.yaml, src/commands/workflow/role-contract.ts, src/core/templates/workflows/verify-change.ts, src/core/templates/skill-templates.ts, regenerated skills/tspec/SKILL.md, and updated parity hashes via pnpm regen:parity-hashes (2 templates moved: getOpsxVerifyCommandTemplate, tspec). Standalone CLI task accept/reject --recorder path kept intact per coordinator decision (2) (msg_6b2efd6e7f42) until torcho-core freezes its authenticated session credential format. Added unmocked tests: test/core/org-task-criterion-migration.test.ts and test/cli-e2e/task-criterion-query.test.ts. Verified: pnpm run build (passed, pre-existing instruction-budget warnings), pnpm exec tsc --noEmit (passed), focused eslint on all 7 modified/created src/ files (passed), vitest 12 files 128/129 then skillssh-parity + 6 criterion/instruction suites 7 files 33/33 passed (161/161 total after build->generate:skills ordering), and node bin/tspec.js change validate --all --strict --no-cache (32/32 passed).

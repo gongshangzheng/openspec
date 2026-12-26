@@ -124,6 +124,8 @@ export interface TaskOptions {
   store?: string;
   cwd?: string;
   sections?: string;
+  criterion?: string;
+  evidence?: string;
   start?: boolean;
   runnable?: boolean;
   /** Group the `--runnable` snapshot into mutex waves; requires `--runnable`. */
@@ -352,6 +354,36 @@ function selectTaskListSections(value?: string): TaskListSection[] {
     );
   }
   return [...new Set(values)] as TaskListSection[];
+}
+
+function parseSlugSelectorList(value: string, flag: '--criterion' | '--evidence'): string[] {
+  const parts = value.split(',').map((part) => part.trim());
+  if (parts.length === 0 || parts.some((part) => part === '')) {
+    throw new Error(
+      `Invalid ${flag} selection: ${JSON.stringify(value)}. Provide one or more comma-separated slugs.`
+    );
+  }
+  return [...new Set(parts)];
+}
+
+function selectEntriesBySlug<T extends { slug: string; title: string; body: string }>(
+  entries: readonly T[],
+  requestedSlugs: readonly string[],
+  label: 'Criterion' | 'Evidence',
+  taskHandle: string
+): Array<{ slug: string; title: string; body: string }> {
+  const bySlug = new Map(entries.map((entry) => [entry.slug, entry]));
+  const missing = requestedSlugs.filter((slug) => !bySlug.has(slug));
+  if (missing.length > 0) {
+    const available = entries.map((entry) => entry.slug).join(', ') || '(none)';
+    throw new Error(
+      `Unknown ${label} slug(s) on task '${taskHandle}': ${missing.join(', ')}. Available: ${available}.`
+    );
+  }
+  return requestedSlugs.map((slug) => {
+    const entry = bySlug.get(slug)!;
+    return { slug: entry.slug, title: entry.title, body: entry.body };
+  });
 }
 
 function nativeTaskRef(task: OrgTask) {
@@ -2658,7 +2690,21 @@ export async function taskCommand(
     return;
   }
 
-  const selected = action === 'show' ? selectSections(options.sections) : new Set<string>();
+  const hasTargetedShowSelector =
+    action === 'show' && (options.criterion !== undefined || options.evidence !== undefined);
+  if (hasTargetedShowSelector && options.sections !== undefined) {
+    throw new Error('--sections cannot be combined with --criterion or --evidence.');
+  }
+  const requestedCriterionSlugs =
+    action === 'show' && options.criterion !== undefined
+      ? parseSlugSelectorList(options.criterion, '--criterion')
+      : undefined;
+  const requestedEvidenceSlugs =
+    action === 'show' && options.evidence !== undefined
+      ? parseSlugSelectorList(options.evidence, '--evidence')
+      : undefined;
+  const selected =
+    action === 'show' && !hasTargetedShowSelector ? selectSections(options.sections) : new Set<string>();
   const selectedListSections = action === 'list' ? selectTaskListSections(options.sections) : undefined;
   const tagFilter = action === 'tree' && options.tag !== undefined ? options.tag : undefined;
   if (tagFilter !== undefined && !isValidTaskSlug(tagFilter)) {
@@ -2888,6 +2934,58 @@ export async function taskCommand(
       : [];
   if (selectors.length === 0) {
     throw new Error(`Task selector is required in ${result.sourcePath}`);
+  }
+  if (hasTargetedShowSelector) {
+    if (selectors.length !== 1) {
+      throw new Error('Specify exactly one task selector when using --criterion or --evidence.');
+    }
+    const found = resolveTaskSelectorOrThrow(identity, selectors[0]!, result.sourcePath);
+    const handle = requireOrgTaskHandle(found, result.sourcePath);
+    const shortId = identity.shortIdFor(found.id);
+    const selectedCriteria = requestedCriterionSlugs
+      ? selectEntriesBySlug(found.criteriaEntries, requestedCriterionSlugs, 'Criterion', handle)
+      : undefined;
+    const selectedEvidences = requestedEvidenceSlugs
+      ? selectEntriesBySlug(found.evidenceEntries, requestedEvidenceSlugs, 'Evidence', handle)
+      : undefined;
+    if (options.json) {
+      console.log(
+        JSON.stringify(
+          {
+            change,
+            task: handle,
+            shortId,
+            ...(selectedCriteria !== undefined ? { criteria: selectedCriteria } : {}),
+            ...(selectedEvidences !== undefined ? { evidences: selectedEvidences } : {}),
+            ...rootOutput,
+          },
+          null,
+          2
+        )
+      );
+      return;
+    }
+    const lines = [`TASK ${handle} (${shortId})`];
+    if (selectedCriteria !== undefined) {
+      lines.push('Criteria');
+      for (const entry of selectedCriteria) {
+        lines.push(`  ${entry.title} (${entry.slug})`);
+        for (const bodyLine of entry.body.split(/\r?\n/)) {
+          lines.push(`    ${bodyLine}`);
+        }
+      }
+    }
+    if (selectedEvidences !== undefined) {
+      lines.push('Evidences');
+      for (const entry of selectedEvidences) {
+        lines.push(`  ${entry.title} (${entry.slug})`);
+        for (const bodyLine of entry.body.split(/\r?\n/)) {
+          lines.push(`    ${bodyLine}`);
+        }
+      }
+    }
+    console.log(lines.join('\n'));
+    return;
   }
   const foundTasks = selectors.map((selector) =>
     resolveTaskSelectorOrThrow(identity, selector, result.sourcePath)

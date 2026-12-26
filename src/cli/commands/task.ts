@@ -188,6 +188,8 @@ export function registerTaskCommand(
       .command('show <task-id...>')
       .description('Show one or more tasks by handle, short ID, or id:<uuid>')
       .option('--sections <names>', 'Select description, criteria, evidence, or custom (comma-separated)')
+      .option('--criterion <slug,...>', 'Expand selected Criterion entries by slug (comma-separated; conflicts with --sections)')
+      .option('--evidence <slug,...>', 'Expand selected Evidence entries by slug (comma-separated; conflicts with --sections)')
   );
   addTaskReadFieldFlags(showCmd);
   showCmd.action(async (taskIds: string[]) => {

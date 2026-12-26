@@ -119,6 +119,7 @@ describe('generic Instruction pages', () => {
     expect(child.exitCode).toBe(0);
     expect(JSON.parse(child.stdout)).toEqual({
       entries: [
+        { key: 'task.criterion', description: undefined, hasChildren: true },
         { key: 'task.dependency', description: 'Define dependencies between existing tasks without editing the task body.', hasChildren: true },
         { key: 'task.next-runnable', description: 'List runnable leaf tasks within the current role and scope.', hasChildren: false },
         { key: 'task.reopen-continue', description: 'Continue a reopened task after its entry prerequisites are satisfied.', hasChildren: false },

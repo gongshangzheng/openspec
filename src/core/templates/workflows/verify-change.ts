@@ -63,7 +63,7 @@ ${inputLine}
    - **Correctness**: Track requirement implementation and scenario coverage
    - **Coherence**: Track design adherence and pattern consistency
 
-   Read Acceptance Criteria as how-to-prove pointers (verification commands, checks, and matching spec scenario references), never as duplicated requirement prose; verify the implementation diff, the matching spec scenario, and the independent verification evidence together before passing a criterion.
+   Read each Criterion as a how-to-prove pointer (verification commands, checks, and matching spec scenario references), never as duplicated requirement prose; verify the implementation diff, the matching spec scenario, and the independent verification evidence together before passing a criterion.
 
    For \`spec-driven-org\`, verify scope and permissions against approved Spec scenarios and effective deltas. Facts, Known Information, and passing checks never prove \`torcho-core\` execution permission; report stale confirmations or missing adjudicator/\`reject\`/\`pause\` declarations for re-confirmation or adjudication. Treat Org body links in Criterion or Evidence text as read-only supporting projections rather than acceptance gates or dependency edges; check them separately from structured validity and version confirmation state.
 

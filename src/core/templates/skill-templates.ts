@@ -33,7 +33,9 @@ Use this skill whenever the user asks to start, inspect, revise, execute, valida
 - \`tspec fsm list --json\` / \`tspec fsm show <slug> [--state <id>] [--event <name>] --json\` — slug, lifecycle, states and counts; expand matching transitions with \`--state\` or \`--event\`, and add \`--change <id>\` to either command to read only that change
 - \`tspec task tree [id] [--depth <n>] --change "<name>" --json\` — task tree with short handles and short IDs; default depth 1 lists top-level tasks, \`--depth\` expands layers, and \`--identity-ids\`, \`--hierarchy\`, \`--dispatch\` add named fields
 - \`tspec task next --change "<name>" --json\` — next leaf task using short handles and short IDs
-- \`tspec task show <handle|short-id> --change "<name>" --json\` — one task by handle, short ID, or \`id:<uuid>\`; \`--sections\` selects body parts and the same named field flags add identity, hierarchy, and dispatch data
+- \`tspec task list <handle|short-id> --change "<name>" --sections criteria,evidences --json\` — list direct Criteria or Evidences entry titles and short slugs
+- \`tspec task show <handle|short-id> --change "<name>" --json\` — one task by handle, short ID, or \`id:<uuid>\`; \`--sections\` selects body parts, or \`--criterion <slug,...>\` / \`--evidence <slug,...>\` expands selected entry bodies (mutually exclusive with \`--sections\`)
+- \`tspec task criterion add|edit <handle|short-id> --change "<name>" ...\` — manage stable Criterion entries (\`--verifier script:<path>|intelligence\`, optional single-line JSON \`--input\` for \`script:\`); see \`tspec instructions task.criterion.script --content\` for the script protocol
 - \`tspec spec list --json\` / \`tspec spec search <query> --json\` — list specs or search symbols and error codes
 - \`tspec decide <slug> --change "<name>" --reason "<why>"\` — resolve a pending decision node
 - \`tspec change validate "<name>" --strict\` — validate a change
@@ -47,7 +49,7 @@ ${HUMAN_REVIEW_GUIDANCE}
 
 ## Spec and Acceptance Evidence
 
-Specs state the behavioral contract (What). Acceptance Criteria state only how to prove it (verification commands, checks, and matching spec scenario references) and never copy requirement prose. Before accepting, a verifier checks the implementation diff, the matching spec scenarios, and the independent verification evidence together. Body Org links in Criterion or Evidence text are read-only projections; they never act as acceptance gates or legacy bridge fields.
+Specs state the behavioral contract (What). Criteria entries state only how to prove it (verification commands, checks, and matching spec scenario references) and never copy requirement prose. Before accepting, a verifier checks the implementation diff, the matching spec scenarios, and the independent verification evidence together. Body Org links in Criterion or Evidence text are read-only projections; they never act as acceptance gates or legacy bridge fields.
 
 ## Optional Task Scope
 

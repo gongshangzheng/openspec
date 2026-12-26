@@ -62,6 +62,7 @@ describe('Instruction guidance registry', () => {
       'role-contract.planner',
       'role-contract.solo',
       'role-contract.verifier',
+      'task.criterion.script',
       'task.dependency',
       'task.dependency.example1',
       'task.next-runnable',
@@ -84,7 +85,7 @@ describe('Instruction guidance registry', () => {
       .map((entry) => entry.key)
       .sort();
 
-    expect(staticKeys).toEqual(['clarify', 'task.dependency', 'task.dependency.example1']);
+    expect(staticKeys).toEqual(['clarify', 'task.criterion.script', 'task.dependency', 'task.dependency.example1']);
     const dependency = summary.budgetEntries.find((entry) => entry.key === 'task.dependency');
     expect(dependency?.command).toBe('tspec instructions task.dependency');
     expect(instructionBudgetText(dependency!)).toBe(
