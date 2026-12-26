@@ -68,15 +68,26 @@ Accepted by mantaray-verifier after independent verification.
 实现全局实体与局部增量合并、归档独占锁内最新基线重验与并发冲突检测，以及覆盖 specs/fsms/research 读者的统一代际清单原子发布、提交日志、Change 归档移动顺序与 stale lock 恢复。
 ** Criteria
 验证 ~跨 Change 合并与锁内基线重验~ 与 ~统一代际原子发布~ 全部场景；用并发归档、基线变化、绕过锁的手工编辑、清单替换前/后中断与 stale lock 测试确认冲突或反证时中止、读者只见完整代际、归档移动按日志幂等完成且不回滚历史。
-* TODO 推理记录只读查询与诊断输出
+* VERIFY 推理记录只读查询与诊断输出
 :PROPERTIES:
 :ID: 2d4440ab-b3cc-4f70-a1e9-767a34a502d1
 :HANDLE: reasoning-query-diagnostics
 :DEPENDS_ON: b9411c9f-8590-4b04-8caa-794402022d4a
+:DRIVER: orca
 :END:
 提供按实体 UUID、事件 UUID、类型、派生状态和关系查询的只读入口，分别报告全图状态、研究依赖闭合状态与派生失效集合。
 ** Criteria
 验证 ~推理记录只读查询与版本信息~、~缺失与无效引用的查询诊断~ 场景；检查 JSON 与文本输出包含实体 UUID、创建/最新事件 UUID 与 revision、OBS 观测时间/对象版本（存在时）/来源/范围、按范围派生的当前状态与底层实例、派生状态、原因和路径，查询不写文件。
+** Evidences
+*** [PASS] 2026-12-26T13:46:58.582Z Verified read-only reasoning query and diagnostics CLI on 389d3291 (based on 2baef185)
+:PROPERTIES:
+:ID: f6002cc5-486e-4bf5-875f-7d1b6906721b
+:SLUG: record-1
+:RESULT: pass
+:CRITERIA_SHA256: a1a3bd408ecf55a3eadd8c31dc15359e615b4d87eaf9a33e3827fdc7969734e6
+:RECORDED_AT: 2026-12-26T13:46:58.582Z
+:END:
+On commit 389d3291 (based on 2baef185), reasoning-diagnostics.ts now redacts partial cycle_detected diagnostics that traverse hidden entities (while closure still fails closed), attaches cycle_detected diagnostics to every entity in the cycle path while preserving entry.entityId, and prints related=<uuids> plus relation <kind> <source> -> <target> lines in text output. Unmocked tests in test/core/research/reasoning-diagnostics.test.ts (28/28) and test/commands/research-diagnostics.test.ts (10/10) cover entity/event/type/derived/relation/scope queries, OBS observed_at/optional version/source/scope, mtime independence, structure-vs-closure separation, missing entity/event diagnostics, visible cycle paths, hidden-cycle redaction, and read-only file snapshots. Verified: pnpm run build exit 0, pnpm exec tsc --noEmit exit 0, focused eslint on src/core/research/reasoning-diagnostics.ts exit 0, vitest (3 files, 47/47 tests including research-query.test.ts), and node bin/tspec.js change validate --all --strict (32/32). Note: tspec task next --change <slug> fails on repo Changes because they still use .openspec.yaml rather than .tspec.yaml (out of scope for 2d4440ab).
 * TODO Criterion/Evidence 正文链接与 Research 检查集成
 :PROPERTIES:
 :ID: cd239be1-b775-4a54-8763-ce53dac42cc1
