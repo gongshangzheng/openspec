@@ -236,7 +236,7 @@ Independent verification by mapping-verifier at dce49dcb (includes 0f7c06ec). Re
 :RECORDER: mapping-verifier
 :END:
 Accepted by mapping-verifier after independent verification.
-* TODO Agent 引导、Skill、CLI next 与链接摘要入口
+* VERIFY Agent 引导、Skill、CLI next 与链接摘要入口
 :PROPERTIES:
 :ID: 0c7bbaf1-17a1-4611-ab94-a4e5243a58c2
 :HANDLE: agent-guidance-cli-link-summary
