@@ -1972,8 +1972,10 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation M
   }
 
   function wikiUnavailableText(reason) {
-    var known = (WIKI_UNAVAILABLE_TEXT)[text(reason)];
-    return known || WIKI_UNAVAILABLE_TEXT.active_core_fixed_failed;
+    var key = text(reason);
+    return Object.prototype.hasOwnProperty.call(WIKI_UNAVAILABLE_TEXT, key)
+      ? WIKI_UNAVAILABLE_TEXT[key]
+      : WIKI_UNAVAILABLE_TEXT.active_core_fixed_failed;
   }
 
   function renderWikiInline(host, value) {
@@ -1992,7 +1994,7 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation M
   function wikiHeading(line) {
     var match = /^([*]+) +(.+)[ ]*$/.exec(line);
     if (!match) { return null; }
-    return { level: match[1].length, title: match[2] };
+    return { level: match[1].length, title: match[2].trim() };
   }
 
   function wikiListLine(line) {
@@ -2004,7 +2006,7 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation M
   function wikiBlockStart(line) {
     var match = /^( *)[#][+]begin_(.+)$/i.exec(line);
     if (!match) { return null; }
-    var tokens = match[2].trim().split(' ');
+    var tokens = match[2].trim().split(/\\s+/);
     var kind = tokens.shift().toLowerCase();
     if (kind !== 'src' && kind !== 'example') { return null; }
     return { kind: kind, language: tokens.join(' ') };
@@ -2181,7 +2183,7 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation M
     if (status === 'ready') {
       var coreVersion = text(payload.coreVersion);
       var checksum = text(payload.contentSha256);
-      if (coreVersion === '' || !/^[0-9a-f]{64}$/.test(checksum) || typeof payload.content !== 'string') {
+      if (payload.schemaVersion !== 1 || coreVersion === '' || !/^[0-9a-f]{64}$/.test(checksum) || typeof payload.content !== 'string') {
         setWikiStatus('设计原则不可用', true);
         appendWikiError('设计原则不可用：服务返回的就绪结果不完整。');
         return;
@@ -2237,12 +2239,12 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation M
     if (controller) { options.signal = controller.signal; }
     fetch('/api/wiki', options)
       .then(function (response) {
-        if (request !== state.wikiRequest) { return null; }
+        if (request !== state.wikiRequest) { return undefined; }
         if (!response.ok) { throw new Error('HTTP ' + response.status); }
         return response.json();
       })
       .then(function (payload) {
-        if (request !== state.wikiRequest || payload === null) { return; }
+        if (request !== state.wikiRequest) { return; }
         renderWikiResult(payload);
         finishWikiRequest(request);
       })
