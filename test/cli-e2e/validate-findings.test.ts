@@ -11,10 +11,10 @@ describe('validation report CLI contract', () => {
 
   beforeAll(async () => {
     projectDir = await fs.mkdtemp(path.join(tmpdir(), 'openspec-findings-e2e-'));
-    await fs.mkdir(path.join(projectDir, 'openspec', 'specs'), { recursive: true });
-    await fs.writeFile(path.join(projectDir, 'openspec', 'config.yaml'), 'schema: spec-driven\n');
+    await fs.mkdir(path.join(projectDir, 'tspec', 'specs'), { recursive: true });
+    await fs.writeFile(path.join(projectDir, 'tspec', 'config.yaml'), 'schema: spec-driven\n');
     for (const [id, checkbox] of [['done', 'x'], ['unfinished', ' ']]) {
-      const dir = path.join(projectDir, 'openspec', 'changes', 'archive', id);
+      const dir = path.join(projectDir, 'tspec', 'changes', 'archive', id);
       await fs.mkdir(dir, { recursive: true });
       await fs.writeFile(path.join(dir, 'tasks.md'), `# Tasks\n\n- [${checkbox}] 1.1 Work\n`);
     }
@@ -25,8 +25,8 @@ describe('validation report CLI contract', () => {
   });
 
   it('selects findings through the real CLI while retaining full totals and failure status', async () => {
-    const full = await runCLI(['validate', '--archived', '--json'], { cwd: projectDir });
-    const compact = await runCLI(['validate', '--archived', '--json', '--report', 'findings'], { cwd: projectDir });
+    const full = await runCLI(['change', 'validate', '--archived', '--json'], { cwd: projectDir });
+    const compact = await runCLI(['change', 'validate', '--archived', '--json', '--report', 'findings'], { cwd: projectDir });
     expect(compact.exitCode).toBe(full.exitCode);
     expect(compact.exitCode).toBe(1);
     expect(compact.stderr).toBe('');
@@ -51,7 +51,7 @@ describe('validation report CLI contract', () => {
     ['some-item', '--all', '--report', 'full'],
     ['--all', '--archived', '--report', 'findings'],
   ])('returns semantic errors as JSON before resolving a nonexistent store: %j', async (...args) => {
-    const result = await runCLI(['validate', ...args, '--json', '--store', 'missing-store'], { cwd: projectDir });
+    const result = await runCLI(['change', 'validate', ...args, '--json', '--store', 'missing-store'], { cwd: projectDir });
     expect(result.exitCode).toBe(1);
     expect(result.stderr).toBe('');
     expect(JSON.parse(result.stdout)).toEqual({ status: [{
@@ -61,12 +61,13 @@ describe('validation report CLI contract', () => {
   });
 
   it('keeps a missing report argument as a parser syntax error', async () => {
-    const result = await runCLI(['validate', '--all', '--json', '--report'], { cwd: projectDir });
+    const result = await runCLI(['change', 'validate', '--all', '--json', '--report'], { cwd: projectDir });
     expect(result.exitCode).toBe(1);
     expect(result.stderr).toBe('');
     expect(JSON.parse(result.stdout)).toEqual({ status: [{
       severity: 'error', code: 'missing_argument',
       message: "option '--report <full|findings>' argument missing",
+      fix: 'Run `tspec <command> --help` and supply the required argument or option value.',
     }] });
   });
 
@@ -76,7 +77,7 @@ describe('validation report CLI contract', () => {
       XDG_DATA_HOME: path.join(projectDir, 'data'),
     };
     await registerStore({ id: 'report-store', localPath: projectDir, globalDataDir: getGlobalDataDir({ env }) });
-    const result = await runCLI(['validate', '--archived', '--report', 'findings', '--json', '--store', 'report-store'], { cwd: projectDir, env });
+    const result = await runCLI(['change', 'validate', '--archived', '--report', 'findings', '--json', '--store', 'report-store'], { cwd: projectDir, env });
     expect(result.exitCode).toBe(1);
     expect(result.stderr).toBe('');
     const output = JSON.parse(result.stdout);
@@ -89,7 +90,7 @@ describe('validation report CLI contract', () => {
   });
 
   it('retains root failure diagnostics instead of fabricating an empty report', async () => {
-    const result = await runCLI(['validate', '--all', '--report', 'findings', '--json', '--store', 'missing-store'], { cwd: projectDir });
+    const result = await runCLI(['change', 'validate', '--all', '--report', 'findings', '--json', '--store', 'missing-store'], { cwd: projectDir });
     expect(result.exitCode).toBe(1);
     expect(result.stderr).toBe('');
     const output = JSON.parse(result.stdout);
@@ -102,9 +103,9 @@ describe('validation report CLI contract', () => {
   it('retains fatal archive-discovery diagnostics', async () => {
     const malformedDir = await fs.mkdtemp(path.join(tmpdir(), 'openspec-findings-malformed-'));
     try {
-      await fs.mkdir(path.join(malformedDir, 'openspec', 'changes'), { recursive: true });
-      await fs.writeFile(path.join(malformedDir, 'openspec', 'changes', 'archive'), 'not a directory');
-      const result = await runCLI(['validate', '--archived', '--report', 'findings', '--json'], { cwd: malformedDir });
+      await fs.mkdir(path.join(malformedDir, 'tspec', 'changes'), { recursive: true });
+      await fs.writeFile(path.join(malformedDir, 'tspec', 'changes', 'archive'), 'not a directory');
+      const result = await runCLI(['change', 'validate', '--archived', '--report', 'findings', '--json'], { cwd: malformedDir });
       expect(result.exitCode).toBe(1);
       expect(result.stderr).toBe('');
       expect(JSON.parse(result.stdout)).toMatchObject({ status: [{ code: 'validate_error' }] });

@@ -1561,10 +1561,10 @@ export class ArchiveCommand {
     const openspecDir = path.dirname(changesDir);
     const fsmsDir = path.join(openspecDir, FSMS_DIR_NAME);
 
-    // openspec/, changes/, specs/ and fsms/ may be project-owned symlinks to another
+    // openspecDir containment is already enforced by resolveOpenSpecRoot.
+    // changes/, specs/, and fsms/ may be project-owned symlinks to another
     // directory; archive/ may not leave the changes directory it lives in.
     for (const [allowedDirectory, managedDir, allowLinkedLeaf] of [
-      [root.path, openspecDir, true],
       [openspecDir, changesDir, true],
       [changesDir, archiveDir, false],
       [openspecDir, mainSpecsDir, true],

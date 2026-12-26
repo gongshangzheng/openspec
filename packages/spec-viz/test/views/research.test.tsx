@@ -203,5 +203,55 @@ describe('ResearchGraphsView and contract validation', () => {
       (targetLeak.graphs.knowledge.foldedUnauthorized[0] as unknown as Record<string, unknown>).targetId = RUNTIME_NODE_ID;
     }
     expect(validateResearchGraphsPayload(targetLeak).ok).toBe(false);
+
+    const missingCountKey = structuredClone(base);
+    if (missingCountKey.graphs.knowledge.status === 'open') {
+      delete (missingCountKey.graphs.knowledge.unauthorizedCounts as Record<string, number>).exp_runtime;
+    }
+    expect(validateResearchGraphsPayload(missingCountKey)).toMatchObject({
+      ok: false,
+      error: { code: 'missing-field', path: '$.research.graphs.knowledge.unauthorizedCounts.exp_runtime' },
+    });
+
+    for (const key of ['crossGraphLinks', 'foldedUnauthorized', 'unauthorizedCounts'] as const) {
+      const blockedLeak = structuredClone(base);
+      (blockedLeak.graphs.execution as unknown as Record<string, unknown>)[key] = key === 'unauthorizedCounts' ? {} : [];
+      expect(validateResearchGraphsPayload(blockedLeak)).toMatchObject({
+        ok: false,
+        error: { code: 'invalid-type', path: `$.research.graphs.execution.${key}` },
+      });
+
+      const closedLeak = structuredClone(base);
+      (closedLeak.graphs as Record<string, unknown>).question = {
+        status: 'closed',
+        graph: 'question',
+        reason: 'closed_by_default',
+        [key]: key === 'unauthorizedCounts' ? {} : [],
+      };
+      expect(validateResearchGraphsPayload(closedLeak)).toMatchObject({
+        ok: false,
+        error: { code: 'invalid-type', path: `$.research.graphs.question.${key}` },
+      });
+    }
+
+    const withFocusedNodeIds = structuredClone(base) as unknown as Record<string, unknown>;
+    withFocusedNodeIds.focusedNodeIds = [HYP_A_ID];
+    expect(validateResearchGraphsPayload(withFocusedNodeIds)).toMatchObject({
+      ok: false,
+      error: { code: 'layout-field', path: '$.research.focusedNodeIds' },
+    });
+
+    const danglingEdge = structuredClone(base);
+    if (danglingEdge.graphs.knowledge.status === 'open') {
+      (danglingEdge.graphs.knowledge.edges as { from: string; to: string; kind: string }[]).push({
+        from: CONC_ID,
+        to: '00000000-0000-4000-8000-000000000000',
+        kind: 'FROM',
+      });
+    }
+    expect(validateResearchGraphsPayload(danglingEdge)).toMatchObject({
+      ok: false,
+      error: { code: 'dangling-reference', path: '$.research.graphs.knowledge.edges[1].to' },
+    });
   });
 });

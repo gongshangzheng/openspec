@@ -510,5 +510,74 @@ describe('spec-viz snapshot projection wiring and ordinary-project isolation', (
       (invalidLeak.graphs.knowledge.foldedUnauthorized[0] as unknown as Record<string, unknown>).targetCount = 3;
     }
     expect(validateResearchGraphsPayload(invalidLeak).ok).toBe(false);
+
+    const missingCountKey = structuredClone(activePayload!);
+    if (missingCountKey.graphs.knowledge.status === 'open') {
+      delete (missingCountKey.graphs.knowledge.unauthorizedCounts as Record<string, number>).exp_runtime;
+    }
+    expect(validateResearchGraphsPayload(missingCountKey)).toMatchObject({
+      ok: false,
+      error: { code: 'missing-field', path: '$.research.graphs.knowledge.unauthorizedCounts.exp_runtime' },
+    });
+
+    for (const key of ['crossGraphLinks', 'foldedUnauthorized', 'unauthorizedCounts'] as const) {
+      const closedLeak = structuredClone(activePayload!);
+      (closedLeak.graphs as Record<string, unknown>).execution = {
+        status: 'closed',
+        graph: 'execution',
+        reason: 'closed_by_default',
+        [key]: key === 'unauthorizedCounts' ? {} : [],
+      };
+      expect(validateResearchGraphsPayload(closedLeak)).toMatchObject({
+        ok: false,
+        error: { code: 'invalid-type', path: `$.research.graphs.execution.${key}` },
+      });
+
+      const blockedLeak = structuredClone(activePayload!);
+      (blockedLeak.graphs as Record<string, unknown>).execution = {
+        status: 'blocked',
+        graph: 'execution',
+        code: 'authorization_missing',
+        message: 'blocked',
+        [key]: key === 'unauthorizedCounts' ? {} : [],
+      };
+      expect(validateResearchGraphsPayload(blockedLeak)).toMatchObject({
+        ok: false,
+        error: { code: 'invalid-type', path: `$.research.graphs.execution.${key}` },
+      });
+    }
+
+    const withFocusedNodeIds = structuredClone(activePayload!) as unknown as Record<string, unknown>;
+    withFocusedNodeIds.focusedNodeIds = [HYP_A_ID];
+    expect(validateResearchGraphsPayload(withFocusedNodeIds)).toMatchObject({
+      ok: false,
+      error: { code: 'layout-field', path: '$.research.focusedNodeIds' },
+    });
+
+    const danglingFromEdge = structuredClone(activePayload!);
+    if (danglingFromEdge.graphs.knowledge.status === 'open' && danglingFromEdge.graphs.knowledge.graph === 'knowledge') {
+      (danglingFromEdge.graphs.knowledge.edges as { from: string; to: string; kind: string }[]).push({
+        from: '00000000-0000-4000-8000-000000000000',
+        to: EXP_ID,
+        kind: 'FROM',
+      });
+    }
+    expect(validateResearchGraphsPayload(danglingFromEdge)).toMatchObject({
+      ok: false,
+      error: { code: 'dangling-reference', path: '$.research.graphs.knowledge.edges[1].from' },
+    });
+
+    const danglingToEdge = structuredClone(activePayload!);
+    if (danglingToEdge.graphs.knowledge.status === 'open' && danglingToEdge.graphs.knowledge.graph === 'knowledge') {
+      (danglingToEdge.graphs.knowledge.edges as { from: string; to: string; kind: string }[]).push({
+        from: CONC_ID,
+        to: '00000000-0000-4000-8000-000000000000',
+        kind: 'FROM',
+      });
+    }
+    expect(validateResearchGraphsPayload(danglingToEdge)).toMatchObject({
+      ok: false,
+      error: { code: 'dangling-reference', path: '$.research.graphs.knowledge.edges[1].to' },
+    });
   });
 });

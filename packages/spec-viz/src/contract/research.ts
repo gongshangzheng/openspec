@@ -229,6 +229,15 @@ const forbiddenSnapshotViewKeys = new Set([
   'openGraphs',
   'viewState',
   'selectedEntityId',
+  'focusedNodeIds',
+]);
+
+const forbiddenNonOpenGraphKeys = new Set([
+  'nodes',
+  'edges',
+  'crossGraphLinks',
+  'foldedUnauthorized',
+  'unauthorizedCounts',
 ]);
 
 const forbiddenFoldedLeakKeys = new Set([
@@ -435,6 +444,15 @@ function validateFoldedAndCounts(record: Record<string, unknown>, path: string):
       };
     }
   }
+  for (const [kind, expected] of expectedCounts) {
+    if (!Object.hasOwn(countsValue, kind)) {
+      return {
+        code: 'missing-field',
+        path: `${path}.unauthorizedCounts.${kind}`,
+        message: `unauthorizedCounts.${kind} (${expected}) is required to match deduplicated source-side folded entries`,
+      };
+    }
+  }
   return undefined;
 }
 
@@ -461,15 +479,25 @@ function validateResearchGraphEntry(
     if (value.reason !== 'closed_by_default') {
       return { code: 'invalid-type', path: `${path}.reason`, message: 'closed graph reason must be closed_by_default' };
     }
-    if (Object.hasOwn(value, 'nodes') || Object.hasOwn(value, 'edges')) {
-      return { code: 'invalid-type', path, message: 'closed graph must not carry nodes or edges' };
-    }
+    const closedKeyError = checkForbiddenKeys(
+      value,
+      forbiddenNonOpenGraphKeys,
+      path,
+      'invalid-type',
+      'closed graph must not carry graph data'
+    );
+    if (closedKeyError) return closedKeyError;
     return undefined;
   }
   if (value.status === 'blocked') {
-    if (Object.hasOwn(value, 'nodes') || Object.hasOwn(value, 'edges')) {
-      return { code: 'invalid-type', path, message: 'blocked graph must not carry partial nodes or edges' };
-    }
+    const blockedKeyError = checkForbiddenKeys(
+      value,
+      forbiddenNonOpenGraphKeys,
+      path,
+      'invalid-type',
+      'blocked graph must not carry partial graph data'
+    );
+    if (blockedKeyError) return blockedKeyError;
     const codeError = checkNonEmptyString(value, 'code', path);
     if (codeError) return codeError;
     if (!errorCodeSet.has(value.code as string)) {
@@ -563,6 +591,16 @@ function validateResearchGraphEntry(
     for (const key of ['from', 'to', 'kind'] as const) {
       const error = checkNonEmptyString(edge, key, edgePath);
       if (error) return error;
+    }
+    for (const endpoint of ['from', 'to'] as const) {
+      const target = edge[endpoint] as string;
+      if (!nodeIds.has(normalizeId(target))) {
+        return {
+          code: 'dangling-reference',
+          path: `${edgePath}.${endpoint}`,
+          message: `edge references unknown node: ${target}`,
+        };
+      }
     }
     if (expectedGraph === 'question' && edge.kind !== 'parent' && edge.kind !== 'child') {
       return { code: 'invalid-type', path: `${edgePath}.kind`, message: 'question edge kind must be parent or child' };
