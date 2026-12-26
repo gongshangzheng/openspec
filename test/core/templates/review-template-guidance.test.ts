@@ -584,15 +584,16 @@ describe('spec-driven-org human review template guidance', () => {
       );
     });
 
-    it('keeps default instructions output to a short --detail pointer', async () => {
+    it('keeps default instructions output to compact key and description', async () => {
       const compact = await runCLI(
         ['instructions', 'proposal', '--change', 'review-template-check', '--json'],
         { cwd: tempRoot }
       );
       expect(compact.exitCode, compact.stdout + compact.stderr).toBe(0);
       const compactJson = JSON.parse(compact.stdout);
-      expect(compactJson.hint).toContain('--detail <key>');
-      expect(compactJson.details).toEqual(expect.arrayContaining(['instruction', 'template']));
+      expect(Object.keys(compactJson).sort()).toEqual(['description', 'key']);
+      expect(compactJson.key).toBe('proposal');
+      expect(typeof compactJson.description).toBe('string');
       expect(compactJson).not.toHaveProperty('instruction');
       expect(compactJson).not.toHaveProperty('template');
 

@@ -20,9 +20,10 @@ Use this skill whenever the user asks to start, inspect, revise, execute, valida
 - `tspec change list --json` — list active changes
 - `tspec change new "<name>"` — print clarification prompt; add `--clarified` to create (and `--artifacts proposal,specs,design,tasks` to generate schema templates)
 - `tspec status --change "<name>" --json` — inspect artifact status and next step
-- `tspec instructions <artifact-id|apply|archive> --change "<name>" --json` — stable keys, short hints, and source; add `--detail <key>` for one rule, template, context, or role-contract field
-- `tspec change show "<name>" --json` — change summary and section headings; add `--section <heading>` for one proposal section
+- `tspec instructions <artifact-id|apply|archive> --change "<name>" --json` — one-line description (`{ key, description }` in JSON); read semantic instruction pages with `tspec instructions <key> --content`, or one workflow field with `--detail <key>`
+- `tspec change show "<slug...>" [--actions] [--artifacts|--artifact <id,...>] --json` — state, leaf progress, startable count, visible upstream dependencies, and task issues; read proposal or artifact source text with READ
 - `tspec spec show "<spec-id>" --json` — requirement catalog; add `--req <name>` for one requirement and its scenarios
+- `tspec spec diff <capability> --change "<slug>" --json` — diff one capability between a change delta spec and the main spec without modifying files
 - `tspec fsm list --json` / `tspec fsm show <slug> [--state <id>] [--event <name>] --json` — slug, lifecycle, states and counts; expand matching transitions with `--state` or `--event`, and add `--change <id>` to either command to read only that change
 - `tspec task tree [id] [--depth <n>] --change "<name>" --json` — task tree with short handles and short IDs; default depth 1 lists top-level tasks, `--depth` expands layers, and `--identity-ids`, `--hierarchy`, `--dispatch` add named fields
 - `tspec task list <handle|short-id> --change "<name>" --sections criteria,evidences --json` — list direct Criteria or Evidences entry titles and short slugs (selector-less global `task list` is rejected)

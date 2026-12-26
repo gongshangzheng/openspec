@@ -19,7 +19,7 @@
 | Command | What it does |
 |---|---|
 | [`tspec change`](#change) | Create, list, show, validate, and quick-create changes (`change new`, `change list`, `change show`, `change validate`, `change quick`). |
-| [`tspec spec`](#spec) | List, show, validate, and search specifications (`spec list`, `spec show`, `spec validate`, `spec search`). |
+| [`tspec spec`](#spec) | List, show, validate, search, and diff specifications (`spec list`, `spec show`, `spec validate`, `spec search`, `spec diff`). |
 | [`tspec archive`](#openspec-archive) | Move a completed change to the archive and update the main specs. |
 | [`tspec fsm`](#tspec-fsm) | List and inspect state machines under `fsms/`. |
 | [`tspec automation`](#tspec-automation) | List and inspect automation definitions under `automations/`. |
@@ -644,14 +644,14 @@ Create and manage torcho-spec changes.
 ```bash
 tspec change new <name> [--description <text>] [--goal <text>] [--schema <name>] [--json] [--store <id>]
 tspec change list [--archived] [--all] [--sort recent|name|priority] [--json]
-tspec change show <change-name> [--json] [--section <heading>] [--diff]
+tspec change show <slug...> [--actions] [--artifacts | --artifact <id,...>] [--json]
 tspec change validate [change-name] [--all] [--archived] [--strict] [--no-cache] [--json] [--report full|findings]
 tspec change quick <name> [--summary <text>] [--spec <capability>] [--fsm <name>] [--apply] [--json] [--store <id>]
 ```
 
 `change list --sort` accepts `recent` (default), `name`, or `priority`; any other value exits non-zero listing those three values. With `--sort priority`, `tspec` reads top-level `priority` from each change's `.tspec.yaml` (`high`, `normal`, or `low`; omitted counts as `normal`), breaks ties by change name ascending without consulting modification times, emits `priority` in `--json` only when declared, and exits non-zero without partial table or JSON output if any listed change declares an invalid `priority`. Default `recent` and `name` neither read nor emit `priority`. `tspec change validate` reports invalid change-level `priority` as an `ERROR` on `.tspec.yaml` while leaving `status`, `instructions`, and `archive` unaffected. Minimum CLI version for priority support: `0.1.0`; older CLI versions were not tested and may silently ignore priority declarations without error.
 
-`change show <change-name>` prints the change summary, proposal section headings, and delta counts by default; add `--section <heading>` to read one proposal section or `--diff` for delta diffs. `change validate --no-cache` replaces the removed `change validate --full` option: it bypasses the incremental validation cache and re-runs all applicable checkers while keeping default cached runs and `--report full|findings` unchanged.
+`change show <slug...>` prints state, leaf progress, startable count, visible upstream dependencies (`DEPENDENCIES`), and visible task issues (`TASK ISSUES`) in input order without proposal summaries, section headings, artifact bodies, or default next-step hints. Add `--actions` to list legal lifecycle actions on demand, or `--artifacts` / `--artifact <id,...>` (mutually exclusive) to inspect visible artifact statuses and capability/FSM names without file paths or contents. Use READ to inspect proposal or artifact bodies. Retired `--section`, `--full`, and `--diff` flags are rejected as unknown options (`--diff` prints a migration hint to `tspec spec diff <capability> --change <slug>`). `change validate --no-cache` replaces the removed `change validate --full` option: it bypasses the incremental validation cache and re-runs all applicable checkers while keeping default cached runs and `--report full|findings` unchanged.
 
 ## spec
 
@@ -662,9 +662,10 @@ tspec spec list [--json] [--long]
 tspec spec show <spec-id> [--json] [--req <name>]
 tspec spec validate [spec-id] [--all] [--strict] [--json] [--report full|findings]
 tspec spec search <query> [--json]
+tspec spec diff <capability> --change <id> [--json] [--store <id>]
 ```
 
-`spec show <spec-id>` prints the requirement catalog by default; add `--req <name>` to expand one requirement and its scenarios. `spec validate` always checks all selected specs directly without an incremental cache: the unused `--full` option was removed, and `--no-cache` is rejected as an unknown option.
+`spec show <spec-id>` prints the requirement catalog by default; add `--req <name>` to expand one requirement and its scenarios. `spec diff <capability> --change <id>` compares only `<capability>` between the change delta spec and the main spec (`ADDED`, `REMOVED`, `RENAMED`, `MODIFIED`) without modifying files or echoing other capabilities or Git history. `spec validate` always checks all selected specs directly without an incremental cache: the unused `--full` option was removed, and `--no-cache` is rejected as an unknown option.
 
 ## tspec archive
 
@@ -1141,23 +1142,17 @@ tspec instructions archive --change add-rate-limit    # inputs for archiving
 
 **Output**
 
-By default text mode prints one short guidance line naming the `--detail <key>` command and the keys this surface accepts. `--json` returns identifier fields, the short hint, the accepted key list, and the detail command path. `--detail <key>` returns only the requested value, so the full instruction block is no longer printed by one command.
+By default text mode prints only a one-line `description` for artifact, `apply`, and `archive` surfaces (no query path, rules, template, context, or role contract). `--json` returns only `{ "key": "...", "description": "..." }`. Use `--detail <key>` to read one workflow field or `tspec instructions <key> --content` to read one semantic Instruction page.
 
 The artifact surface accepts `description`, `instruction`, `syntaxHint`, `context`, `rules`, `template`, `dependencies`, `unlocks`, and `references`. The apply surface accepts `instruction`, `tasks`, `contextFiles`, `progress`, `next`, `missingArtifacts`, `missingPrerequisites`, `warnings`, `references`, `context`, `operationGuidance`, and `roleContract`. The archive surface accepts `context`, `operationGuidance`, and `next`.
 
-With `--json`, each form returns one object. The artifact form starts:
+With `--json`, each default surface returns one compact object:
 
 ```json
 {
-  "changeName": "add-rate-limit",
-  "artifactId": "proposal",
-  "schemaName": "spec-driven",
-  "source": "/Users/you/projects/my-app/tspec/changes/add-rate-limit",
-  "hint": "Run \"tspec instructions proposal --change add-rate-limit --json --detail <key>\" with one key from: description, instruction, syntaxHint, context, rules, template, dependencies, unlocks, references.",
-  "details": ["description", "instruction", "syntaxHint", "context", "rules", "template", "dependencies", "unlocks", "references"],
-  "detailPath": "tspec instructions proposal --change add-rate-limit --json --detail <key>",
-  "dependencies": [...],
-  "root": {...}
+  "key": "proposal",
+  "description": "Initial proposal for human review of intent, scope, permission requests, and acceptance"
+}
 ```
 
 `--detail instruction --json` returns only `changeName`, `artifactId`, `schemaName`, `detail`, and `root`, where `detail` is `{ "key": "instruction", "value": ... }`.
