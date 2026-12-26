@@ -122,7 +122,7 @@ Independent verification by batch-verifier on main 3f2bb0a9 (leaf commits 0ab045
 :RECORDER: batch-verifier
 :END:
 Accepted by batch-verifier after independent verification.
-** VERIFY 页面模板增加 Wiki 入口、目录与只读渲染
+** DONE 页面模板增加 Wiki 入口、目录与只读渲染
 :PROPERTIES:
 :ID: 8b293cf3-ed6f-423c-92f6-1d3a4b8dd46e
 :HANDLE: wiki-template-toc-rendering
@@ -142,6 +142,25 @@ Accepted by batch-verifier after independent verification.
 :RECORDED_AT: 2026-12-26T15:40:52.646Z
 :END:
 Commit 8f765427 (based on 27b245e2) audits and hardens the read-only design principles Wiki UI in src/core/templates/task-graph-html.ts (originally landed in 775ba519 and refined in 8175ad30) with zero legacy fallbacks and zero mocks. Fixes: wikiUnavailableText uses Object.prototype.hasOwnProperty so prototype keys such as constructor and toString map to active_core_fixed_failed; wikiHeading trims trailing heading spaces; wikiBlockStart splits on whitespace so tab-separated begin_src blocks render as source blocks; renderWikiResult requires schemaVersion 1 alongside non-empty coreVersion, 64-char lowercase hex contentSha256, and string content; loadWiki uses undefined instead of null as the stale-request sentinel so a JSON null response exits loading cleanly into unavailable and re-enables wiki-refresh. Unmocked tests in test/core/org-task-graph-html.test.ts and test/core/templates/task-graph-html-template.test.ts cover toolbar entry label and aria-pressed transitions, .app.is-wiki hiding graph regions, loading state and stale-response cancellation, Escape/back returning while preserving selected node detail and graph DOM/theme, TOC indentation and scrollIntoView/focus navigation, full 64-char checksum and version display, incomplete/invalid ready rejection, unavailable and version-mismatch (schemaVersion 2 and coreVersion mismatch) hiding content and never leaking unexpected content fields, HTTP 500 and JSON null refresh clearing old content and re-enabling refresh, unordered/ordered lists, tab-separated source blocks, empty/headingless docs, text-only active markup without external requests, prototype reason keys, and unchanged CSP. Verification: pnpm run build exit 0, pnpm exec tsc --noEmit exit 0, eslint src/core/templates/task-graph-html.ts exit 0, vitest passed for test/core/org-task-graph-html.test.ts and test/core/templates/task-graph-html-template.test.ts (2/2 files, 28/28 tests) and prior run passed org-task-graph-serve.test.ts, org-task-graph-wiki.test.ts, and org-task-graph-wiki-startup.test.ts (3/3 files, 62/62 tests), and node bin/tspec.js change validate --all --strict passed 32/32.
+**** [PASS] 2026-12-26T15:43:39.450Z Independent verifier (batch-verifier-2) pass on 258f4944 (8f765427 + bb22ee16)
+:PROPERTIES:
+:ID: 346e2aa9-0a20-48e0-a00e-e24331446be1
+:SLUG: record-2
+:RESULT: pass
+:CRITERIA_SHA256: 279681bee4d28fb1e475d0b7035b8c22cb215cd875e38ae70312c38650416dec
+:RECORDED_AT: 2026-12-26T15:43:39.450Z
+:END:
+Independent verification by batch-verifier-2 on HEAD 258f4944 (leaf commits 8f765427 and bb22ee16). Reviewed diff in src/core/templates/task-graph-html.ts and full wiki template section: wikiUnavailableText uses Object.prototype.hasOwnProperty.call so prototype keys map to active_core_fixed_failed; wikiHeading trims trailing spaces; wikiBlockStart splits on whitespace (tab-separated begin_src supported); renderWikiResult requires schemaVersion === 1, non-empty coreVersion, 64-char lowercase hex contentSha256, and string content; loadWiki uses undefined stale-request sentinel so JSON null exits loading cleanly into unavailable and re-enables wiki-refresh; CSP meta header is unchanged; unavailable and version-mismatch views hide content; active markup renders strictly as text with no external requests. Confirmed zero legacy fallbacks and zero vi.mock/vi.spyOn mocks in test/core/org-task-graph-html.test.ts and test/core/templates/task-graph-html-template.test.ts. Verified: pnpm run build exit 0, pnpm exec tsc --noEmit exit 0, focused eslint on modified src/ files exit 0, vitest 5/5 files 45/45 tests (org-task-graph-html 15, task-graph-html-template 13, org-task-graph-serve 12, org-task-identity 2, org-task-handles 3), and node bin/tspec.js change validate --all --strict (32/32 passed).
+**** [PASS] 2026-12-26T15:43:42.846Z Accepted by batch-verifier-2
+:PROPERTIES:
+:ID: 1e5b92b9-d1b2-4960-bd24-c8cd09258972
+:SLUG: record-3
+:RESULT: pass
+:CRITERIA_SHA256: 279681bee4d28fb1e475d0b7035b8c22cb215cd875e38ae70312c38650416dec
+:RECORDED_AT: 2026-12-26T15:43:42.846Z
+:RECORDER: batch-verifier-2
+:END:
+Accepted by batch-verifier-2 after independent verification.
 ** TODO 补齐 Wiki 集成测试与现有任务图回归测试
 :PROPERTIES:
 :ID: 36ed519d-dd98-4006-a01e-9174c12098a8
