@@ -1717,4 +1717,43 @@ describe('org-task-graph Mermaid export', () => {
       ['low-leaf'],
     ]);
   });
+
+  it('keeps VERIFY distinct from DOING and DONE in both the graph snapshot and Mermaid output', () => {
+    const graph = buildOrgTaskGraphFromContent([
+      '#+TSPEC_TASK_MODEL: workflow-v1',
+      '#+TODO: TODO DOING VERIFY WAITING ABORTED | DONE CANCELLED',
+      '* TODO Parent',
+      ':PROPERTIES:',
+      ':ID: parent-verify',
+      ':END:',
+      '** DOING Working leaf',
+      ':PROPERTIES:',
+      ':ID: leaf-doing',
+      ':DRIVER: worker-a',
+      ':END:',
+      '** VERIFY Pending acceptance leaf',
+      ':PROPERTIES:',
+      ':ID: leaf-verify',
+      ':DRIVER: worker-a',
+      ':END:',
+      '** DONE Delivered leaf',
+      ':PROPERTIES:',
+      ':ID: leaf-done',
+      ':END:',
+    ].join('\n'), 'tasks.org');
+
+    const byId = new Map(graph.nodes.map((node) => [node.id, node]));
+    expect(byId.get('parent-verify')?.materializedState).toBe('DOING');
+    expect(byId.get('leaf-doing')?.materializedState).toBe('DOING');
+    expect(byId.get('leaf-verify')?.materializedState).toBe('VERIFY');
+    expect(byId.get('leaf-verify')?.delivery.closed).toBe(false);
+    expect(byId.get('leaf-done')?.materializedState).toBe('DONE');
+
+    const mermaid = renderOrgTaskGraphMermaid(graph).source;
+    expect(mermaid).toContain('legend_verify["VERIFY · awaiting acceptance"]:::stateVerify');
+    expect(mermaid).toContain('classDef stateVerify fill:#dff1ff,stroke:#0969da,color:#04203a,stroke-dasharray: 4 2;');
+    expect(mermaid).toMatch(/VERIFY · Pending acceptance leaf[^\n]*:::stateVerify/u);
+    expect(mermaid).toMatch(/DOING · Working leaf[^\n]*:::stateDoing/u);
+    expect(mermaid).toMatch(/DONE · Delivered leaf[^\n]*:::stateDone/u);
+  });
 });

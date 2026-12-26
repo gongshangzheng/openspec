@@ -76,6 +76,7 @@ export const TASK_GRAPH_HTML_TEMPLATE = `<!DOCTYPE html>
   --accent-soft: #2f6bff1f;
   --state-todo: #6b7488;
   --state-doing: #a86b00;
+  --state-verify: #0969da;
   --state-waiting: #7b3fe4;
   --state-done: #1a7f37;
   --state-cancelled: #7d8595;
@@ -298,6 +299,7 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation M
 .node.is-cycle .node__box { stroke: var(--edge-cycle); stroke-width: 2.4; stroke-dasharray: 5 3; }
 .node.is-conflict .node__box { stroke: var(--danger); stroke-width: 2.4; }
 .node.is-doing .node__dot { animation: breathe 2.4s ease-in-out infinite; }
+.node.is-verify .node__box { stroke: var(--state-verify); stroke-dasharray: 4 2; }
 .node.is-match .node__box { stroke: var(--state-done); stroke-width: 2.5; }
 .node.is-filtered { display: none; }
 
@@ -653,6 +655,7 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation M
       <span class="legend__item"><span class="legend__dot" style="background:var(--state-done)"></span>▶ 可开工</span>
       <span class="legend__item"><span class="legend__dot" style="background:var(--state-aborted)"></span>■ 阻塞（显示直接依赖数）</span>
       <span class="legend__item"><span class="legend__dot" style="background:var(--state-doing)"></span>◐ 进行中</span>
+      <span class="legend__item"><span class="legend__dot" style="background:var(--state-verify)"></span>◔ 待验收</span>
       <span class="legend__item"><span class="legend__dot" style="background:var(--muted)"></span>✓ 已完成/已关闭</span>
       <span class="legend__item"><span class="legend__dot" style="background:var(--danger)"></span>! 同波冲突角标</span>
     </div>
@@ -1493,6 +1496,7 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation M
       if (status.cls === 'startable') { classes.push('is-startable'); }
       if (status.cls === 'blocked') { classes.push('is-blocked'); }
       if (status.cls === 'doing') { classes.push('is-doing'); }
+      if (status.cls === 'verify') { classes.push('is-verify'); }
       if (node.cycle) { classes.push('is-cycle'); }
       if (node.conflicts.length) { classes.push('is-conflict'); }
       group.setAttribute('class', classes.join(' '));
