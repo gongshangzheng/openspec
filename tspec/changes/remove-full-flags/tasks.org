@@ -162,15 +162,26 @@ Independent verification by projection-verifier on HEAD f6495e29b53dc28e09c46640
 :END:
 Accepted by projection-verifier after independent verification.
 
-* TODO 迁移校验为显式全量复核
+* VERIFY 迁移校验为显式全量复核
 :PROPERTIES:
 :ID: 5e9c4f7a-2b3d-4a8e-9c1f-6d2b8e4a1f54
 :HANDLE: validate-no-cache-migration
 :DEPENDS_ON: 4d8b3e6f-9a1c-4f7d-8b2e-3c5a1d7f9e43
+:DRIVER: orca
 :END:
 在 ~src/commands/validate.ts~、~src/core/validation/validator.ts~ 与 ~src/core/archive.ts~ 把 ~change validate~ 的缓存绕过语义迁移为 ~--no-cache~，保持严格级别、批量报告与归档强制复核；移除 ~spec validate~ 声明但未生效的 ~--full~，不为其新增空操作的 ~--no-cache~。
 ** Criteria
 变化校验默认继续复用未变更域；~--no-cache~ 让全部适用检查器重新运行并报告 ~checked~；~--report findings~ 与全量复核可同时生效；归档继续无条件全量复核；主规格校验直接检查全部已选规格，其 ~--full~ 与 ~--no-cache~ 均作为未知选项非零退出。验证场景：~Scenario: 默认校验复用未变更域~、~Scenario: 显式全量复核~、~Scenario: 校验命令拒绝 --full~、~Scenario: 主规格校验不引入空操作选项~、~Scenario: 归档保持全量复核~、~Scenario: 批量报告与全量复核相互独立~。
+** Evidences
+*** [PASS] 2026-12-26T15:55:04.143Z Verified validate --no-cache migration, spec validate rejection of --full/--no-cache, findings independence, and archive full re-check
+:PROPERTIES:
+:ID: ae1f3376-59e2-4e32-9cc6-832e619b2261
+:SLUG: record-1
+:RESULT: pass
+:CRITERIA_SHA256: 9f25686342d2565984cd7545e86f431851e65f4e8de7d3d0cbaf3b75808d4ac0
+:RECORDED_AT: 2026-12-26T15:55:04.143Z
+:END:
+Audited src/cli/commands/change.ts, src/cli/commands/spec.ts, src/commands/validate.ts, src/core/validation/validator.ts, and src/core/archive.ts on main e9d2783f (after 278d14bd); removed redundant & { noCache?: boolean } intersection on deltaOptions in src/core/archive.ts. Confirmed zero legacy --full compatibility fallbacks on change validate and spec validate, and spec validate omits --no-cache. Updated test/commands/validate-incremental.test.ts (zero mocks): wrapped ~tspec change validate~ in VALID_SPEC_ORG to satisfy org-literal-cross-platform-paths strict check, and added 3 unmocked CLI integration tests covering spec validate rejecting --full and --no-cache with zero cache writes, --report findings and --report full staying independent of --no-cache while bypassing a real formatVersion 1 cached pass snapshot, and archive unconditionally running full validation despite a valid cached pass snapshot. Verified: pnpm run build (exit 0), pnpm exec tsc --noEmit (exit 0), eslint on src/core/archive.ts src/commands/validate.ts src/core/validation/validator.ts src/cli/commands/change.ts src/cli/commands/spec.ts (exit 0), vitest 7/7 files 108/108 tests (validate-incremental 10/10, validate 23/23, validate.findings 31/31, command-definitions 9/9, validate-findings 10/10, archive-org 7/7, task-tree-and-cli-slimming 18/18), and node bin/tspec.js change validate --all --strict --no-cache (32/32 passed).
 
 * TODO 迁移指引、模板、schema 与文档
 :PROPERTIES:

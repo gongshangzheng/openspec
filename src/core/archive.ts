@@ -1791,9 +1791,7 @@ export class ArchiveCommand {
         // No mainSpecsDir here on purpose: the scenario-loss check standalone
         // validate runs (#1477) is the same one buildUpdatedSpec enforces a few
         // steps later, and reporting it here would relabel that failure.
-        const deltaOptions: Parameters<Validator['validateChangeDeltaSpecs']>[1] & {
-          noCache?: boolean;
-        } = {
+        const deltaOptions: Parameters<Validator['validateChangeDeltaSpecs']>[1] = {
           format: changeFormat,
           noCache: true,
         };
