@@ -310,7 +310,7 @@ Independent verification by spec-diff-verifier on HEAD/main 5c702c73 (merging 85
 :END:
 Accepted by spec-diff-verifier after independent verification.
 
-* VERIFY 精简 change show 并按目标展开可见根因
+* DONE 精简 change show 并按目标展开可见根因
 :PROPERTIES:
 :ID: 9b8d8506-db7b-40d0-8496-20fab5e85703
 :HANDLE: change-show-visible-roots
@@ -350,6 +350,25 @@ Accepted by spec-diff-verifier after independent verification.
 :RECORDED_AT: 2026-12-26T16:18:17.509Z
 :END:
 Based on adec8c9e: replaced proposal-summary/section change show in src/commands/change.ts, src/commands/show.ts, src/cli/commands/change.ts, and src/cli/command-definitions/registry.ts with multi-target ~tspec change show <slug...>~ reusing change lifecycle snapshot metadata, readonly org task graph/runnable projection (handles only, unknown progress on invalid/empty tasks.org), and artifact-graph status (~--artifacts~ and ~--artifact <id,...>~ mutually exclusive, visible capability items without paths/hidden counts, optional ? marker and single legend, ~requires specs~ in missingDeps); added on-demand ~--actions~ derived from lifecycle state with omitted empty sections and zero writes; retired ~--section~ and ~--no-interactive~ while retaining ~--diff~ rejection with migration hint to ~tspec spec diff~. Updated affected tests (test/core/commands/change-command.show-validate.test.ts, test/commands/cli-streamline-round2.test.ts, test/commands/decide.test.ts, test/commands/research-guidance-isolation.test.ts, test/cli-e2e/task-tree-and-cli-slimming.test.ts) and added unmocked E2E suite test/cli-e2e/change-show.test.ts covering entry-9, entry-10, and entry-11 with SHA-256 read-only checks. Verified: pnpm run build exit 0, pnpm exec tsc --noEmit exit 0, focused eslint on 4 modified src/ files exit 0, vitest 8/8 suites 60/60 tests passed (change-show 5/5, change-command.show-validate 3/3, task-tree-and-cli-slimming 22/22, command-definitions 9/9, decide, research-guidance-isolation, cwd-commands, spec-show-and-diff), and ~tspec change validate --all --strict --no-cache~ (32/32). Pre-existing unrelated failure noted: test/commands/cli-streamline-round2.test.ts (fsm list -C root). Set :DRIVER: orca.
+*** [PASS] 2026-12-26T16:19:58.449Z Independent verifier (change-show-verifier) pass on 69c3ccd9 (1326e865)
+:PROPERTIES:
+:ID: 8ab6974e-bce2-40f2-8539-fe297706830a
+:SLUG: record-2
+:RESULT: pass
+:CRITERIA_SHA256: 64a9845e6355b509c96a1eb80a323d1f10285a855e287aeedf253641a495c59b
+:RECORDED_AT: 2026-12-26T16:19:58.449Z
+:END:
+Independent verification by change-show-verifier on HEAD 69c3ccd9 (merge of 1326e865). Reviewed 1326e865 across src/cli/command-definitions/registry.ts, src/cli/commands/change.ts, src/commands/change.ts, src/commands/show.ts, test/cli-e2e/change-show.test.ts, test/cli-e2e/task-tree-and-cli-slimming.test.ts, test/commands/cli-streamline-round2.test.ts, test/commands/decide.test.ts, test/commands/research-guidance-isolation.test.ts, and test/core/commands/change-command.show-validate.test.ts against Criteria entry-9, entry-10, and entry-11 and specs/single-skill-and-cli-contract/spec.org. Confirmed zero mocks in all 6 test files, zero stale proposal/section/diff/next/researchBlocker references in src/commands/show.ts, multi-target input-ordered summaries isolating visible upstream deps and task issues with handles only, artifact status mapping (created/ready/blocked/skipped) with visible capability items, ? optional marker, mutual exclusivity of --artifacts and --artifact, on-demand --actions, retired --section/--full/--no-interactive, and --diff rejection hinting ~tspec spec diff~. Non-blocking note: standalone ~tspec change show --actions~ derives lifecycle-state actions (returning reopen and cancel for aborted) without core RBAC permission filtering, and test/commands/cli-streamline-round2.test.ts was not run in this task list (pre-existing fsm list -C root failure noted by implementer). Verified: pnpm run build exit 0, pnpm exec tsc --noEmit exit 0, focused eslint on 4 src/ files exit 0, vitest 7/7 files 55/55 tests (change-show 5/5, change-command.show-validate 3/3, task-tree-and-cli-slimming 22/22, command-definitions 9/9, decide 3/3, research-guidance-isolation 9/9, spec-show-and-diff 4/4), and ~tspec change validate --all --strict --no-cache~ (32 passed, 0 failed).
+*** [PASS] 2026-12-26T16:19:58.596Z Accepted by change-show-verifier
+:PROPERTIES:
+:ID: c749d333-2eab-49f6-ad50-a73960af8b74
+:SLUG: record-3
+:RESULT: pass
+:CRITERIA_SHA256: 64a9845e6355b509c96a1eb80a323d1f10285a855e287aeedf253641a495c59b
+:RECORDED_AT: 2026-12-26T16:19:58.596Z
+:RECORDER: change-show-verifier
+:END:
+Accepted by change-show-verifier after independent verification.
 
 * TODO 精简 fsm show 默认输出并保留定向筛选
 :PROPERTIES:
