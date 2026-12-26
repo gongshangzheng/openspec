@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import { promises as fsp } from 'node:fs';
 import os from 'node:os';
@@ -157,5 +158,45 @@ describe('targeted windows graph workflow', () => {
       }
     }
     await fsp.rm(tempRoot, { recursive: true });
+  });
+
+  it('executes cold and warm Open queue/init stage scripts with populated created_at in bash', async () => {
+    const workflow = readWorkflow();
+    const expectedCreatedAt = '2026-12-26T08:00:00.000Z';
+    const tempRoot = await fsp.mkdtemp(path.join(os.tmpdir(), 'targeted-queue-init-'));
+    try {
+      const binDirectory = path.join(tempRoot, 'bin');
+      await fsp.mkdir(binDirectory);
+      await fsp.writeFile(
+        path.join(binDirectory, 'gh'),
+        `#!/usr/bin/env bash\nprintf '%s\\n' '${expectedCreatedAt}'\n`,
+        { mode: 0o755 },
+      );
+
+      for (const jobName of ['cold', 'warm'] as const) {
+        const step = workflow.jobs[jobName].steps.find(
+          (candidate: { name?: string }) => candidate.name === 'Open queue/init stage',
+        );
+        expect(step?.run).toBeTypeOf('string');
+        const stateDirectory = path.join(tempRoot, `${jobName}-state`);
+        const result = spawnSync('bash', ['--noprofile', '--norc', '-eo', 'pipefail', '-c', step.run], {
+          cwd: projectRoot,
+          env: {
+            ...process.env,
+            PATH: `${binDirectory}${path.delimiter}${process.env.PATH ?? ''}`,
+            GITHUB_REPOSITORY: 'owner/repo',
+            GITHUB_RUN_ID: '12345',
+            TARGETED_STATE_DIRECTORY: stateDirectory,
+          },
+          encoding: 'utf8',
+        });
+        expect(result.error).toBeUndefined();
+        expect(result.status, result.stderr).toBe(0);
+        const state = JSON.parse(await fsp.readFile(path.join(stateDirectory, `${jobName}.json`), 'utf8'));
+        expect(state.stages['queue/init'].startedAt).toBe(expectedCreatedAt);
+      }
+    } finally {
+      await fsp.rm(tempRoot, { recursive: true, force: true });
+    }
   });
 });

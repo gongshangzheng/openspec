@@ -38,12 +38,12 @@ jobs:
       - name: Open queue/init stage
         env:
           GH_TOKEN: ${{ github.token }}
-        run: >-
+        run: |
           created_at=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq .created_at)
-          node scripts/ci/targeted-verification-evidence.mjs start-stage
-          --mode cold --stage queue/init
-          --state-directory "$TARGETED_STATE_DIRECTORY"
-          --started-at "$created_at"
+          node scripts/ci/targeted-verification-evidence.mjs start-stage \
+            --mode cold --stage queue/init \
+            --state-directory "$TARGETED_STATE_DIRECTORY" \
+            --started-at "$created_at"
       - name: Close queue/init stage
         run: >-
           node scripts/ci/targeted-verification-evidence.mjs end-stage
@@ -151,12 +151,12 @@ jobs:
       - name: Open queue/init stage
         env:
           GH_TOKEN: ${{ github.token }}
-        run: >-
+        run: |
           created_at=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq .created_at)
-          node scripts/ci/targeted-verification-evidence.mjs start-stage
-          --mode warm --stage queue/init
-          --state-directory "$TARGETED_STATE_DIRECTORY"
-          --started-at "$created_at"
+          node scripts/ci/targeted-verification-evidence.mjs start-stage \
+            --mode warm --stage queue/init \
+            --state-directory "$TARGETED_STATE_DIRECTORY" \
+            --started-at "$created_at"
       - name: Close queue/init stage
         run: >-
           node scripts/ci/targeted-verification-evidence.mjs end-stage
