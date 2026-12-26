@@ -7,7 +7,6 @@ import type {
   TaskBatchOptions,
   TaskCancelOptions,
   TaskCreateOptions,
-  TaskDoneOptions,
   TaskEditOptions,
   TaskEvidenceOptions,
   TaskGateCheckOptions,
@@ -449,18 +448,6 @@ export function registerTaskCommand(
     await runTaskAction<TaskRejectOptions>(rejectCmd, async (options) => {
       const { taskRejectCommand } = await import('../../commands/task.js');
       await taskRejectCommand(taskId, options);
-    });
-  });
-
-  const doneCmd = addSharedOrgTaskFlags(
-    task
-      .command('done <task-id>')
-      .description('Removed: use "tspec task submit" then "tspec task accept --recorder" or "tspec task reject"')
-  );
-  doneCmd.action(async (taskId: string) => {
-    await runTaskAction<TaskDoneOptions>(doneCmd, async (options) => {
-      const { taskDoneCommand } = await import('../../commands/task.js');
-      await taskDoneCommand(taskId, options);
     });
   });
 

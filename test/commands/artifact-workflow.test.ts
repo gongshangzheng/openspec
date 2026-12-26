@@ -882,7 +882,8 @@ rules:
     );
     const applyInstructions = await detail('apply', ['instruction'], 'org-change');
     expect(applyInstructions.instruction).toContain('tspec task evidence');
-    expect(applyInstructions.instruction).toContain('tspec task done');
+    expect(applyInstructions.instruction).toContain('tspec task submit');
+    expect(applyInstructions.instruction).toContain('tspec task accept');
     expect(applyInstructions.instruction).toContain('tspec task reopen');
     expect(applyInstructions.instruction).toContain('tspec task cancel');
     expect(applyInstructions.instruction).toContain('tspec task ready');
@@ -1686,9 +1687,9 @@ artifacts:
       expect(text.stdout).toContain('### Role Contract (solo)');
       expect(text.stdout).toContain('Read supporting code as context and write only the implementation inside the task scope.');
       expect(text.stdout).toContain('Never accept or reject your own implementation.');
-      expect(
-        (await detail('apply', ['instruction'], 'role-apply-change')).instruction
-      ).toContain('tspec task done');
+    const instruction = (await detail('apply', ['instruction'], 'role-apply-change')).instruction;
+    expect(instruction).toContain('tspec task submit');
+    expect(instruction).toContain('tspec task accept');
       expect(text.stdout).not.toContain('<syntax_hint>');
       expect(
         text.stdout

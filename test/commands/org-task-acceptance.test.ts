@@ -232,16 +232,17 @@ describe('tspec task submit/accept/reject CLI', () => {
     expect(content).toContain('missing regression test');
   });
 
-  it('rejects task done with replacement commands and the reminder, and rejects missing driver', async () => {
+  it('omits task done from task help and rejects missing driver on submit', async () => {
     const doing = buildSource('DOING');
     await fs.writeFile(tasksFile, doing, 'utf-8');
+
+    const help = await runCLI(['task', '--help'], { cwd });
+    expect(help.exitCode, help.stderr + help.stdout).toBe(0);
+    expect(help.stdout).not.toMatch(/^ {2}done(?:\s|$)/m);
+
     const done = await runCLI(args(['done', 'id:leaf', '--json']), { cwd });
     expect(done.exitCode).toBe(1);
-    const payload = JSON.parse(done.stdout);
-    expect(payload.status[0].code).toBe('task_done_removed');
-    expect(payload.status[0].message).toContain('tspec task submit');
-    expect(payload.status[0].message).toContain('tspec task accept');
-    expect(payload.status[0].message).toContain(INDEPENDENT_ACCEPTANCE_REMINDER);
+    expect(done.stdout).toContain('unknown command');
     expect(await fs.readFile(tasksFile, 'utf-8')).toBe(doing);
 
     const noDriver = buildSource('DOING', { driver: null });

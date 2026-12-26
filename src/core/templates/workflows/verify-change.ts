@@ -88,7 +88,7 @@ ${inputLine}
    - If \`progress.remaining\` is greater than 0:
      - Add CRITICAL issue for each listed incomplete task. If the remaining count exceeds the listed incomplete tasks, also report the incomplete checkboxes without descriptions and recommend adding descriptions and completing them. Do not infer completion from the listed tasks alone.
      - Recommendation: "Complete task: <description>" or "Mark as done if already implemented"
-   - **Org tracked tasks (\`.org\`)**: when the schema tracks \`.org\` tasks (\`spec-driven-org\` or custom \`.org\` forks), also run \`tspec task ready --change "<name>" --json\` to confirm every leaf task in \`tasks.org\` is \`DONE\` with fresh \`PASS\` evidence (or explicitly cancelled without breaking downstream delivery, and never create a \`tasks.md\` projection); treat incomplete tasks or missing/stale evidence as CRITICAL issues with \`tspec task evidence\` / \`tspec task done\` recommendations
+   - **Org tracked tasks (\`.org\`)**: when the schema tracks \`.org\` tasks (\`spec-driven-org\` or custom \`.org\` forks), also run \`tspec task ready --change "<name>" --json\` to confirm every leaf task in \`tasks.org\` is \`DONE\` with fresh \`PASS\` evidence (or explicitly cancelled without breaking downstream delivery, and never create a \`tasks.md\` projection); treat incomplete tasks or missing/stale evidence as CRITICAL issues with \`tspec task evidence\`, \`tspec task submit\`, and \`tspec task accept\` recommendations
 
    **Spec Coverage**:
    - If status marks the spec artifact skipped by \`skip_specs: true\`, or the schema defines no spec artifact (no artifact whose \`artifactPaths.<id>.outputPath\` is under \`specs/\`), report the spec-dependent checks as not applicable.
@@ -207,7 +207,7 @@ ${inputLine}
 
 **Verification Heuristics**
 
-- **Read-only verifier**: Never edit business source files, modify planning artifacts, or mutate task states (\`tasks.md\` checkboxes or \`tspec task done\`/\`reopen\`/\`evidence\`); report findings and recommendations for the caller instead.
+- **Read-only verifier**: Never edit business source files, modify planning artifacts, or mutate task states (\`tasks.md\` checkboxes or \`tspec task submit\`/\`accept\`/\`reject\`/\`reopen\`/\`evidence\`); report findings and recommendations for the caller instead.
 - **Completeness**: Focus on objective checklist items (checkboxes, requirements list)
 - **Correctness**: Use keyword search, file path analysis, reasonable inference - don't require perfect certainty
 - **Coherence**: Look for glaring inconsistencies, don't nitpick style

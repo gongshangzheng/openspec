@@ -243,7 +243,6 @@ export interface TaskRejectOptions extends TaskDirectMutationOptions {
   reason: string;
   recordedAt?: string;
 }
-export type TaskDoneOptions = TaskDirectMutationOptions;
 export interface TaskCancelOptions extends TaskMutationBaseOptions {
   reason: string;
 }
@@ -2037,13 +2036,6 @@ export async function taskRejectCommand(
       ...(options.recordedAt !== undefined ? { recordedAt: options.recordedAt } : {}),
     },
     options
-  );
-}
-
-export async function taskDoneCommand(_taskId: string, _options: TaskDoneOptions): Promise<void> {
-  throw new OrgTaskEditError(
-    `'tspec task done' was removed: submit finished work with 'tspec task submit <task-id>' and close it with independent acceptance through 'tspec task accept <task-id> --recorder <name>' or 'tspec task reject <task-id> --reason "<why>" --recorder <name>'.\n${INDEPENDENT_ACCEPTANCE_REMINDER}`,
-    'task_done_removed'
   );
 }
 
