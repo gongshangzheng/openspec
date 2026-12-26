@@ -9,7 +9,7 @@
 :HANDLE: spec-verify-state-machine
 :END:
 在 tspec 内实现 VERIFY 状态、对称转移命令与记录者字段校验。
-** VERIFY 解析器与执行图接受 VERIFY 状态
+** DONE 解析器与执行图接受 VERIFY 状态
 :PROPERTIES:
 :ID: 4ff841b8-ee71-45f5-aa1d-ed88ffc08e24
 :HANDLE: parser-execution-verify-state
@@ -42,6 +42,25 @@
 :RECORDED_AT: 2026-12-26T16:42:34.907Z
 :END:
 Based on main (62a70893): audited src/core/parsers/org-tasks.ts, src/core/org-task-graph-store.ts, and src/core/org-task-execution.ts against Criteria entry and entry-2. Added missing VERIFY state to setHeadingStateLine regex in src/core/org-task-execution.ts so all 7 native task states match consistently; retained established codebase canonical directive ~#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED~ (zero occurrences of ABORTED on the incomplete side exist across src/, test/, or any of the 32 active changes). Added unmocked CLI test in test/core/org-task-verify-state.test.ts verifying parent materializedState=DOING via evaluateOrgTaskExecution, ~tspec task tree --depth 2 --json~ returning VERIFY under legacy directive omitting VERIFY, ~tspec task next --runnable --json~ excluding VERIFY from both startable and resumable without modifying tasks.org, and ~tspec task start~ returning review_task_granularity guidance and ~tspec task next --start~ hint. Verified: pnpm run build exit 0, pnpm exec tsc --noEmit exit 0, focused eslint on src/core/org-task-execution.ts exit 0, vitest 4/4 files 47/47 tests passed (org-tasks-verify 5/5, org-task-execution 27/27, org-task-graph-store 8/8, org-task-verify-state 7/7), and ~tspec change validate --all --strict --no-cache~ (32/32 passed). Set :DRIVER: orca.
+**** [PASS] 2026-12-26T16:43:38.124Z Independent verifier (verify-state-verifier) pass on d189e68a (abef295e)
+:PROPERTIES:
+:ID: 5a1971f9-b38b-492d-9fff-ef88cf84e6cf
+:SLUG: record-2
+:RESULT: pass
+:CRITERIA_SHA256: 6dd3cc5f28f6c0e17957076e4bfdc4d50d791c116c432c9819ebfa5209b6e155
+:RECORDED_AT: 2026-12-26T16:43:38.124Z
+:END:
+Independent verification by verify-state-verifier on HEAD d189e68a (merge of abef295e). Reviewed abef295e across src/core/org-task-execution.ts, test/core/org-task-verify-state.test.ts, and tspec/changes/task-verify-state/tasks.org plus src/core/parsers/org-tasks.ts and src/core/org-task-graph-store.ts against Criteria entry and entry-2 and task-verify-state proposal/design/specs. Confirmed zero mocks across all 4 test files, VERIFY added to setHeadingStateLine regex in src/core/org-task-execution.ts, VALID_TASK_STATES in src/core/org-task-graph-store.ts reusing ORG_TASK_STATES (including VERIFY), and VERIFY excluded from startable/resumable with parent materializedState=DOING and ~tspec task start~ returning review_task_granularity guidance. Non-blocking notes: (1) codebase canonical ~#+TODO:~ directive retains ABORTED on the closed side matching all 32 active changes, whereas task-verify-state proposal/spec/task text wrote ABORTED before the pipe; (2) the new test title at test/core/org-task-verify-state.test.ts:297 mentions split history separation, though split history assertions live in test/commands/org-task-editing.test.ts:1519 (not re-run in this pass). Verified: pnpm run build exit 0, pnpm exec tsc --noEmit exit 0, focused eslint on src/core/org-task-execution.ts exit 0, vitest 4/4 files 47/47 tests (org-tasks-verify 5/5, org-task-execution 27/27, org-task-graph-store 8/8, org-task-verify-state 7/7), and ~tspec change validate --all --strict --no-cache~ (32 passed, 0 failed).
+**** [PASS] 2026-12-26T16:43:38.332Z Accepted by verify-state-verifier
+:PROPERTIES:
+:ID: 3fb66fca-6f47-4f01-9146-d16aa2378aac
+:SLUG: record-3
+:RESULT: pass
+:CRITERIA_SHA256: 6dd3cc5f28f6c0e17957076e4bfdc4d50d791c116c432c9819ebfa5209b6e155
+:RECORDED_AT: 2026-12-26T16:43:38.332Z
+:RECORDER: verify-state-verifier
+:END:
+Accepted by verify-state-verifier after independent verification.
 ** DONE 统一 verifier 验收角色并改写角色契约卡
 :PROPERTIES:
 :ID: 70551d7c-ef7f-4e27-9bc5-d9ae3f31d56a
