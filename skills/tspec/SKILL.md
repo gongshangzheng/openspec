@@ -18,7 +18,7 @@ Use this skill whenever the user asks to start, inspect, revise, execute, valida
 ## CLI Entry Points
 
 - `tspec change list --json` — list active changes
-- `tspec change new "<name>"` — create a new change
+- `tspec change new "<name>"` — print clarification prompt; add `--clarified` to create (and `--artifacts proposal,specs,design,tasks` to generate schema templates)
 - `tspec status --change "<name>" --json` — inspect artifact status and next step
 - `tspec instructions <artifact-id|apply|archive> --change "<name>" --json` — stable keys, short hints, and source; add `--detail <key>` for one rule, template, context, or role-contract field
 - `tspec change show "<name>" --json` — change summary and section headings; add `--section <heading>` for one proposal section

@@ -125,12 +125,32 @@ Independently verified by lifecycle-verifier on HEAD 783ebcb0 (Merge commit a5a9
 :RECORDER: lifecycle-verifier
 :END:
 Accepted by lifecycle-verifier after independent verification.
-* TODO 补端到端测试与安装前复核
+*** [PASS] 2026-12-26T15:52:37.848Z Formatting-only criteria re-verification after d35a8397 wrapped ~tspec change quick~
+:PROPERTIES:
+:ID: 08714ffd-d594-45cd-af4d-f2f2b3411a88
+:SLUG: record-4
+:RESULT: pass
+:CRITERIA_SHA256: e0a924e378265a86261af264859c63aabacfff14c3ee3f5260727da2392a7f6c
+:RECORDED_AT: 2026-12-26T15:52:37.848Z
+:END:
+Commit d35a8397 wrapped ~tspec change quick~ in Org monospace delimiters without changing acceptance semantics (new CRITERIA_SHA256 e0a924e378265a86261af264859c63aabacfff14c3ee3f5260727da2392a7f6c). Previous PASS records (7d04e083683faeb43a9779149088dbfa12f8ee576f8af84233afb73b5f514143) remain intact; re-verified on f6495e29 with test/cli-e2e/change-quick.test.ts (10/10), test/commands/artifact-workflow.test.ts (106/106), test/core/change-metadata-lifecycle.test.ts (22/22), and test/utils/change-utils.test.ts passing.
+* VERIFY 补端到端测试与安装前复核
 :PROPERTIES:
 :ID: 9fcd2b47-7e59-4cc6-9f32-b34ac534d717
 :HANDLE: add-e2e-install-review
 :DEPENDS_ON: 89895c83-4aa5-4b90-a317-f73660053373
+:DRIVER: orca
 :END:
 补齐 macOS/Linux/Windows 路径、技能 parity、JSON 失败形态与 artifact 原子性的端到端测试，并列出主分支构建/生成物刷新任务。
 ** Criteria
 ~tspec change validate change-new-template-contract --strict --no-cache --no-interactive --json~ 通过；跨平台模板路径测试通过；技能 parity 与 JSON 失败形态测试通过。
+** Evidences
+*** [PASS] 2026-12-26T15:52:56.941Z Added change-new E2E suite, normalized Windows template paths, updated tspec skill parity, and verified all checks
+:PROPERTIES:
+:ID: fb8b8f46-c8a0-4318-b1f3-24e46c4b71d5
+:SLUG: record-1
+:RESULT: pass
+:CRITERIA_SHA256: 5984c0cf4df3f8bd9b328ef1f7f6f027d2ccfcb7607e1281e0f4284452ef09ba
+:RECORDED_AT: 2026-12-26T15:52:56.941Z
+:END:
+Based on f6495e29 (fast-forwarded from 958b40de to include a5ebd776 and d35a8397). Updated src/core/templates/skill-templates.ts (regenerated skills/tspec/SKILL.md and parity hash in test/core/templates/skill-templates-parity.test.ts) so the skill cites ~--clarified~ and ~--artifacts proposal,specs,design,tasks~. Normalized template path separators with FileSystemUtils.toPosixPath in src/commands/workflow/new-change.ts so Windows-style relative template paths resolve on POSIX/macOS/Linux. Strengthened test/core/templates/skillssh-parity.test.ts and added unmocked CLI E2E suite test/cli-e2e/change-new-template-contract.test.ts covering zero-write clarify, ~-C~/~--store~ create, multiline ~<org>~ goal/description preservation, real Org/Markdown schema templates without prefilled completion, strict validate pass/fail diagnostics, POSIX/Windows/mixed template and output paths, artifact atomicity and single-document JSON failure shapes, removed top-level ~tspec new~, help text, repo skill parity, and ~tspec init --tools agents~ / ~tspec update~ install refresh. Verified: ~pnpm run build~, ~pnpm run generate:skills~, ~pnpm run regen:parity-hashes~, ~pnpm exec tsc --noEmit~, ~pnpm exec eslint src/commands/workflow/new-change.ts src/core/templates/skill-templates.ts~, 14/14 vitest suites (241/241 tests), ~node bin/tspec.js change validate --all --strict~ (32/32), and ~node bin/tspec.js change validate change-new-template-contract --strict --no-cache --no-interactive --json~ (1/1). Main-branch install-review refresh checklist: (1) ~pnpm run build~, (2) ~pnpm run generate:skills~, (3) ~pnpm run regen:parity-hashes~ plus parity tests, (4) ~tspec update~ to refresh installed .agents/skills/tspec/SKILL.md (currently older command names though free of legacy top-level new). Note: ~tspec change --help~ lists new, list, show, quick, and validate; activate/cancel/abort/reopen/archive/dependency remain outside src/cli/commands/change.ts.
