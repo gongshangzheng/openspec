@@ -110,7 +110,7 @@ describe('org schema resolution and forked schema generalization', () => {
       [
         '#+TITLE: Tasks',
         '#+TSPEC_TASK_MODEL: workflow-v1',
-        '#+TODO: TODO DOING | DONE CANCELLED',
+        '#+TODO: TODO DOING VERIFY | DONE CANCELLED',
         '',
         '* TODO Work',
         ':PROPERTIES:',
@@ -119,9 +119,10 @@ describe('org schema resolution and forked schema generalization', () => {
         '** TODO Verify forked workflow',
         ':PROPERTIES:',
         ':ID: leaf-1',
+        ':DRIVER: orca',
         ':END:',
         'Check forked schema.',
-        '*** Acceptance Criteria',
+        '*** Criteria',
         'Forked workflow passes.',
         '',
       ].join('\n'),
@@ -132,26 +133,56 @@ describe('org schema resolution and forked schema generalization', () => {
       (await runCLI(['change', 'validate', 'forked-change', '--strict'], { cwd })).exitCode
     ).toBe(0);
 
-    const applyInstructions = JSON.parse(
-      (await runCLI(['instructions', 'apply', '--change', 'forked-change', '--json'], { cwd }))
-        .stdout
+    const orgTaskPathDetail = JSON.parse(
+      (
+        await runCLI(
+          ['instructions', 'apply', '--change', 'forked-change', '--detail', 'orgTaskPath', '--json'],
+          { cwd }
+        )
+      ).stdout
     );
-    expect(applyInstructions.orgTaskPath).toBe(path.join(changeDir, 'tasks.org'));
-    expect(applyInstructions.progress).toEqual({ total: 1, complete: 0, remaining: 1 });
+    expect(orgTaskPathDetail.detail.value).toBe(path.join(changeDir, 'tasks.org'));
+    const progressDetail = JSON.parse(
+      (
+        await runCLI(
+          ['instructions', 'apply', '--change', 'forked-change', '--detail', 'progress', '--json'],
+          { cwd }
+        )
+      ).stdout
+    );
+    expect(progressDetail.detail.value).toEqual({ total: 1, complete: 0, remaining: 1 });
 
     expect(
       (await runCLI(['task', 'start', 'id:leaf-1', '--change', 'forked-change'], { cwd })).exitCode
     ).toBe(0);
     expect(
+      (await runCLI(['task', 'submit', 'id:leaf-1', '--change', 'forked-change'], { cwd })).exitCode
+    ).toBe(0);
+    expect(
       (
         await runCLI(
-          ['task', 'evidence', 'id:leaf-1', '--change', 'forked-change', '--result', 'pass', '--body', 'ok'],
+          [
+            'task',
+            'evidence',
+            'id:leaf-1',
+            '--change',
+            'forked-change',
+            '--result',
+            'pass',
+            '--body',
+            'ok',
+          ],
           { cwd }
         )
       ).exitCode
     ).toBe(0);
     expect(
-      (await runCLI(['task', 'done', 'id:leaf-1', '--change', 'forked-change'], { cwd })).exitCode
+      (
+        await runCLI(
+          ['task', 'accept', 'id:leaf-1', '--change', 'forked-change', '--recorder', 'reviewer-1'],
+          { cwd }
+        )
+      ).exitCode
     ).toBe(0);
     expect(
       (await runCLI(['task', 'ready', '--change', 'forked-change'], { cwd })).exitCode
@@ -188,15 +219,20 @@ describe('org schema resolution and forked schema generalization', () => {
     );
 
     const orgInstructions = JSON.parse(
-      (await runCLI(['instructions', 'proposal', '--change', 'syntax-card', '--json'], { cwd }))
-        .stdout
+      (
+        await runCLI(
+          ['instructions', 'proposal', '--change', 'syntax-card', '--detail', 'syntaxHint', '--json'],
+          { cwd }
+        )
+      ).stdout
     );
-    expect(typeof orgInstructions.syntaxHint).toBe('string');
-    expect(orgInstructions.syntaxHint).toContain('#+BEGIN_SRC');
-    expect(orgInstructions.syntaxHint).toContain('$HOME/...');
-    expect(orgInstructions.syntaxHint).toContain('MUST use Org syntax');
-    expect(orgInstructions.syntaxHint).toContain('never write Markdown syntax');
-    expect((orgInstructions.syntaxHint as string).trimEnd().split('\n').length).toBeLessThanOrEqual(10);
+    const orgSyntaxHint = orgInstructions.detail.value;
+    expect(typeof orgSyntaxHint).toBe('string');
+    expect(orgSyntaxHint).toContain('#+BEGIN_SRC');
+    expect(orgSyntaxHint).toContain('$HOME/...');
+    expect(orgSyntaxHint).toContain('MUST use Org syntax');
+    expect(orgSyntaxHint).toContain('never write Markdown syntax');
+    expect((orgSyntaxHint as string).trimEnd().split('\n').length).toBeLessThanOrEqual(10);
 
     // Same repo, Markdown schema: no Org card on the drafting surface.
     const mdChange = JSON.parse(
@@ -207,11 +243,14 @@ describe('org schema resolution and forked schema generalization', () => {
       ).stdout
     );
     expect(mdChange.change.schema).toBe('spec-driven');
-    const mdInstructions = JSON.parse(
-      (await runCLI(['instructions', 'proposal', '--change', 'markdown-card', '--json'], { cwd }))
-        .stdout
+    const mdInstructions = await runCLI(
+      ['instructions', 'proposal', '--change', 'markdown-card', '--detail', 'syntaxHint', '--json'],
+      { cwd }
     );
-    expect(mdInstructions.syntaxHint).toBeUndefined();
+    expect(mdInstructions.exitCode).toBe(1);
+    expect(JSON.parse(mdInstructions.stdout).status[0].message).toContain(
+      'Unknown artifact detail key'
+    );
   });
 
   it('rejects custom schemas that mix .md and .org artifact declarations', async () => {
@@ -246,7 +285,7 @@ apply:
     await fs.mkdir(changeDir, { recursive: true });
     await fs.writeFile(path.join(changeDir, '.tspec.yaml'), 'schema: mixed-org-md\n', 'utf-8');
 
-    const taskRes = await runCLI(['task', 'list', '--change', 'mixed-change'], { cwd });
+    const taskRes = await runCLI(['task', 'tree', '--change', 'mixed-change'], { cwd });
     expect(taskRes.exitCode).toBe(1);
     expect(taskRes.stderr + taskRes.stdout).toContain('mixes Markdown (.md) and Org (.org)');
 
