@@ -54,7 +54,7 @@ async function createProject(): Promise<string> {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'static-vs-dynamic-auth-'));
   const changeDir = path.join(root, 'tspec', 'changes', 'auth-demo');
   await fs.mkdir(changeDir, { recursive: true });
-  await fs.writeFile(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven-org\n', 'utf8');
+  await fs.writeFile(path.join(changeDir, '.tspec.yaml'), 'schema: spec-driven-org\n', 'utf8');
   await fs.writeFile(path.join(changeDir, 'tasks.org'), handleSource, 'utf8');
   return root;
 }

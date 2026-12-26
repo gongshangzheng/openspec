@@ -17,7 +17,7 @@ function makeRoot(): string {
 function makeChange(root: string, name: string, metadata: string, tasks?: string): string {
   const changeDir = path.join(root, 'tspec', 'changes', name);
   fs.mkdirSync(changeDir, { recursive: true });
-  fs.writeFileSync(path.join(changeDir, '.openspec.yaml'), metadata, 'utf-8');
+  fs.writeFileSync(path.join(changeDir, '.tspec.yaml'), metadata, 'utf-8');
   if (tasks !== undefined) {
     fs.writeFileSync(path.join(changeDir, 'tasks.org'), tasks, 'utf-8');
   }
@@ -67,7 +67,7 @@ describe('tspec task model and change task_model dispatch', () => {
   it('defaults to workflow-v1, handles a missing tasks.org, and validates a workflow-v1 change', async () => {
     const root = makeRoot();
     const changeDir = makeChange(root, 'leaf-default', 'schema: spec-driven-org\nskip_specs: true\n');
-    const metadataPath = path.join(changeDir, '.openspec.yaml');
+    const metadataPath = path.join(changeDir, '.tspec.yaml');
     const tasksPath = path.join(changeDir, 'tasks.org');
 
     const withoutTasks = await runCLI(['task', 'model', '--change', 'leaf-default', '--json'], { cwd: root });
@@ -159,7 +159,7 @@ describe('tspec task model and change task_model dispatch', () => {
       'schema: spec-driven-org\nskip_specs: true\ntask_model: workflow-v1\n',
       tasksOrg('workflow-v2', leafTaskLines)
     );
-    const metadataPath = path.join(changeDir, '.openspec.yaml');
+    const metadataPath = path.join(changeDir, '.tspec.yaml');
     const tasksPath = path.join(changeDir, 'tasks.org');
 
     const model = await runCLI(['task', 'model', '--change', 'model-mismatch', '--json'], { cwd: root });

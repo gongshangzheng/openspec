@@ -37,7 +37,7 @@ describe('Org markup validation', () => {
   });
 
   it('adds warnings to change validation and makes strict validation fail', async () => {
-    await fs.writeFile(path.join(dir, '.openspec.yaml'), 'schema: spec-driven-org\nskip_specs: true\n');
+    await fs.writeFile(path.join(dir, '.tspec.yaml'), 'schema: spec-driven-org\nskip_specs: true\n');
     await fs.writeFile(path.join(dir, 'proposal.org'), '* Why\nBad `code`.\n');
     const options = { format: 'org' as const, checkOrgMarkup: true };
     const normal = await new Validator().validateChangeDeltaSpecs(dir, options);

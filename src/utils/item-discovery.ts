@@ -11,7 +11,7 @@ import { resolvePlanningDir } from '../core/project-dir.js';
  * `status`, `instructions` and `change validate` use (`getAvailableChanges`).
  * Requiring proposal.md here made `change show` miss changes those commands
  * resolve: `tspec change new <name>` scaffolds only
- * `.openspec.yaml`, and a custom schema need not define a proposal artifact at
+ * `.tspec.yaml`, and a custom schema need not define a proposal artifact at
  * all (#1161).
  */
 export async function getActiveChangeIds(root: string = process.cwd()): Promise<string[]> {

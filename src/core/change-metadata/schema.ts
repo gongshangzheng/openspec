@@ -31,7 +31,11 @@ export const ChangeTaskModelSchema = z.enum(CHANGE_TASK_MODELS, {
 /** Top-level keys ChangeMetadataSchema recognizes. Anything else is ignored. */
 export const CHANGE_METADATA_KNOWN_KEYS = [
   'schema',
+  'id',
+  'slug',
+  'state',
   'created',
+  'depends_on',
   'goal',
   'skip_specs',
   'retire_capabilities',
@@ -94,6 +98,12 @@ export const ChangeMetadataSchema = z.object({
   // Recognized here so unknown-key warnings ignore it; value validation lives
   // in validateChangePlanModeForDirectory so invalid plan_mode never breaks unrelated metadata reads.
   plan_mode: z.unknown().optional(),
+  // Recognized here so unknown-key warnings ignore lifecycle fields; strict
+  // schema and requiredness live in LifecycleMetadataSchema (lifecycle.ts).
+  id: z.unknown().optional(),
+  slug: z.unknown().optional(),
+  state: z.unknown().optional(),
+  depends_on: z.unknown().optional(),
 });
 
 export type ChangeMetadata = z.infer<typeof ChangeMetadataSchema>;

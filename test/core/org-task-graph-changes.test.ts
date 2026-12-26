@@ -22,7 +22,7 @@ async function makeRoot(): Promise<string> {
 async function makeOrgChange(root: string, name: string): Promise<void> {
   const dir = path.join(root, 'tspec', 'changes', name);
   await fs.mkdir(dir, { recursive: true });
-  await fs.writeFile(path.join(dir, '.openspec.yaml'), 'schema: spec-driven-org\n');
+  await fs.writeFile(path.join(dir, '.tspec.yaml'), 'schema: spec-driven-org\n');
   await fs.writeFile(path.join(dir, 'tasks.org'), [
     '#+TITLE: Tasks',
     '#+TSPEC_TASK_MODEL: workflow-v1',
@@ -82,12 +82,12 @@ describe('org task graph changes registry', () => {
     await makeOrgChange(root, 'a-valid');
     const markdown = path.join(root, 'tspec', 'changes', 'b-markdown');
     await fs.mkdir(markdown, { recursive: true });
-    await fs.writeFile(path.join(markdown, '.openspec.yaml'), 'schema: spec-driven\n');
+    await fs.writeFile(path.join(markdown, '.tspec.yaml'), 'schema: spec-driven\n');
     const missing = path.join(root, 'tspec', 'changes', 'c-missing');
     await fs.mkdir(missing, { recursive: true });
-    await fs.writeFile(path.join(missing, '.openspec.yaml'), 'schema: spec-driven-org\n');
+    await fs.writeFile(path.join(missing, '.tspec.yaml'), 'schema: spec-driven-org\n');
     await fs.mkdir(path.join(root, 'tspec', 'changes', 'd-broken'), { recursive: true });
-    await fs.writeFile(path.join(root, 'tspec', 'changes', 'd-broken', '.openspec.yaml'), 'schema: spec-driven-org\n');
+    await fs.writeFile(path.join(root, 'tspec', 'changes', 'd-broken', '.tspec.yaml'), 'schema: spec-driven-org\n');
     await fs.writeFile(path.join(root, 'tspec', 'changes', 'd-broken', 'tasks.org'), 'not a valid task model\n');
     const loadGraph = (changeDir: string, sourcePath: string) =>
       loadProjectedOrgTaskGraph({ changeDir, sourcePath, mode: 'readonly' });

@@ -109,7 +109,7 @@ describe('printInstructionsText envelope injection', () => {
   function renderProposal(changeName = 'evil-change'): string {
     const changeDir = path.join(tempDir, 'tspec', 'changes', changeName);
     fs.mkdirSync(changeDir, { recursive: true });
-    fs.writeFileSync(path.join(changeDir, '.openspec.yaml'), 'schema: evil\n');
+    fs.writeFileSync(path.join(changeDir, '.tspec.yaml'), 'schema: evil\n');
 
     const projectConfig = readProjectConfig(tempDir);
     const context = loadChangeContext(tempDir, changeName, undefined, { projectConfig });

@@ -431,7 +431,7 @@ it('returns a DOING leaf to TODO through task unstart with preview, force, and J
   const changeDir = path.join(root, 'tspec', 'changes', 'demo');
   await fs.mkdir(changeDir, { recursive: true });
   await fs.writeFile(path.join(root, 'tspec', 'config.yaml'), 'schema: spec-driven-org\n', 'utf-8');
-  await fs.writeFile(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven-org\n', 'utf-8');
+  await fs.writeFile(path.join(changeDir, '.tspec.yaml'), 'schema: spec-driven-org\n', 'utf-8');
   await fs.writeFile(
     path.join(changeDir, 'tasks.org'),
     [

@@ -515,7 +515,6 @@ describe('pi host adapter lifecycle and extension tools', () => {
       (await runCLI(['change', 'new', 'pi-change', '--clarified', '--json'], { cwd: projectDir, env: process.env })).stdout
     ) as { change: { path: string } };
     const changeDir = created.change.path;
-    fs.rmSync(path.join(changeDir, '.openspec.yaml'), { force: true });
     fs.writeFileSync(
       path.join(changeDir, '.tspec.yaml'),
       [
@@ -660,7 +659,7 @@ describe('pi host adapter lifecycle and extension tools', () => {
     const projectDir = path.join(tempDir, 'native-task-pi');
     const changeDir = path.join(projectDir, 'tspec', 'changes', 'native');
     fs.mkdirSync(changeDir, { recursive: true });
-    fs.writeFileSync(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven-org\n');
+    fs.writeFileSync(path.join(changeDir, '.tspec.yaml'), 'schema: spec-driven-org\n');
     const tasksPath = path.join(changeDir, 'tasks.org');
     const header = '#+TSPEC_TASK_MODEL: workflow-v1\n#+TODO: TODO DOING | DONE CANCELLED\n';
     const task = (id: string) =>
@@ -697,7 +696,7 @@ describe('pi host adapter lifecycle and extension tools', () => {
     const projectDir = path.join(tempDir, 'prompt-hints-pi');
     const changeDir = path.join(projectDir, 'tspec', 'changes', 'hints');
     fs.mkdirSync(changeDir, { recursive: true });
-    fs.writeFileSync(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven-org\n');
+    fs.writeFileSync(path.join(changeDir, '.tspec.yaml'), 'schema: spec-driven-org\n');
     fs.writeFileSync(
       path.join(changeDir, 'tasks.org'),
       [

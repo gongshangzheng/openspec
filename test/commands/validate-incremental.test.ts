@@ -76,7 +76,7 @@ describe('tspec change validate Model/Graph dual checkers and incremental cache'
     );
     await fs.mkdir(path.join(changeDir, 'specs', 'dual-cap'), { recursive: true });
     await fs.writeFile(
-      path.join(changeDir, '.openspec.yaml'),
+      path.join(changeDir, '.tspec.yaml'),
       'schema: spec-driven-org\n',
       'utf-8'
     );

@@ -13,7 +13,7 @@ import { hasAnyFileUnder } from './spec-discovery.js';
  * directory directly under `changes/` and nothing else (#1846).
  *
  * The list is deliberately short. Every entry is written by OpenSpec itself for
- * the default schema - `.openspec.yaml` by `tspec change new` for *every*
+ * the default schema - `.tspec.yaml` by `tspec change new` for *every*
  * schema. A custom schema whose root artifacts are named differently can still
  * be missed when the directory was created by hand rather than by the CLI; that
  * misses the diagnostic and behaves exactly as it did before, which is the safe
@@ -69,7 +69,7 @@ async function hasChangeRootMarker(dir: string): Promise<boolean> {
  *
  * The `specs/` signal is what keeps a custom schema safe. A schema may generate
  * every root artifact into a subdirectory (`generates: rfc/proposal.md`), and
- * such a change, created by hand so it has no `.openspec.yaml`, would otherwise
+ * such a change, created by hand so it has no `.tspec.yaml`, would otherwise
  * look exactly like a namespace folder wrapping a change called `rfc`. Its
  * delta specs still live under `specs/`, so it is recognised as the change it
  * is. `specs/**\/*.md` is fixed by the delta format itself, not by the schema.

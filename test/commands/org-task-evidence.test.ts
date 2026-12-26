@@ -382,7 +382,7 @@ describe('tspec task evidence, done, reopen, and ready CLI commands', () => {
   it('rejects non-Org changes', async () => {
     const mdDir = path.join(cwd, 'tspec', 'changes', 'md-change');
     await fs.mkdir(mdDir, { recursive: true });
-    await fs.writeFile(path.join(mdDir, '.openspec.yaml'), 'schema: spec-driven\n');
+    await fs.writeFile(path.join(mdDir, '.tspec.yaml'), 'schema: spec-driven\n');
     await fs.writeFile(path.join(mdDir, 'tasks.md'), '- [ ] MD task\n');
 
     const mdReady = await runCLI(['task', 'ready', '--change', 'md-change'], { cwd });
@@ -557,7 +557,7 @@ describe('org-task-evidence (workflow-v1 reopen)', () => {
     cwd = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-org-leaf-reopen-cmd-'));
     const changeDir = path.join(cwd, 'tspec', 'changes', 'leaf-reopen');
     await fs.mkdir(changeDir, { recursive: true });
-    await fs.writeFile(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven-org\n');
+    await fs.writeFile(path.join(changeDir, '.tspec.yaml'), 'schema: spec-driven-org\n');
     tasksFile = path.join(changeDir, 'tasks.org');
   });
 

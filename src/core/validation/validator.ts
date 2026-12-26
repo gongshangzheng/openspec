@@ -1709,7 +1709,7 @@ export class Validator {
           path: METADATA_FILENAME,
           message:
             error instanceof ChangeMetadataError
-              ? `review_contract is enabled but .openspec.yaml is invalid: ${error.message}`
+              ? `review_contract is enabled but .tspec.yaml is invalid: ${error.message}`
               : String(error),
         },
       ];

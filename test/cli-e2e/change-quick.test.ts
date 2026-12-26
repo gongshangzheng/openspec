@@ -108,7 +108,7 @@ describe('tspec change quick', () => {
     ]);
 
     const changeDir = path.join(project, 'tspec', 'changes', 'docs-fix');
-    const metadata = await fs.readFile(path.join(changeDir, '.openspec.yaml'), 'utf-8');
+    const metadata = await fs.readFile(path.join(changeDir, '.tspec.yaml'), 'utf-8');
     expect(metadata).toContain('quick: true');
     expect(metadata).toContain('skip_specs: true');
     const proposal = await fs.readFile(path.join(changeDir, 'proposal.org'), 'utf-8');
@@ -155,7 +155,7 @@ describe('tspec change quick', () => {
     ]);
 
     const changeDir = path.join(project, 'tspec', 'changes', 'small-fix');
-    const metadata = await fs.readFile(path.join(changeDir, '.openspec.yaml'), 'utf-8');
+    const metadata = await fs.readFile(path.join(changeDir, '.tspec.yaml'), 'utf-8');
     expect(metadata).toContain('quick: true');
     expect(metadata).not.toContain('skip_specs');
     const specSkeleton = await fs.readFile(path.join(changeDir, 'specs', 'demo', 'spec.org'), 'utf-8');

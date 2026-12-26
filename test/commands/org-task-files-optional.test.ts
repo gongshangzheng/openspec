@@ -43,7 +43,7 @@ beforeEach(async () => {
   changeDir = path.join(cwd, 'tspec', 'changes', 'demo');
   const deltaDir = path.join(changeDir, 'specs', 'alpha');
   await fs.mkdir(deltaDir, { recursive: true });
-  await fs.writeFile(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven-org\n');
+  await fs.writeFile(path.join(changeDir, '.tspec.yaml'), 'schema: spec-driven-org\n');
   await fs.writeFile(path.join(deltaDir, 'spec.org'), validDeltaOrg + '\n');
   await fs.writeFile(path.join(changeDir, 'tasks.org'), tasksSource());
 });

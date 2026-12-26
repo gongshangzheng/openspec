@@ -9,7 +9,7 @@ it('reads the graph-demo runnable snapshot from the tspec planning root', async 
   try {
     const dir = path.join(cwd, 'tspec', 'changes', 'graph-demo');
     await fs.mkdir(dir, { recursive: true });
-    await fs.writeFile(path.join(dir, '.openspec.yaml'), 'schema: spec-driven-org\n');
+    await fs.writeFile(path.join(dir, '.tspec.yaml'), 'schema: spec-driven-org\n');
     await fs.writeFile(path.join(dir, 'tasks.org'), [
       '#+TSPEC_TASK_MODEL: workflow-v1',
       '* TODO Ready', ':PROPERTIES:', ':ID: ready', ':HANDLE: ready', ':END:',
@@ -26,7 +26,7 @@ it('reads the graph-demo runnable snapshot from the tspec planning root', async 
     expect(text.exitCode, text.stderr).toBe(0);
     expect(text.stdout).toContain('- TODO Ready (ready');
     expect(text.stdout).not.toContain('undefined');
-    expect((await fs.readdir(dir)).sort()).toEqual(['.openspec.yaml', 'tasks.org']);
+    expect((await fs.readdir(dir)).sort()).toEqual(['.tspec.yaml', 'tasks.org']);
   } finally {
     await fs.rm(cwd, { recursive: true, force: true });
   }

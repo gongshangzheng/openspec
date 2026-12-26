@@ -39,7 +39,7 @@ describe('ListCommand', () => {
     for (const name of ['org-change', 'org-empty', 'markdown-change']) {
       const dir = path.join(changes, name);
       await fs.mkdir(dir, { recursive: true });
-      await fs.writeFile(path.join(dir, '.openspec.yaml'), `schema: ${name.startsWith('org-') ? 'spec-driven-org' : 'spec-driven'}\n`);
+      await fs.writeFile(path.join(dir, '.tspec.yaml'), `schema: ${name.startsWith('org-') ? 'spec-driven-org' : 'spec-driven'}\n`);
       await fs.writeFile(path.join(dir, 'tasks.md'), '- [x] Markdown task\n');
     }
     const orgText = [
@@ -306,7 +306,7 @@ describe('ListCommand', () => {
         ''
       ].join('\n'));
       const changeDir = await writeChange('archive/custom-change', '- [x] Wrong tasks file\n');
-      await fs.writeFile(path.join(changeDir, '.openspec.yaml'), 'schema: custom-tasks\n');
+      await fs.writeFile(path.join(changeDir, '.tspec.yaml'), 'schema: custom-tasks\n');
       await fs.mkdir(path.join(changeDir, 'backend'));
       await fs.writeFile(path.join(changeDir, 'backend', 'checklist.md'), '- [x] Parent\n  - [ ] Child\n');
       await fs.mkdir(path.join(changeDir, 'frontend'));
@@ -722,7 +722,7 @@ Regular text that should be ignored
       await fs.mkdir(validDir, { recursive: true });
       await fs.mkdir(legacyDir, { recursive: true });
 
-      await fs.writeFile(path.join(validDir, '.openspec.yaml'), 'schema: spec-driven-org\n');
+      await fs.writeFile(path.join(validDir, '.tspec.yaml'), 'schema: spec-driven-org\n');
       await fs.writeFile(
         path.join(validDir, 'tasks.org'),
         [
@@ -753,7 +753,7 @@ Regular text that should be ignored
         ].join('\n')
       );
 
-      await fs.writeFile(path.join(legacyDir, '.openspec.yaml'), 'schema: spec-driven-org\n');
+      await fs.writeFile(path.join(legacyDir, '.tspec.yaml'), 'schema: spec-driven-org\n');
       await fs.writeFile(
         path.join(legacyDir, 'tasks.org'),
         '* TODO Old format without task model directive\n'
@@ -828,7 +828,7 @@ Regular text that should be ignored
       for (const entry of entries) {
         const dir = path.join(changesDir, entry.name);
         await fs.mkdir(dir, { recursive: true });
-        const metaPath = path.join(dir, '.openspec.yaml');
+        const metaPath = path.join(dir, '.tspec.yaml');
         await fs.writeFile(metaPath, entry.meta, 'utf-8');
         await fs.utimes(metaPath, entry.mtime, entry.mtime);
         await fs.utimes(dir, entry.mtime, entry.mtime);
@@ -869,8 +869,8 @@ Regular text that should be ignored
       const badDir = path.join(changesDir, 'bad-priority');
       await fs.mkdir(goodDir, { recursive: true });
       await fs.mkdir(badDir, { recursive: true });
-      await fs.writeFile(path.join(goodDir, '.openspec.yaml'), 'schema: spec-driven\npriority: high\n', 'utf-8');
-      await fs.writeFile(path.join(badDir, '.openspec.yaml'), 'schema: spec-driven\npriority: urgent\n', 'utf-8');
+      await fs.writeFile(path.join(goodDir, '.tspec.yaml'), 'schema: spec-driven\npriority: high\n', 'utf-8');
+      await fs.writeFile(path.join(badDir, '.tspec.yaml'), 'schema: spec-driven\npriority: urgent\n', 'utf-8');
 
       const defaultRes = await runCLI(['change', 'list', '--sort', 'name', '--json'], { cwd: tempDir });
       expect(defaultRes.exitCode, defaultRes.stdout + defaultRes.stderr).toBe(0);
@@ -881,7 +881,7 @@ Regular text that should be ignored
 
       const failed = await runCLI(['change', 'list', '--sort', 'priority', '--json'], { cwd: tempDir });
       expect(failed.exitCode).not.toBe(0);
-      expect(failed.stdout + failed.stderr).toMatch(/bad-priority.*\.openspec\.yaml.*high, normal, low/);
+      expect(failed.stdout + failed.stderr).toMatch(/bad-priority.*\.tspec\.yaml.*high, normal, low/);
       expect(failed.stdout).not.toContain('"name": "good"');
     });
   });

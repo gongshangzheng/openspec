@@ -405,7 +405,7 @@ describe('tspec doctor --change task model diagnostics', () => {
   ): { changeDir: string; tasksPath: string; content: string } {
     const changeDir = path.join(root, 'tspec', 'changes', name);
     fs.mkdirSync(changeDir, { recursive: true });
-    fs.writeFileSync(path.join(changeDir, '.openspec.yaml'), metadata);
+    fs.writeFileSync(path.join(changeDir, '.tspec.yaml'), metadata);
     const content = [
       '#+TITLE: Tasks',
       `#+OPENSPEC_TASK_MODEL: ${declaredValue}`,
@@ -442,7 +442,7 @@ describe('tspec doctor --change task model diagnostics', () => {
           path: posixTasksPath,
           line: 2,
           declaredValue: 'workflow-v1',
-          fix: 'Replace #+OPENSPEC_TASK_MODEL with #+TSPEC_TASK_MODEL: workflow-v1, and set or keep task_model: workflow-v1 in .openspec.yaml.',
+          fix: 'Replace #+OPENSPEC_TASK_MODEL with #+TSPEC_TASK_MODEL: workflow-v1, and set or keep task_model: workflow-v1 in .tspec.yaml.',
         },
       ],
     });
@@ -452,7 +452,7 @@ describe('tspec doctor --change task model diagnostics', () => {
     expect(human.stdout).toContain(
       `${posixTasksPath}:2: legacy #+OPENSPEC_TASK_MODEL directive declares 'workflow-v1'`
     );
-    expect(human.stdout).toContain('Fix: Replace #+OPENSPEC_TASK_MODEL with #+TSPEC_TASK_MODEL: workflow-v1, and set or keep task_model: workflow-v1 in .openspec.yaml.');
+    expect(human.stdout).toContain('Fix: Replace #+OPENSPEC_TASK_MODEL with #+TSPEC_TASK_MODEL: workflow-v1, and set or keep task_model: workflow-v1 in .tspec.yaml.');
     expect(fs.readFileSync(tasksPath, 'utf-8')).toBe(content);
   });
 
@@ -469,7 +469,7 @@ describe('tspec doctor --change task model diagnostics', () => {
     expect(diagnostic.declaredValue).toBe('workflow-v1');
     expect(diagnostic.fix).toContain('#+TSPEC_TASK_MODEL: workflow-v1');
     expect(diagnostic.fix).toContain('task_model: workflow-v1');
-    expect(diagnostic.fix).toContain('.openspec.yaml');
+    expect(diagnostic.fix).toContain('.tspec.yaml');
     expect(fs.readFileSync(tasksPath, 'utf-8')).toBe(content);
   });
 
@@ -516,7 +516,7 @@ describe('tspec doctor --change task model diagnostics', () => {
   it('reports a missing Org task file instead of accepting the Change silently', async () => {
     const changeDir = path.join(root, 'tspec', 'changes', 'missing-tasks');
     fs.mkdirSync(changeDir, { recursive: true });
-    fs.writeFileSync(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven-org\n');
+    fs.writeFileSync(path.join(changeDir, '.tspec.yaml'), 'schema: spec-driven-org\n');
 
     const json = await runCLI(['doctor', '--change', 'missing-tasks', '--json'], { cwd: root });
     expect(json.exitCode, json.stderr).toBe(1);
@@ -539,7 +539,7 @@ describe('tspec doctor --change task model diagnostics', () => {
   it('reports no diagnostic for a current TSPEC_TASK_MODEL declaration', async () => {
     const changeDir = path.join(root, 'tspec', 'changes', 'current-model');
     fs.mkdirSync(changeDir, { recursive: true });
-    fs.writeFileSync(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven-org\n');
+    fs.writeFileSync(path.join(changeDir, '.tspec.yaml'), 'schema: spec-driven-org\n');
     fs.writeFileSync(
       path.join(changeDir, 'tasks.org'),
       '#+TSPEC_TASK_MODEL: workflow-v1\n#+TODO: TODO DOING | DONE CANCELLED\n'

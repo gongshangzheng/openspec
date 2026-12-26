@@ -171,8 +171,8 @@ export interface ResearchInstructions {
  * the same do-not-create signal as the text output.
  */
 export const SKIP_SPECS_INSTRUCTIONS_WARNING =
-  'This change declares skip_specs: true in .openspec.yaml (no spec-level behavior changes), so this artifact is skipped.\n' +
-  'Do not create spec files - they will conflict with that marker. If requirements now change, remove skip_specs from .openspec.yaml and rerun this command.';
+  'This change declares skip_specs: true in .tspec.yaml (no spec-level behavior changes), so this artifact is skipped.\n' +
+  'Do not create spec files - they will conflict with that marker. If requirements now change, remove skip_specs from .tspec.yaml and rerun this command.';
 
 /**
  * Dependency information including path and description.
@@ -313,7 +313,7 @@ export function loadTemplate(
  *
  * Schema resolution order:
  * 1. Explicit schemaName parameter (if provided)
- * 2. Schema from .openspec.yaml metadata (if exists in change directory)
+ * 2. Schema from .tspec.yaml metadata (if exists in change directory)
  * 3. Default from `getDefaultSchema()` (`'spec-driven-org'` unless overridden)
  *
  * @param projectRoot - Project root directory

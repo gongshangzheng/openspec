@@ -87,7 +87,7 @@ async function createFixture(options: {
   }
   const changeDir = path.join(root, 'tspec', 'changes', 'audio-project');
   fs.mkdirSync(changeDir, { recursive: true });
-  fs.writeFileSync(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven-org\n', 'utf-8');
+  fs.writeFileSync(path.join(changeDir, '.tspec.yaml'), 'schema: spec-driven-org\n', 'utf-8');
   fs.writeFileSync(
     path.join(changeDir, 'proposal.org'),
     '#+TITLE: Proposal\n\n* Why\nAudio planning.\n\n* What Changes\nDescribe the audio change.\n',

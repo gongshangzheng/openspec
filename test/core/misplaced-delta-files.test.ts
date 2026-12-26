@@ -315,7 +315,7 @@ describe('instructions apply with an unread delta file', () => {
   beforeEach(async () => {
     tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-unread-apply-'));
     changeDir = path.join(tempDir, 'tspec', 'changes', 'my-change');
-    await write(changeDir, ['.openspec.yaml'], 'schema: spec-driven\n');
+    await write(changeDir, ['.tspec.yaml'], 'schema: spec-driven\n');
     await write(changeDir, ['proposal.md'], '## Why\nx\n');
     await write(changeDir, ['tasks.md'], '## 1. Implementation\n- [x] 1.1 Write the code\n');
   });

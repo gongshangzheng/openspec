@@ -82,7 +82,7 @@ describe('getTaskProgressForChange (#1202 tracked-tasks resolution)', () => {
     const changeDir = path.join(changesDir, name);
     await fs.mkdir(changeDir, { recursive: true });
     if (schema) {
-      await fs.writeFile(path.join(changeDir, '.openspec.yaml'), `schema: ${schema}\n`, 'utf-8');
+      await fs.writeFile(path.join(changeDir, '.tspec.yaml'), `schema: ${schema}\n`, 'utf-8');
     }
     for (const [rel, content] of Object.entries(files)) {
       const full = path.join(changeDir, rel);
@@ -197,7 +197,7 @@ describe('getTaskProgressForChange (#1202 tracked-tasks resolution)', () => {
   });
 
   it('counts a single top-level tasks.md unchanged under the default schema', async () => {
-    // No project-local schema, no .openspec.yaml -> default spec-driven (tracks tasks.md).
+    // No project-local schema, no .tspec.yaml -> default spec-driven (tracks tasks.md).
     await writeChange('plain', { 'tasks.md': '- [x] a\n- [x] b\n- [ ] c\n' }, '');
 
     const progress = await getTaskProgressForChange(changesDir, 'plain', projectRoot);
@@ -652,7 +652,7 @@ it('counts leaf execution progress in readOrgTaskProgress and getListedTaskProgr
     const changesDir = path.join(projectRoot, 'tspec', 'changes');
     const changeDir = path.join(changesDir, 'leaf-progress');
     await fs.mkdir(changeDir, { recursive: true });
-    await fs.writeFile(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven-org\n', 'utf-8');
+    await fs.writeFile(path.join(changeDir, '.tspec.yaml'), 'schema: spec-driven-org\n', 'utf-8');
     const sha = 'a'.repeat(64);
     await fs.writeFile(
       path.join(changeDir, 'tasks.org'),
@@ -733,10 +733,10 @@ it('isolates invalid and legacy Org tasks in getListedTaskProgress while readOrg
     await fs.mkdir(legacyDir, { recursive: true });
     await fs.mkdir(brokenDir, { recursive: true });
 
-    await fs.writeFile(path.join(legacyDir, '.openspec.yaml'), 'schema: spec-driven-org\n', 'utf-8');
+    await fs.writeFile(path.join(legacyDir, '.tspec.yaml'), 'schema: spec-driven-org\n', 'utf-8');
     await fs.writeFile(path.join(legacyDir, 'tasks.org'), '* TODO Legacy heading\n', 'utf-8');
 
-    await fs.writeFile(path.join(brokenDir, '.openspec.yaml'), 'schema: spec-driven-org\n', 'utf-8');
+    await fs.writeFile(path.join(brokenDir, '.tspec.yaml'), 'schema: spec-driven-org\n', 'utf-8');
     await fs.writeFile(
       path.join(brokenDir, 'tasks.org'),
       '#+TSPEC_TASK_MODEL: workflow-v1\n* TODO Broken task\n',

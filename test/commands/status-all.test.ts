@@ -167,7 +167,7 @@ describe('status --all', () => {
     const brokenDir = await createTestChange('broken-change');
     // An unknown schema in the metadata makes loadChangeContext throw
     await fs.writeFile(
-      path.join(brokenDir, '.openspec.yaml'),
+      path.join(brokenDir, '.tspec.yaml'),
       'schema: no-such-schema\n'
     );
 
@@ -224,7 +224,7 @@ describe('status --all', () => {
   it('prints no next-step line for a change that failed to load', async () => {
     await createTestChange('good-change', ['design']);
     const brokenDir = await createTestChange('broken-change');
-    await fs.writeFile(path.join(brokenDir, '.openspec.yaml'), 'schema: does-not-exist\n');
+    await fs.writeFile(path.join(brokenDir, '.tspec.yaml'), 'schema: does-not-exist\n');
 
     const result = await runCLI(['status', '--all'], { cwd: tempDir });
 
@@ -239,7 +239,7 @@ describe('status --all', () => {
     await createTestChange('good-change', ['design']);
     const brokenDir = await createTestChange('broken-change');
     await fs.writeFile(
-      path.join(brokenDir, '.openspec.yaml'),
+      path.join(brokenDir, '.tspec.yaml'),
       'schema: no-such-schema\n'
     );
 
@@ -368,7 +368,7 @@ describe('status --all', () => {
       await createTestChange('good-change');
       const brokenDir = await createTestChange('broken-change');
       await fs.writeFile(
-        path.join(brokenDir, '.openspec.yaml'),
+        path.join(brokenDir, '.tspec.yaml'),
         'schema: no-such-schema\n'
       );
 
@@ -394,14 +394,14 @@ describe('status --all', () => {
       await fs.mkdir(validDir, { recursive: true });
       await fs.mkdir(legacyDir, { recursive: true });
 
-      await fs.writeFile(path.join(validDir, '.openspec.yaml'), 'schema: spec-driven-org\n');
+      await fs.writeFile(path.join(validDir, '.tspec.yaml'), 'schema: spec-driven-org\n');
       await fs.writeFile(path.join(validDir, 'proposal.org'), '#+TITLE: Valid Proposal\n');
       await fs.writeFile(
         path.join(validDir, 'tasks.org'),
         '#+OPENSPEC_TASK_MODEL: workflow-v1\n* TODO Task 1\n:PROPERTIES:\n:ID: 1.1\n:END:\n'
       );
 
-      await fs.writeFile(path.join(legacyDir, '.openspec.yaml'), 'schema: spec-driven-org\n');
+      await fs.writeFile(path.join(legacyDir, '.tspec.yaml'), 'schema: spec-driven-org\n');
       await fs.writeFile(path.join(legacyDir, 'proposal.org'), '#+TITLE: Legacy Proposal\n');
       await fs.writeFile(path.join(legacyDir, 'tasks.org'), '* TODO Missing task model\n');
 

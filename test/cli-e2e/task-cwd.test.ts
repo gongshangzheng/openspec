@@ -16,7 +16,6 @@ it('selects task roots using -C and --cwd without touching the calling root', as
       expect(init.exitCode, init.stderr).toBe(0);
       const create = await runCLI(['change', 'new', 'example', '--clarified', '--schema', 'spec-driven-org', '--json'], { cwd: root, env });
       expect(create.exitCode, create.stdout + create.stderr).toBe(0);
-      await fs.rm(path.join(root, 'tspec', 'changes', 'example', '.openspec.yaml'));
       await fs.writeFile(path.join(root, 'tspec', 'changes', 'example', '.tspec.yaml'),
         'schema: spec-driven-org\nid: 00000000-0000-4000-8000-000000000001\nslug: example\nstate: active\ncreated: 2026-01-01\n');
       await fs.writeFile(path.join(root, 'tspec', 'changes', 'example', 'tasks.org'),

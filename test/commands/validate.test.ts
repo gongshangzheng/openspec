@@ -78,7 +78,7 @@ describe('change/spec validate commands', () => {
     await fs.mkdir(strayDir, { recursive: true });
     await fs.writeFile(path.join(strayDir, 'spec.md'), '# headerless notes\n', 'utf-8');
     await fs.writeFile(
-      path.join(chDir, '.openspec.yaml'),
+      path.join(chDir, '.tspec.yaml'),
       'schema: spec-driven\nskip_specs: true\n',
       'utf-8'
     );
@@ -96,12 +96,12 @@ describe('change/spec validate commands', () => {
     await fs.mkdir(chDir, { recursive: true });
     // skip_specs without the required schema field, and nothing under specs/:
     // "delete the files" would describe files that don't exist.
-    await fs.writeFile(path.join(chDir, '.openspec.yaml'), 'skip_specs: true\n', 'utf-8');
+    await fs.writeFile(path.join(chDir, '.tspec.yaml'), 'skip_specs: true\n', 'utf-8');
 
     const result = await runCLI(['change', 'validate', 'marked-invalid'], { cwd: testDir });
     expect(result.exitCode).toBe(1);
     expect(result.stderr).toContain(
-      'ERROR .openspec.yaml: skip_specs is set but .openspec.yaml is not valid change metadata, so the marker is not honored.'
+      'ERROR .tspec.yaml: skip_specs is set but .tspec.yaml is not valid change metadata, so the marker is not honored.'
     );
     expect(result.stderr).toContain('Fix: run change validation with --report findings for every file and line.');
     expect(result.stderr).not.toContain('delete the files under specs/');
@@ -213,7 +213,7 @@ describe('change/spec validate commands', () => {
     const changeDir = path.join(changesDir, 'scaffolded');
     const deltaDir = path.join(changeDir, 'specs', 'alpha');
     await fs.mkdir(deltaDir, { recursive: true });
-    await fs.writeFile(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven\n', 'utf-8');
+    await fs.writeFile(path.join(changeDir, '.tspec.yaml'), 'schema: spec-driven\n', 'utf-8');
     await fs.writeFile(path.join(deltaDir, 'spec.md'), validDelta, 'utf-8');
 
     const result = await runCLI(['change', 'validate', 'scaffolded'], { cwd: testDir });
@@ -225,7 +225,7 @@ describe('change/spec validate commands', () => {
     // Resolves by directory existence, then fails validation (no deltas).
     const changeDir = path.join(changesDir, 'scaffolded-empty');
     await fs.mkdir(changeDir, { recursive: true });
-    await fs.writeFile(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven\n', 'utf-8');
+    await fs.writeFile(path.join(changeDir, '.tspec.yaml'), 'schema: spec-driven\n', 'utf-8');
 
     const result = await runCLI(['change', 'validate', 'scaffolded-empty'], { cwd: testDir });
     expect(result.stderr).not.toContain('Unknown item');
@@ -238,7 +238,7 @@ describe('change/spec validate commands', () => {
     const deltaDir = path.join(isoChanges, 'only', 'specs', 'alpha');
     await fs.mkdir(deltaDir, { recursive: true });
     try {
-      await fs.writeFile(path.join(isoChanges, 'only', '.openspec.yaml'), 'schema: spec-driven\n', 'utf-8');
+      await fs.writeFile(path.join(isoChanges, 'only', '.tspec.yaml'), 'schema: spec-driven\n', 'utf-8');
       await fs.writeFile(path.join(deltaDir, 'spec.md'), validDelta, 'utf-8');
 
       const result = await runCLI(['change', 'validate', '--all'], { cwd: isoRoot });
@@ -268,7 +268,7 @@ describe('change/spec validate commands', () => {
     const changeDir = path.join(changesDir, changeId);
     const deltaDir = path.join(changeDir, 'specs', 'alpha');
     await fs.mkdir(deltaDir, { recursive: true });
-    await fs.writeFile(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven-org\n', 'utf-8');
+    await fs.writeFile(path.join(changeDir, '.tspec.yaml'), 'schema: spec-driven-org\n', 'utf-8');
     await fs.writeFile(path.join(deltaDir, 'spec.org'), validDeltaOrg, 'utf-8');
     await fs.writeFile(
       path.join(changeDir, 'tasks.org'),
@@ -309,7 +309,7 @@ describe('change/spec validate commands', () => {
     const changeDir = path.join(changesDir, changeId);
     const deltaDir = path.join(changeDir, 'specs', 'alpha');
     await fs.mkdir(deltaDir, { recursive: true });
-    await fs.writeFile(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven-org\n', 'utf-8');
+    await fs.writeFile(path.join(changeDir, '.tspec.yaml'), 'schema: spec-driven-org\n', 'utf-8');
     await fs.writeFile(path.join(deltaDir, 'spec.org'), validDeltaOrg, 'utf-8');
     await fs.writeFile(
       path.join(changeDir, 'tasks.org'),
@@ -398,11 +398,11 @@ describe('validate --json issue scope', () => {
     await writeFileIn(path.join(scopeRoot, 'tspec', 'config.yaml'), 'schema: spec-driven\n');
     await writeFileIn(path.join(scopeSpecsDir, 'beta', 'spec.md'), warnedSpec);
     // A valid Org change carrying a WARNING (unknown :DRIVER:, relative path).
-    await writeFileIn(path.join(scopeChangesDir, 'warned', '.openspec.yaml'), 'schema: spec-driven-org\n');
+    await writeFileIn(path.join(scopeChangesDir, 'warned', '.tspec.yaml'), 'schema: spec-driven-org\n');
     await writeFileIn(path.join(scopeChangesDir, 'warned', 'specs', 'beta', 'spec.org'), warnedChangeDelta);
     await writeFileIn(path.join(scopeChangesDir, 'warned', 'tasks.org'), tasksWithDriver('ocra'));
     // A change with no deltas: an ERROR owned by the change itself.
-    await writeFileIn(path.join(scopeChangesDir, 'broken', '.openspec.yaml'), 'schema: spec-driven\n');
+    await writeFileIn(path.join(scopeChangesDir, 'broken', '.tspec.yaml'), 'schema: spec-driven\n');
   });
 
   afterEach(async () => {

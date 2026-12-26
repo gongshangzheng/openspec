@@ -235,10 +235,10 @@ describe('workflow-v1 task model parsing and dispatch', () => {
         'tasks.org',
         {
           expectedTaskModel: 'workflow-v1',
-          expectedTaskModelSource: { path: '.openspec.yaml', line: 3 },
+          expectedTaskModelSource: { path: '.tspec.yaml', line: 3 },
         }
       )
-    ).toThrow(/tasks\.org:1: missing #\+TSPEC_TASK_MODEL: workflow-v1 declaration \(metadata \.openspec\.yaml:3 declares task_model: workflow-v1\)/);
+    ).toThrow(/tasks\.org:1: missing #\+TSPEC_TASK_MODEL: workflow-v1 declaration \(metadata \.tspec\.yaml:3 declares task_model: workflow-v1\)/);
   });
 
   it('rejects the legacy OPENSPEC task model directive with migration guidance', () => {

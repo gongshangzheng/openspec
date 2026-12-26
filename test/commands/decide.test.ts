@@ -45,7 +45,7 @@ describe('tspec decide and unified single-line next hints', () => {
     fs.mkdirSync(path.join(tempDir, 'tspec', 'changes', 'demo-change'), { recursive: true });
     fs.writeFileSync(path.join(tempDir, 'tspec', 'config.yaml'), 'schema: spec-driven-org\n');
     changeDir = path.join(tempDir, 'tspec', 'changes', 'demo-change');
-    fs.writeFileSync(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven-org\n');
+    fs.writeFileSync(path.join(changeDir, '.tspec.yaml'), 'schema: spec-driven-org\n');
   });
 
   afterEach(() => {

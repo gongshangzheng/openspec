@@ -6,6 +6,7 @@ import {
   ChangeMetadataSchema,
   type ChangeMetadata,
 } from '../core/change-metadata/index.js';
+import { LIFECYCLE_METADATA_FILENAME } from '../core/change-metadata/lifecycle.js';
 import { listSchemas, resolveSchema } from '../core/artifact-graph/resolver.js';
 import { readProjectConfig, type ProjectConfig } from '../core/project-config.js';
 import { getDefaultSchema } from '../core/global-config.js';
@@ -16,13 +17,13 @@ import {
   type OrgTaskPriority,
 } from '../core/parsers/org-task-priority.js';
 
-export const METADATA_FILENAME = '.openspec.yaml';
+export const METADATA_FILENAME = LIFECYCLE_METADATA_FILENAME;
 
 export { CHANGE_METADATA_KNOWN_KEYS };
 
 /**
  * Extension keys: a top-level key starting with a lowercase `x-` belongs to a
- * tool or team that reads `.openspec.yaml` alongside torcho-spec (a tracker
+ * tool or team that reads `.tspec.yaml` alongside torcho-spec (a tracker
  * id, an owner). torcho-spec ignores it and does not report it as unknown. As
  * with OpenAPI's `x-` extensions, the name after the prefix may use any case
  * or spelling, but must be non-empty and free of whitespace, so `x-`, `x- foo`
@@ -35,7 +36,7 @@ export function isExtensionMetadataKey(key: string): boolean {
 }
 
 /**
- * Unknown top-level keys on a parsed .openspec.yaml object. Extra keys are
+ * Unknown top-level keys on a parsed .tspec.yaml object. Extra keys are
  * stripped by ChangeMetadataSchema rather than rejected, so callers that want
  * to tell the author a key did nothing have to look at the raw object.
  * Extension keys (`x-*`) are not unknown: they are deliberately someone else's.
@@ -135,7 +136,7 @@ export function validateSchemaName(
 }
 
 /**
- * Writes change metadata to .openspec.yaml in the change directory.
+ * Writes change metadata to .tspec.yaml in the change directory.
  *
  * Meant for a new file only (`createChange` refuses an existing change
  * directory). `ChangeMetadataSchema` strips unknown keys, including `x-`
@@ -181,7 +182,7 @@ export function writeChangeMetadata(
 }
 
 /**
- * Reads change metadata from .openspec.yaml in the change directory.
+ * Reads change metadata from .tspec.yaml in the change directory.
  *
  * @param changeDir - The path to the change directory
  * @param projectRoot - Optional project root for project-local schema resolution
@@ -254,7 +255,7 @@ export interface ResolveSchemaForChangeOptions {
  *
  * Resolution order:
  * 1. Explicit schema (if provided)
- * 2. Schema from .openspec.yaml metadata (if exists)
+ * 2. Schema from .tspec.yaml metadata (if exists)
  * 3. Schema from tspec/config.yaml (if exists)
  * 4. Global `defaultSchema` (if configured), or `BUILTIN_DEFAULT_SCHEMA` (`'spec-driven-org'`)
  *

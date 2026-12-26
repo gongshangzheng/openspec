@@ -145,7 +145,7 @@ describe('packaged built-in Instruction pages', () => {
     const cliEntry = path.join(packageDirectory, 'dist', 'cli', 'index.js');
     const changeDirectory = path.join(projectDirectory, 'tspec', 'changes', 'detail-probe');
     await fs.mkdir(changeDirectory, { recursive: true });
-    await fs.writeFile(path.join(changeDirectory, '.openspec.yaml'), 'schema: spec-driven\n');
+    await fs.writeFile(path.join(changeDirectory, '.tspec.yaml'), 'schema: spec-driven\n');
     await fs.writeFile(
       path.join(changeDirectory, 'proposal.md'),
       '## Why\nProbe why.\n\n## What Changes\n- **demo:** One change\n'

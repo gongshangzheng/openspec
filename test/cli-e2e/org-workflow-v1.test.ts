@@ -20,7 +20,7 @@ function writeChange(name: string, bodyLines: readonly string[]): { changeDir: s
   const changeDir = path.join(root, 'tspec', 'changes', name);
   fs.mkdirSync(changeDir, { recursive: true });
   fs.writeFileSync(
-    path.join(changeDir, '.openspec.yaml'),
+    path.join(changeDir, '.tspec.yaml'),
     'schema: spec-driven-org\nskip_specs: true\ntask_model: workflow-v1\n',
     'utf-8'
   );

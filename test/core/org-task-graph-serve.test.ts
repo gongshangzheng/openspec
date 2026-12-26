@@ -24,7 +24,7 @@ async function makeRoot(): Promise<string> {
   const changeDir = path.join(root, 'tspec', 'changes', 'sample-change');
   await fs.mkdir(changeDir, { recursive: true });
   await fs.writeFile(path.join(root, 'tspec', 'config.yaml'), 'schema: spec-driven-org\n');
-  await fs.writeFile(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven-org\n');
+  await fs.writeFile(path.join(changeDir, '.tspec.yaml'), 'schema: spec-driven-org\n');
   await fs.writeFile(path.join(changeDir, 'tasks.org'), [
     '#+TITLE: Tasks',
     '#+TSPEC_TASK_MODEL: workflow-v1',

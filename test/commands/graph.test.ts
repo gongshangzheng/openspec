@@ -16,7 +16,7 @@ describe('graph serve CLI', () => {
     cwd = realpathSync(await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-graph-cli-')));
     const changeDir = path.join(cwd, 'tspec', 'changes', 'graph-demo');
     await fs.mkdir(changeDir, { recursive: true });
-    await fs.writeFile(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven-org\n');
+    await fs.writeFile(path.join(changeDir, '.tspec.yaml'), 'schema: spec-driven-org\n');
     await fs.writeFile(path.join(changeDir, 'tasks.org'), [
       '#+TSPEC_TASK_MODEL: workflow-v1', '#+TODO: TODO DOING | DONE CANCELLED',
       '* TODO Example', ':PROPERTIES:', ':ID: example', ':END:', '',
@@ -202,7 +202,7 @@ describe('graph serve CLI', () => {
   it('preselects only the unique registered change containing cwd', async () => {
     const anotherChange = path.join(cwd, 'tspec', 'changes', 'another-change');
     await fs.mkdir(anotherChange, { recursive: true });
-    await fs.writeFile(path.join(anotherChange, '.openspec.yaml'), 'schema: spec-driven-org\n');
+    await fs.writeFile(path.join(anotherChange, '.tspec.yaml'), 'schema: spec-driven-org\n');
     await fs.writeFile(path.join(anotherChange, 'tasks.org'), [
       '#+TSPEC_TASK_MODEL: workflow-v1', '#+TODO: TODO DOING | DONE CANCELLED',
       '* TODO Another', ':PROPERTIES:', ':ID: another', ':END:', '',
@@ -236,7 +236,7 @@ describe('graph serve CLI', () => {
   it('applies depth and node limits to initial, switched, and refreshed live snapshots', async () => {
     const second = path.join(cwd, 'tspec', 'changes', 'other');
     await fs.mkdir(second, { recursive: true });
-    await fs.writeFile(path.join(second, '.openspec.yaml'), 'schema: spec-driven-org\n');
+    await fs.writeFile(path.join(second, '.tspec.yaml'), 'schema: spec-driven-org\n');
     await fs.writeFile(path.join(second, 'tasks.org'), [
       '#+TSPEC_TASK_MODEL: workflow-v1', '#+TODO: TODO DOING | DONE CANCELLED',
       '* TODO Other', ':PROPERTIES:', ':ID: other', ':END:', '',

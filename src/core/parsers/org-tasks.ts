@@ -724,7 +724,7 @@ function parseOrgTaskModel(
     );
   }
   if (expected !== undefined && declaration.value !== expected) {
-    const metadataPath = expectedSource?.path ?? '.openspec.yaml';
+    const metadataPath = expectedSource?.path ?? '.tspec.yaml';
     const locationSuffix = expectedLocation ? ` at ${expectedLocation}` : '';
     throw new OrgTaskParseError(
       sourcePath,

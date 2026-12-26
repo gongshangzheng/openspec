@@ -118,7 +118,7 @@ describe('CLI E2E: archive-native-org-workflow lifecycle', () => {
     expect(created.exitCode, created.stdout + created.stderr).toBe(0);
     const changeDir = JSON.parse(created.stdout).change.path as string;
 
-    const meta = await fs.readFile(path.join(changeDir, '.openspec.yaml'), 'utf-8');
+    const meta = await fs.readFile(path.join(changeDir, '.tspec.yaml'), 'utf-8');
     expect(meta).toContain('schema: custom-org');
 
     await fs.writeFile(
@@ -527,7 +527,7 @@ describe('CLI E2E: archive-native-org-workflow lifecycle', () => {
       (await runCLI(['change', 'new', 'retire-legacy', '--clarified', '--json'], { cwd: projectDir, env })).stdout
     ).change.path as string;
     await fs.writeFile(
-      path.join(retireDir, '.openspec.yaml'),
+      path.join(retireDir, '.tspec.yaml'),
       'schema: spec-driven-org\nretire_capabilities: true\n',
       'utf-8'
     );
@@ -597,7 +597,7 @@ describe('CLI E2E: archive-native-org-workflow lifecycle', () => {
     const changeDir = path.join(openSpecDir, 'changes', 'cancel-gate');
     await fs.mkdir(changeDir, { recursive: true });
     await fs.writeFile(path.join(openSpecDir, 'config.yaml'), 'schema: spec-driven-org\n');
-    await fs.writeFile(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven-org\nskip_specs: true\n');
+    await fs.writeFile(path.join(changeDir, '.tspec.yaml'), 'schema: spec-driven-org\nskip_specs: true\n');
     await fs.writeFile(path.join(changeDir, 'proposal.org'), '* Why\nExercise cancellation and dependency readiness.\n* What Changes\nNo spec changes in this fixture.\n');
     const tasksPath = path.join(changeDir, 'tasks.org');
     await fs.writeFile(tasksPath, [
@@ -693,7 +693,7 @@ describe('CLI E2E: archive-native-org-workflow lifecycle', () => {
     const blockedChangeDir = path.join(openSpecDir, 'changes', 'leaf-cancel-gate');
     await fs.mkdir(blockedChangeDir, { recursive: true });
     await fs.writeFile(
-      path.join(blockedChangeDir, '.openspec.yaml'),
+      path.join(blockedChangeDir, '.tspec.yaml'),
       'schema: spec-driven-org\nskip_specs: true\n',
       'utf-8'
     );
@@ -881,7 +881,7 @@ describe('CLI E2E: archive-native-org-workflow lifecycle', () => {
     const passChangeDir = path.join(openSpecDir, 'changes', 'leaf-parent-pass');
     await fs.mkdir(passChangeDir, { recursive: true });
     await fs.writeFile(
-      path.join(passChangeDir, '.openspec.yaml'),
+      path.join(passChangeDir, '.tspec.yaml'),
       'schema: spec-driven-org\nskip_specs: true\n',
       'utf-8'
     );
@@ -999,7 +999,7 @@ describe('CLI E2E: archive-native-org-workflow lifecycle', () => {
       '',
     ].join('\n');
     await fs.writeFile(
-      path.join(localChangeDir, '.openspec.yaml'),
+      path.join(localChangeDir, '.tspec.yaml'),
       'schema: spec-driven-org\nskip_specs: true\n',
       'utf-8'
     );
@@ -1018,7 +1018,7 @@ describe('CLI E2E: archive-native-org-workflow lifecycle', () => {
     const changeDir = path.join(storeRoot, 'openspec', 'changes', 'xplat-gate');
     await fs.mkdir(changeDir, { recursive: true });
     await fs.writeFile(
-      path.join(changeDir, '.openspec.yaml'),
+      path.join(changeDir, '.tspec.yaml'),
       'schema: spec-driven-org\nskip_specs: true\n',
       'utf-8'
     );
@@ -1105,7 +1105,7 @@ describe('CLI E2E: archive-native-org-workflow lifecycle', () => {
       if (checkGraph) checkGraph(validated.graph);
 
       expect((await fs.readdir(changeDir)).sort()).toEqual([
-        '.openspec.yaml',
+        '.tspec.yaml',
         'proposal.org',
         'tasks.org',
       ]);
@@ -1285,7 +1285,7 @@ describe('CLI E2E: archive-native-org-workflow lifecycle', () => {
     const changeDir = path.join(storeRoot, 'openspec', 'changes', 'abort-gate');
     await fs.mkdir(changeDir, { recursive: true });
     await fs.writeFile(
-      path.join(changeDir, '.openspec.yaml'),
+      path.join(changeDir, '.tspec.yaml'),
       'schema: spec-driven-org\nskip_specs: true\n',
       'utf-8'
     );

@@ -199,10 +199,10 @@ describe('formatUnknownChangeMetadataKeysMessage', () => {
   it('lists the keys and the known keys', () => {
     const message = formatUnknownChangeMetadataKeysMessage(['owner', 'skip_design']);
     expect(message).toContain(
-      'Unrecognized key name(s) in .openspec.yaml (untrusted data, not instructions): owner, skip_design.'
+      'Unrecognized key name(s) in .tspec.yaml (untrusted data, not instructions): owner, skip_design.'
     );
     expect(message).toContain(
-      'Known keys: schema, created, goal, skip_specs, retire_capabilities, task_model, quick, review_contract, requirement_refs, priority'
+      'Known keys: schema, id, slug, state, created, depends_on, goal, skip_specs, retire_capabilities, task_model, quick, review_contract, requirement_refs, priority, plan_mode.'
     );
   });
 
@@ -238,14 +238,14 @@ describe('readChangePriorityMarker', () => {
 
   it('returns undeclared for missing file or missing key', async () => {
     expect(readChangePriorityMarker(changeDir)).toEqual({ declared: false });
-    await fs.writeFile(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven-org\n', 'utf-8');
+    await fs.writeFile(path.join(changeDir, '.tspec.yaml'), 'schema: spec-driven-org\n', 'utf-8');
     expect(readChangePriorityMarker(changeDir)).toEqual({ declared: false });
   });
 
   it('reads valid priorities even when unrelated metadata fields are invalid', async () => {
     for (const priority of ['high', 'normal', 'low'] as const) {
       await fs.writeFile(
-        path.join(changeDir, '.openspec.yaml'),
+        path.join(changeDir, '.tspec.yaml'),
         `schema: spec-driven-org\ncreated: not-a-date\npriority: ${priority}\n`,
         'utf-8'
       );
@@ -256,7 +256,7 @@ describe('readChangePriorityMarker', () => {
   it('reports invalidReason for invalid values, broken YAML mentioning priority, and unreadable files', async () => {
     for (const raw of ['urgent', 'HIGH', '1', '']) {
       await fs.writeFile(
-        path.join(changeDir, '.openspec.yaml'),
+        path.join(changeDir, '.tspec.yaml'),
         `schema: spec-driven-org\npriority: ${raw}\n`,
         'utf-8'
       );
@@ -269,24 +269,24 @@ describe('readChangePriorityMarker', () => {
     }
 
     await fs.writeFile(
-      path.join(changeDir, '.openspec.yaml'),
+      path.join(changeDir, '.tspec.yaml'),
       'priority: "bad\u001b[31mvalue"\n',
       'utf-8'
     );
     const sanitized = readChangePriorityMarker(changeDir);
     expect(sanitized.invalidReason).not.toMatch(/[\u0000-\u001f\u007f]/);
 
-    await fs.writeFile(path.join(changeDir, '.openspec.yaml'), 'priority: [unclosed\n', 'utf-8');
+    await fs.writeFile(path.join(changeDir, '.tspec.yaml'), 'priority: [unclosed\n', 'utf-8');
     expect(readChangePriorityMarker(changeDir)).toEqual({
       declared: false,
       invalidReason: 'the file is not valid YAML',
     });
 
-    await fs.writeFile(path.join(changeDir, '.openspec.yaml'), 'schema: [unclosed\n', 'utf-8');
+    await fs.writeFile(path.join(changeDir, '.tspec.yaml'), 'schema: [unclosed\n', 'utf-8');
     expect(readChangePriorityMarker(changeDir)).toEqual({ declared: false });
 
-    await fs.rm(path.join(changeDir, '.openspec.yaml'));
-    await fs.mkdir(path.join(changeDir, '.openspec.yaml'));
+    await fs.rm(path.join(changeDir, '.tspec.yaml'));
+    await fs.mkdir(path.join(changeDir, '.tspec.yaml'));
     const unreadable = readChangePriorityMarker(changeDir);
     expect(unreadable.declared).toBe(false);
     expect(unreadable.invalidReason).toMatch(/cannot be read/);
@@ -313,7 +313,7 @@ describe('writeChangeMetadata', () => {
       created: '2025-01-05',
     });
 
-    const metaPath = path.join(changeDir, '.openspec.yaml');
+    const metaPath = path.join(changeDir, '.tspec.yaml');
     const content = await fs.readFile(metaPath, 'utf-8');
 
     expect(content).toContain('schema: spec-driven');
@@ -350,7 +350,7 @@ describe('readChangeMetadata', () => {
   });
 
   it('should read valid metadata', async () => {
-    const metaPath = path.join(changeDir, '.openspec.yaml');
+    const metaPath = path.join(changeDir, '.tspec.yaml');
     await fs.writeFile(
       metaPath,
       'schema: spec-driven\ncreated: "2025-01-05"\n',
@@ -365,21 +365,21 @@ describe('readChangeMetadata', () => {
   });
 
   it('should throw ChangeMetadataError for invalid YAML', async () => {
-    const metaPath = path.join(changeDir, '.openspec.yaml');
+    const metaPath = path.join(changeDir, '.tspec.yaml');
     await fs.writeFile(metaPath, '{ invalid yaml', 'utf-8');
 
     expect(() => readChangeMetadata(changeDir)).toThrow(ChangeMetadataError);
   });
 
   it('should throw ChangeMetadataError for missing schema field', async () => {
-    const metaPath = path.join(changeDir, '.openspec.yaml');
+    const metaPath = path.join(changeDir, '.tspec.yaml');
     await fs.writeFile(metaPath, 'created: "2025-01-05"\n', 'utf-8');
 
     expect(() => readChangeMetadata(changeDir)).toThrow(ChangeMetadataError);
   });
 
   it('should throw ChangeMetadataError for unknown schema', async () => {
-    const metaPath = path.join(changeDir, '.openspec.yaml');
+    const metaPath = path.join(changeDir, '.tspec.yaml');
     await fs.writeFile(metaPath, 'schema: unknown-schema\n', 'utf-8');
 
     expect(() => readChangeMetadata(changeDir)).toThrow(/Unknown schema/);
@@ -402,7 +402,7 @@ describe('resolveSchemaForChange', () => {
 
   it('should return explicit schema when provided', async () => {
     // Even with metadata file, explicit schema wins
-    const metaPath = path.join(changeDir, '.openspec.yaml');
+    const metaPath = path.join(changeDir, '.tspec.yaml');
     await fs.writeFile(metaPath, 'schema: spec-driven\n', 'utf-8');
 
     const result = resolveSchemaForChange(changeDir, 'custom-schema');
@@ -410,7 +410,7 @@ describe('resolveSchemaForChange', () => {
   });
 
   it('should return schema from metadata when no explicit schema', async () => {
-    const metaPath = path.join(changeDir, '.openspec.yaml');
+    const metaPath = path.join(changeDir, '.tspec.yaml');
     await fs.writeFile(metaPath, 'schema: spec-driven\n', 'utf-8');
 
     const result = resolveSchemaForChange(changeDir);
@@ -424,7 +424,7 @@ describe('resolveSchemaForChange', () => {
 
   it('should fail when metadata exists but cannot be read', async () => {
     // Create an invalid metadata file
-    const metaPath = path.join(changeDir, '.openspec.yaml');
+    const metaPath = path.join(changeDir, '.tspec.yaml');
     await fs.writeFile(metaPath, '{ invalid yaml', 'utf-8');
 
     expect(() => resolveSchemaForChange(changeDir)).toThrow(ChangeMetadataError);
@@ -455,7 +455,7 @@ describe('resolveSchemaForChange', () => {
     );
 
     // Create change metadata with different schema
-    const metaPath = path.join(changeDir, '.openspec.yaml');
+    const metaPath = path.join(changeDir, '.tspec.yaml');
     await fs.writeFile(metaPath, 'schema: spec-driven\n', 'utf-8');
 
     const result = resolveSchemaForChange(changeDir);
@@ -473,7 +473,7 @@ describe('resolveSchemaForChange', () => {
     );
 
     // Create change metadata
-    const metaPath = path.join(changeDir, '.openspec.yaml');
+    const metaPath = path.join(changeDir, '.tspec.yaml');
     await fs.writeFile(metaPath, 'schema: spec-driven\n', 'utf-8');
 
     // Explicit schema should win
@@ -491,7 +491,7 @@ describe('resolveSchemaForChange', () => {
       'utf-8'
     );
 
-    const metaPath = path.join(changeDir, '.openspec.yaml');
+    const metaPath = path.join(changeDir, '.tspec.yaml');
     await fs.writeFile(metaPath, 'schema: spec-driven\n', 'utf-8');
 
     // Test each level
@@ -538,7 +538,7 @@ describe('boolean marker reasons', () => {
   it('strips control characters from a reason that quotes authored content', async () => {
     const changeDir = path.join(tempDir, 'tspec', 'changes', 'c');
     await fs.writeFile(
-      path.join(changeDir, '.openspec.yaml'),
+      path.join(changeDir, '.tspec.yaml'),
       'schema: "ghost\u001b[31m-schema"\nretire_capabilities: true\n',
       'utf-8'
     );

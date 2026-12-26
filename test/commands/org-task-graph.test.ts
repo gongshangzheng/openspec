@@ -50,7 +50,7 @@ describe('tspec task next --runnable CLI', () => {
     cwd = realpathSync(await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-task-graph-cli-')));
     changeDir = path.join(cwd, 'tspec', 'changes', 'graph-demo');
     await fs.mkdir(changeDir, { recursive: true });
-    await fs.writeFile(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven-org\n', 'utf8');
+    await fs.writeFile(path.join(changeDir, '.tspec.yaml'), 'schema: spec-driven-org\n', 'utf8');
     sourcePath = path.join(changeDir, 'tasks.org');
   });
 
@@ -497,7 +497,7 @@ describe('tspec task next --runnable CLI', () => {
     const storeTasks = path.join(storeChange, 'tasks.org');
     await fs.mkdir(storeChange, { recursive: true });
     await fs.writeFile(path.join(storeRoot, 'tspec', 'config.yaml'), 'schema: spec-driven-org\n', 'utf8');
-    await fs.writeFile(path.join(storeChange, '.openspec.yaml'), 'schema: spec-driven-org\n', 'utf8');
+    await fs.writeFile(path.join(storeChange, '.tspec.yaml'), 'schema: spec-driven-org\n', 'utf8');
     await fs.writeFile(
       storeTasks,
       [
@@ -731,7 +731,7 @@ describe('tspec task graph CLI', () => {
     cwd = realpathSync(await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-task-graph-view-')));
     changeDir = path.join(cwd, 'tspec', 'changes', 'graph-view-demo');
     await fs.mkdir(changeDir, { recursive: true });
-    await fs.writeFile(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven-org\n', 'utf8');
+    await fs.writeFile(path.join(changeDir, '.tspec.yaml'), 'schema: spec-driven-org\n', 'utf8');
     sourcePath = path.join(changeDir, 'tasks.org');
   });
 
@@ -1016,7 +1016,7 @@ describe('tspec task graph CLI', () => {
     const storeTasks = path.join(storeChange, 'tasks.org');
     await fs.mkdir(storeChange, { recursive: true });
     await fs.writeFile(path.join(storeRoot, 'tspec', 'config.yaml'), 'schema: spec-driven-org\n', 'utf8');
-    await fs.writeFile(path.join(storeChange, '.openspec.yaml'), 'schema: spec-driven-org\n', 'utf8');
+    await fs.writeFile(path.join(storeChange, '.tspec.yaml'), 'schema: spec-driven-org\n', 'utf8');
     await fs.writeFile(
       storeTasks,
       [
@@ -1054,7 +1054,7 @@ describe('tspec task next --runnable --start batch start', () => {
     cwd = realpathSync(await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-task-batch-')));
     changeDir = path.join(cwd, 'tspec', 'changes', 'batch-demo');
     await fs.mkdir(changeDir, { recursive: true });
-    await fs.writeFile(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven-org\n', 'utf8');
+    await fs.writeFile(path.join(changeDir, '.tspec.yaml'), 'schema: spec-driven-org\n', 'utf8');
     sourcePath = path.join(changeDir, 'tasks.org');
   });
 
@@ -1233,7 +1233,7 @@ describe('tspec task graph --format mermaid', () => {
     cwd = realpathSync(await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-task-graph-mermaid-')));
     changeDir = path.join(cwd, 'tspec', 'changes', 'graph-mermaid');
     await fs.mkdir(changeDir, { recursive: true });
-    await fs.writeFile(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven-org\n', 'utf8');
+    await fs.writeFile(path.join(changeDir, '.tspec.yaml'), 'schema: spec-driven-org\n', 'utf8');
     sourcePath = path.join(changeDir, 'tasks.org');
     await fs.writeFile(sourcePath, fixture(), 'utf8');
   });
@@ -1340,7 +1340,7 @@ describe('tspec task graph text wave summary and warnings', () => {
     cwd = realpathSync(await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-task-graph-waves-')));
     changeDir = path.join(cwd, 'tspec', 'changes', 'waves-text');
     await fs.mkdir(changeDir, { recursive: true });
-    await fs.writeFile(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven-org\n', 'utf8');
+    await fs.writeFile(path.join(changeDir, '.tspec.yaml'), 'schema: spec-driven-org\n', 'utf8');
     await fs.writeFile(path.join(changeDir, 'tasks.org'), [
       '#+TSPEC_TASK_MODEL: workflow-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
