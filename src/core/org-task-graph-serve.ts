@@ -346,11 +346,13 @@ export async function startOrgTaskGraphServer(
           if (selected) {
             const snapshot = await ensureSnapshot(selected);
             if (!snapshot) { notFound(response); return; }
-            page = pageHtml(root, selected, names, currentChanges, await loadProjectedOrgTaskGraph({
+            const loaded = await loadProjectedOrgTaskGraph({
               changeDir: path.join(changesDir, selected),
               sourcePath: snapshot.graph.sourcePath,
               mode: 'readonly',
-            }) as Exclude<Awaited<ReturnType<typeof loadProjectedOrgTaskGraph>>, { missing: true }>, limits);
+            });
+            if (loaded.missing) { notFound(response); return; }
+            page = pageHtml(root, selected, names, currentChanges, loaded, limits);
           }
           response.writeHead(200, {
             'content-type': 'text/html; charset=utf-8',

@@ -5,8 +5,12 @@ import path from 'node:path';
 import { computeCriteriaSha256 } from '../../src/core/org-task-evidence.js';
 import { evaluateOrgTaskExecution, selectNextOrgTask } from '../../src/core/org-task-execution.js';
 import {
+  ORG_TASK_GRAPH_FORMAT_VERSION as PROJECTED_FORMAT_VERSION,
+  buildOrgTaskGraphFromContent,
   groupOrgTaskWaves,
   loadProjectedOrgTaskGraph,
+  projectOrgTaskDependencyIndex,
+  projectOrgTaskGraph,
   selectRunnableOrgTasks,
 } from '../../src/core/org-task-graph.js';
 import {
@@ -15,6 +19,7 @@ import {
 } from '../../src/core/org-task-graph-mermaid.js';
 import {
   ORG_TASK_GRAPH_FILENAME,
+  ORG_TASK_GRAPH_FORMAT_VERSION,
   computeOrgTaskSourceSha256,
   resolveOrgTaskGraphPaths,
 } from '../../src/core/org-task-graph-store.js';
@@ -976,14 +981,21 @@ describe('tspec task graph CLI', () => {
     await fs.mkdir(roCache, { recursive: true });
     await fs.chmod(changeDir, 0o555);
     await fs.chmod(roCache, 0o555);
-    const readOnlyLoaded = await loadProjectedOrgTaskGraph({
-      changeDir,
-      sourcePath,
-      mode: 'readonly',
-      env: { TSPEC_CACHE_DIR: roCache },
-    });
-    await fs.chmod(roCache, 0o755);
-    await fs.chmod(changeDir, 0o755);
+    const prevCacheDir = process.env.TSPEC_CACHE_DIR;
+    process.env.TSPEC_CACHE_DIR = roCache;
+    let readOnlyLoaded: Awaited<ReturnType<typeof loadProjectedOrgTaskGraph>>;
+    try {
+      readOnlyLoaded = await loadProjectedOrgTaskGraph({
+        changeDir,
+        sourcePath,
+        mode: 'readonly',
+      });
+    } finally {
+      if (prevCacheDir === undefined) delete process.env.TSPEC_CACHE_DIR;
+      else process.env.TSPEC_CACHE_DIR = prevCacheDir;
+      await fs.chmod(roCache, 0o755);
+      await fs.chmod(changeDir, 0o755);
+    }
     expect(readOnlyLoaded.missing).toBe(false);
     if (readOnlyLoaded.missing) return;
     expect(readOnlyLoaded.graph.nodes.map((node) => node.id)).toEqual(['ro-1']);
@@ -1383,5 +1395,126 @@ describe('tspec task graph text wave summary and warnings', () => {
       ['l-up'],
       ['l-after'],
     ]);
+  });
+});
+
+describe('internal read-only task graph projection contract (315058ed)', () => {
+  let cwd: string;
+  let changeDir: string;
+  let sourcePath: string;
+  let cacheRoot: string;
+  let prevCacheDir: string | undefined;
+
+  const PARENT_ID = '11111111-aaaa-4111-8111-111111111111';
+  const CHILD_ID = '22222222-bbbb-4222-8222-222222222222';
+  const CONSUMER_ID = '33333333-cccc-4333-8333-333333333333';
+  const MISSING_ID = '44444444-dddd-4444-8444-444444444444';
+
+  beforeEach(async () => {
+    cwd = realpathSync(await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-task-graph-contract-')));
+    cacheRoot = path.join(cwd, 'os-cache');
+    prevCacheDir = process.env.TSPEC_CACHE_DIR;
+    process.env.TSPEC_CACHE_DIR = cacheRoot;
+    changeDir = path.join(cwd, 'tspec', 'changes', 'contract-demo');
+    await fs.mkdir(changeDir, { recursive: true });
+    await fs.writeFile(path.join(changeDir, '.tspec.yaml'), 'schema: spec-driven-org\n', 'utf8');
+    sourcePath = path.join(changeDir, 'tasks.org');
+  });
+
+  afterEach(async () => {
+    if (prevCacheDir === undefined) delete process.env.TSPEC_CACHE_DIR;
+    else process.env.TSPEC_CACHE_DIR = prevCacheDir;
+    await fs.rm(cwd, { recursive: true, force: true });
+  });
+
+  it('pins the read-only projection exports including ORG_TASK_GRAPH_FORMAT_VERSION', () => {
+    expect(PROJECTED_FORMAT_VERSION).toBe(ORG_TASK_GRAPH_FORMAT_VERSION);
+    expect(typeof loadProjectedOrgTaskGraph).toBe('function');
+    expect(typeof projectOrgTaskGraph).toBe('function');
+    expect(typeof buildOrgTaskGraphFromContent).toBe('function');
+    expect(typeof projectOrgTaskDependencyIndex).toBe('function');
+  });
+
+  it('returns full UUIDs, states, ownership, edges, summary, and diagnostics in readonly mode without creating repo or cache files', async () => {
+    const content = [
+      '#+TITLE: Internal Graph Contract',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
+      '#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED',
+      '* TODO Parent Scope',
+      ':PROPERTIES:',
+      `:ID: ${PARENT_ID}`,
+      ':HANDLE: parent-scope',
+      ':END:',
+      '** DONE Child Leaf',
+      ':PROPERTIES:',
+      `:ID: ${CHILD_ID}`,
+      ':HANDLE: child-leaf',
+      ':END:',
+      '*** Criteria',
+      '- Child complete',
+      ...makePassBlock('***', '- Child complete'),
+      '* TODO Consumer Leaf',
+      ':PROPERTIES:',
+      `:ID: ${CONSUMER_ID}`,
+      ':HANDLE: consumer-leaf',
+      `:DEPENDS_ON: ${CHILD_ID}, ${MISSING_ID}`,
+      ':END:',
+      '',
+    ].join('\n');
+    const rawBytes = Buffer.from(content, 'utf8');
+    await fs.writeFile(sourcePath, rawBytes);
+    await fs.writeFile(path.join(changeDir, ORG_TASK_GRAPH_FILENAME), '{ignored-legacy-cache', 'utf8');
+    const entriesBefore = (await fs.readdir(changeDir)).sort();
+
+    const loaded = await loadProjectedOrgTaskGraph({
+      changeDir,
+      sourcePath,
+      mode: 'readonly',
+    });
+    expect(loaded.missing).toBe(false);
+    if (loaded.missing) return;
+    expect(loaded.persisted).toBe(false);
+    expect(loaded.graph.nodes.map((node) => ({ id: node.id, state: node.state, parentId: node.parentId }))).toEqual([
+      { id: PARENT_ID, state: 'TODO', parentId: undefined },
+      { id: CHILD_ID, state: 'DONE', parentId: PARENT_ID },
+      { id: CONSUMER_ID, state: 'TODO', parentId: undefined },
+    ]);
+    expect(loaded.graph.ownership).toEqual([
+      { parentId: PARENT_ID, childId: CHILD_ID, kind: 'owns' },
+    ]);
+    expect(loaded.graph.edges).toEqual([
+      { declaration: CHILD_ID, fromTaskId: CONSUMER_ID, toTaskId: CHILD_ID, kind: 'depends_on', resolved: true, fromRole: 'leaf', toRole: 'leaf' },
+      { declaration: MISSING_ID, fromTaskId: CONSUMER_ID, toTaskId: MISSING_ID, kind: 'depends_on', resolved: false, fromRole: 'leaf' },
+      { fromTaskId: CHILD_ID, toTaskId: PARENT_ID, kind: 'parent', resolved: true, fromRole: 'leaf', toRole: 'parent' },
+    ]);
+    expect(loaded.graph.summary).toEqual({
+      leafCount: 2,
+      deliveredLeafCount: 1,
+      cancelledLeafCount: 0,
+      closedLeafCount: 1,
+      incompleteLeafCount: 1,
+    });
+    expect(loaded.graph.diagnostics).toEqual([
+      expect.objectContaining({
+        code: 'dangling_dependency',
+        taskId: CONSUMER_ID,
+        dependencyId: MISSING_ID,
+      }),
+    ]);
+
+    expect(Buffer.compare(await fs.readFile(sourcePath), rawBytes)).toBe(0);
+    expect((await fs.readdir(changeDir)).sort()).toEqual(entriesBefore);
+    await expect(fs.stat(cacheRoot)).rejects.toMatchObject({ code: 'ENOENT' });
+
+    const taskHelp = await runCLI(['task', '--help'], { cwd });
+    expect(taskHelp.exitCode).toBe(0);
+    for (const forbidden of ['graph', '--format', '--output', '--max-nodes', '--include-evidence-body']) {
+      expect(taskHelp.stdout).not.toContain(forbidden);
+    }
+
+    const removed = await runCLI(['task', 'graph', '--change', 'contract-demo', '--json'], { cwd });
+    expect(removed.exitCode).toBe(1);
+    expect(JSON.parse(removed.stdout).status[0]?.code).toBe('unknown_command');
+    expect((await fs.readdir(changeDir)).sort()).toEqual(entriesBefore);
   });
 });

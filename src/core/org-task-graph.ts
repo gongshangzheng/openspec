@@ -21,6 +21,7 @@ import {
   type OrgTaskSubtreeSummary,
 } from './org-task-execution.js';
 import {
+  ORG_TASK_GRAPH_FORMAT_VERSION,
   buildPersistedOrgTaskGraph,
   computeOrgTaskSourceSha256,
   loadOrgTaskGraph,
@@ -28,6 +29,7 @@ import {
   type OrgTaskGraphInvalidReason,
   type OrgTaskGraphPersistenceWarning,
   type PersistedOrgTaskDeliveryState,
+  type PersistedOrgTaskEvidenceSummary,
   type PersistedOrgTaskGraph,
   type PersistedOrgTaskNode,
 } from './org-task-graph-store.js';
@@ -43,6 +45,25 @@ import {
   type OrgTasksDocument,
 } from './parsers/org-tasks.js';
 import { compareOrgTaskPriorityOrder } from './parsers/org-task-priority.js';
+
+export { ORG_TASK_GRAPH_FORMAT_VERSION };
+export type {
+  LoadOrgTaskGraphOptions,
+  OrgTaskDeliveryReason,
+  OrgTaskEntryBlocker,
+  OrgTaskEntryState,
+  OrgTaskExecutionCycleEdge,
+  OrgTaskExecutionDiagnostic,
+  OrgTaskExecutionGraph,
+  OrgTaskExecutionRole,
+  OrgTaskGraphInvalidReason,
+  OrgTaskGraphPersistenceWarning,
+  OrgTaskSubtreeSummary,
+  PersistedOrgTaskDeliveryState,
+  PersistedOrgTaskEvidenceSummary,
+  PersistedOrgTaskGraph,
+  PersistedOrgTaskNode,
+};
 
 export interface OrgTaskGraphOwnershipEdge {
   parentId: string;
