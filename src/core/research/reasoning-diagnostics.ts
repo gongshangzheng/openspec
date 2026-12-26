@@ -230,6 +230,12 @@ function visibleGraphDiagnostics(
       if (typeof entry.eventId !== 'string' || !isUuid(entry.eventId)) continue;
       if (!visibleEvents.has(normalizeUuid(entry.eventId))) continue;
     }
+    if (
+      entry.code === 'cycle_detected' &&
+      (entry.path ?? []).some((id) => !visibleIds.has(normalizeUuid(id)))
+    ) {
+      continue;
+    }
     diagnostics.push({
       code: entry.code,
       message: entry.code,
@@ -309,10 +315,13 @@ function structuralDiagnosticsFor(
 ): ReasoningStructureDiagnostic[] {
   const diagnostics: ReasoningStructureDiagnostic[] = [];
   for (const entry of graph.diagnostics) {
-    if (entry.entityId !== entityId) continue;
+    const inCycle =
+      entry.code === 'cycle_detected' &&
+      (entry.path ?? []).some((id) => normalizeUuid(id) === entityId);
+    if (entry.entityId !== entityId && !inCycle) continue;
     diagnostics.push({
       code: entry.code,
-      entity_uuid: entityId,
+      ...(entry.entityId === undefined ? {} : { entity_uuid: entry.entityId }),
       ...(entry.eventId === undefined ? {} : { event_uuid: entry.eventId }),
       path: entry.path ?? [],
     });
@@ -734,10 +743,16 @@ export function formatReasoningDiagnostics(result: ReasoningDiagnosticsResult): 
         entry.latest_event_uuid === undefined ? undefined : `latest=${entry.latest_event_uuid}`,
         entry.latest_revision === undefined ? undefined : `revision=${entry.latest_revision}`,
         `reasons=${entry.reasons.join(',')}`,
+        entry.related_uuids.length === 0 ? undefined : `related=${entry.related_uuids.join(',')}`,
       ]
         .filter((value): value is string => value !== undefined)
         .join(' ')
     );
+    for (const relation of entry.relations ?? []) {
+      lines.push(
+        `relation ${relation.relation_kind} ${relation.source_uuid} -> ${relation.target_uuid}`
+      );
+    }
   }
   for (const entry of result.scopes) {
     lines.push(

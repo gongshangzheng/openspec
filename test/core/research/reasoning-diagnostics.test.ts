@@ -747,3 +747,157 @@ describe('residual hidden-info regression coverage', () => {
     expect(JSON.stringify(result)).not.toContain(malformedEvent.id);
   });
 });
+
+describe('query filtering, OBS metadata, relations, and cycle diagnostics', () => {
+  it('filters by entity type and exposes OBS observed_at, source, scope, and optional version', () => {
+    const obsNoVersionId = 'c4444444-0000-4000-8000-000000000001';
+    const base = researchDocument();
+    const extra = parseResearchOrgDocument(
+      [
+        docHeader(),
+        node('OBS', 'Versionless observation', {
+          ID: obsNoVersionId,
+          ATTR: 'expected',
+          SOURCE: 'artifact:scan@v0',
+          OBSERVED_AT: '2026-11-30T00:00:00Z',
+          SCOPE: OUT_OF_SCOPE,
+          READERS: 'owner,research-agent',
+        }),
+      ].join('\n\n'),
+      'extra.org'
+    );
+    const result = query({
+      documents: [{ ...base, records: [...base.records, ...extra.records] }],
+      query: { entity_type: 'OBS' },
+    });
+
+    const withVersion = result.entities.find((entry) => entry.entity_uuid === OBS_NEW_ID);
+    const withoutVersion = result.entities.find((entry) => entry.entity_uuid === obsNoVersionId);
+    expect(withVersion).toMatchObject({
+      entity_type: 'OBS',
+      observed_at: '2026-12-05T00:00:00Z',
+      version: 'cuda-12.6-driver-560',
+      source: 'artifact:env-scan@v2',
+      scope: [SCOPE],
+    });
+    expect(withoutVersion).toMatchObject({
+      entity_type: 'OBS',
+      observed_at: '2026-11-30T00:00:00Z',
+      source: 'artifact:scan@v0',
+      scope: [OUT_OF_SCOPE],
+    });
+    expect(withoutVersion).not.toHaveProperty('version');
+
+    const text = formatReasoningDiagnostics(result);
+    expect(text).toContain(`entity ${OBS_NEW_ID}`);
+    expect(text).toContain('observed_at=2026-12-05T00:00:00Z');
+    expect(text).toContain('version=cuda-12.6-driver-560');
+    expect(text).toContain('source=artifact:env-scan@v2');
+    expect(text).toContain(`scope=${SCOPE}`);
+    expect(text).not.toContain(SECRET_OBS_ID);
+  });
+
+  it('includes incident relations in both JSON and text output when filtering by relation kind', () => {
+    const result = query({ query: { entity_uuid: LEMMA_ID, relation: 'FROM' } });
+    expect(result.entities).toHaveLength(1);
+    expect(result.entities[0]?.relations).toEqual([
+      { relation_kind: 'FROM', source_uuid: LEMMA_ID, target_uuid: OBS_OLD_ID },
+    ]);
+    const text = formatReasoningDiagnostics(result);
+    expect(text).toContain(`relation FROM ${LEMMA_ID} -> ${OBS_OLD_ID}`);
+    expect(text).toContain(`related=${OBS_OLD_ID}`);
+  });
+
+  it('reports visible cycle paths on structure, closure, and every entity in the cycle', () => {
+    const lemmaA = 'c5555555-0000-4000-8000-000000000001';
+    const lemmaB = 'c5555555-0000-4000-8000-000000000002';
+    const document = parseResearchOrgDocument(
+      [
+        docHeader(),
+        node('LEMMA', 'Cycle lemma A', {
+          ID: lemmaA,
+          FROM: lemmaB,
+          SCOPE,
+          READERS: 'owner,research-agent',
+        }),
+        node('LEMMA', 'Cycle lemma B', {
+          ID: lemmaB,
+          FROM: lemmaA,
+          SCOPE,
+          READERS: 'owner,research-agent',
+        }),
+      ].join('\n\n'),
+      'cycle.org'
+    );
+    const result = query({
+      documents: [document],
+      closure_root_uuids: [lemmaA],
+      query: { entity_type: 'LEMMA' },
+    });
+
+    expect(result.structure.valid).toBe(false);
+    expect(result.structure.diagnostics).toContainEqual({
+      code: 'cycle_detected',
+      entity_uuid: lemmaB,
+      path: [lemmaA, lemmaB, lemmaA],
+    });
+    expect(result.closure.closed).toBe(false);
+    expect(result.closure.reasons).toContainEqual({
+      code: 'cycle',
+      entity_uuid: lemmaA,
+      path: [lemmaA, lemmaB, lemmaA],
+    });
+    for (const id of [lemmaA, lemmaB]) {
+      const entity = result.entities.find((entry) => entry.entity_uuid === id);
+      expect(entity).toMatchObject({
+        entity_uuid: id,
+        derived_status: 'invalid',
+        reasons: ['structural_cycle_detected'],
+      });
+      expect(entity?.diagnostics).toContainEqual({
+        code: 'cycle_detected',
+        entity_uuid: lemmaB,
+        path: [lemmaA, lemmaB, lemmaA],
+      });
+    }
+    const text = formatReasoningDiagnostics(result);
+    expect(text).toContain(`path=${lemmaA}->${lemmaB}->${lemmaA}`);
+    expect(text).toContain('derived=invalid');
+  });
+
+  it('redacts partial cycle paths that traverse a hidden entity while failing closure closed', () => {
+    const visibleLemma = 'c6666666-0000-4000-8000-000000000001';
+    const hiddenLemma = 'c6666666-0000-4000-8000-000000000002';
+    const document = parseResearchOrgDocument(
+      [
+        docHeader(),
+        node('LEMMA', 'Visible cycle member', {
+          ID: visibleLemma,
+          FROM: hiddenLemma,
+          SCOPE,
+          READERS: 'owner,research-agent',
+        }),
+        node('LEMMA', 'Owner-only cycle member', {
+          ID: hiddenLemma,
+          FROM: visibleLemma,
+          SCOPE,
+          READERS: 'owner',
+        }),
+      ].join('\n\n'),
+      'hidden-cycle.org'
+    );
+    const result = query({
+      documents: [document],
+      closure_root_uuids: [visibleLemma],
+      query: { entity_uuid: visibleLemma },
+    });
+
+    expect(result.structure.diagnostics).toEqual([]);
+    expect(result.closure.closed).toBe(false);
+    expect(result.closure.reasons).toEqual([
+      { code: 'structural_invalid', path: [visibleLemma] },
+    ]);
+    expect(JSON.stringify(result)).not.toContain(hiddenLemma);
+    expect(JSON.stringify(result)).not.toContain(`${visibleLemma}->${visibleLemma}`);
+  });
+});

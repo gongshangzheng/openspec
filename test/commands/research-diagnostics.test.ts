@@ -368,4 +368,285 @@ describe('research diagnostics CLI', () => {
     expect(eventFailure.stdout).not.toContain('Malformed unauthorized event');
     expect(eventFailure.stdout).not.toContain(SECRET_AXIOM_ID);
   });
+
+  it('supports type, event, relation, derived, and scope queries without using mtime or writing files', async () => {
+    const obsOldId = 'd1000000-0000-4000-8000-000000000001';
+    const obsNewId = 'd1000000-0000-4000-8000-000000000002';
+    const obsOutId = 'd1000000-0000-4000-8000-000000000003';
+    const lemmaId = 'd1000000-0000-4000-8000-000000000004';
+    const obsCreateEvent = 'd2000000-0000-4000-8000-000000000001';
+    const obsUpdateEvent = 'd2000000-0000-4000-8000-000000000002';
+    const lemmaEvent = 'd2000000-0000-4000-8000-000000000003';
+    const openHypId = 'd1000000-0000-4000-8000-000000000005';
+    const openConcId = 'd1000000-0000-4000-8000-000000000006';
+    const otherScope = 'lab-b/env/exp-4029';
+
+    const domainFile = path.join(root, 'tspec', 'research', 'domain.org');
+    const eventsFile = path.join(root, 'tspec', 'research', 'domain.events.org');
+    const currentDomain = await fs.readFile(domainFile, 'utf-8');
+    const currentEvents = await fs.readFile(eventsFile, 'utf-8');
+
+    await fs.writeFile(
+      domainFile,
+      [
+        currentDomain,
+        '',
+        record('OBS', 'Old scope observation', {
+          ID: obsOldId,
+          ATTR: 'expected',
+          SOURCE: 'artifact:env@v1',
+          OBSERVED_AT: '2026-12-01T00:00:00Z',
+          SCOPE,
+          READERS: 'owner,research-agent',
+        }),
+        record('OBS', 'New scope observation', {
+          ID: obsNewId,
+          ATTR: 'expected',
+          SOURCE: 'artifact:env@v2',
+          OBSERVED_AT: '2026-12-05T00:00:00Z',
+          VERSION: 'cuda-12.6-driver-560',
+          SCOPE,
+          READERS: 'owner,research-agent',
+        }),
+        record('OBS', 'Other scope observation', {
+          ID: obsOutId,
+          ATTR: 'expected',
+          SOURCE: 'artifact:env-b@v1',
+          OBSERVED_AT: '2026-12-10T00:00:00Z',
+          SCOPE: otherScope,
+          READERS: 'owner,research-agent',
+        }),
+        record('LEMMA', 'Stale dependent lemma', {
+          ID: lemmaId,
+          FROM: obsOldId,
+          SCOPE,
+          READERS: 'owner,research-agent',
+        }),
+        record('HYP', 'Unsettled hypothesis', {
+          ID: openHypId,
+          STATE: 'researching',
+          QUESTION: HYP_ID,
+          AUTHOR_ID: 'research-agent@1',
+          FROM: AXIOM_ID,
+          SCOPE,
+          READERS: 'owner,research-agent',
+        }),
+        record('CONC', 'Unclosed conclusion', {
+          ID: openConcId,
+          HYP: openHypId,
+          FROM: AXIOM_ID,
+          ANSWER_FOR: HYP_ID,
+          ANSWER_KIND: 'accepted',
+          AUTHOR_ID: 'research-agent@1',
+          SCOPE,
+          READERS: 'owner,research-agent',
+        }),
+      ].join('\n\n'),
+      'utf-8'
+    );
+    await fs.writeFile(
+      eventsFile,
+      [
+        currentEvents,
+        '',
+        [
+          '* Create new obs',
+          ':PROPERTIES:',
+          `:ID: ${obsCreateEvent}`,
+          `:ENTITY: ${obsNewId}`,
+          ':REVISION: 1',
+          ':EVENT: record_created',
+          ':END:',
+        ].join('\n'),
+        [
+          '* Annotate new obs',
+          ':PROPERTIES:',
+          `:ID: ${obsUpdateEvent}`,
+          `:ENTITY: ${obsNewId}`,
+          ':REVISION: 2',
+          ':EVENT: record_updated',
+          ':END:',
+        ].join('\n'),
+        [
+          '* Create lemma',
+          ':PROPERTIES:',
+          `:ID: ${lemmaEvent}`,
+          `:ENTITY: ${lemmaId}`,
+          ':REVISION: 1',
+          ':EVENT: record_created',
+          ':END:',
+        ].join('\n'),
+      ].join('\n\n'),
+      'utf-8'
+    );
+
+    const oldMtime = new Date('2020-01-01T00:00:00.000Z');
+    await fs.utimes(domainFile, oldMtime, oldMtime);
+
+    const researchDir = path.join(root, 'tspec', 'research');
+    const snapshot = async (): Promise<Record<string, { content: string; mtimeMs: number }>> => {
+      const entries = (await fs.readdir(researchDir)).sort();
+      const map: Record<string, { content: string; mtimeMs: number }> = {};
+      for (const name of entries) {
+        const full = path.join(researchDir, name);
+        const stat = await fs.stat(full);
+        map[name] = { content: await fs.readFile(full, 'utf-8'), mtimeMs: stat.mtimeMs };
+      }
+      return map;
+    };
+    const before = await snapshot();
+
+    const byType = await runCLI(
+      ['research', 'diagnostics', '--viewer', 'research-agent', '--type', 'OBS', '--json'],
+      { cwd: root }
+    );
+    expect(byType.exitCode, byType.stderr).toBe(0);
+    const typePayload = JSON.parse(byType.stdout) as {
+      structure: { valid: boolean };
+      closure: { closed: boolean; reasons: Array<{ code: string; entity_uuid?: string }> };
+      entities: Array<{
+        entity_uuid: string;
+        observed_at?: string;
+        version?: string;
+        source?: string;
+        scope: string[];
+        created_event_uuid?: string;
+        latest_event_uuid?: string;
+        latest_revision?: number;
+      }>;
+    };
+    expect(typePayload.structure.valid).toBe(true);
+    expect(typePayload.closure.closed).toBe(false);
+    expect(typePayload.closure.reasons).toContainEqual(
+      expect.objectContaining({ code: 'hypothesis_unsettled', entity_uuid: openHypId })
+    );
+    expect(typePayload.entities.find((entry) => entry.entity_uuid === obsNewId)).toMatchObject({
+      observed_at: '2026-12-05T00:00:00Z',
+      version: 'cuda-12.6-driver-560',
+      source: 'artifact:env@v2',
+      scope: [SCOPE],
+      created_event_uuid: obsCreateEvent,
+      latest_event_uuid: obsUpdateEvent,
+      latest_revision: 2,
+    });
+    expect(typePayload.entities.find((entry) => entry.entity_uuid === obsOldId)).not.toHaveProperty('version');
+
+    const byEvent = await runCLI(
+      ['research', 'diagnostics', '--viewer', 'research-agent', '--event', obsUpdateEvent],
+      { cwd: root }
+    );
+    expect(byEvent.exitCode, byEvent.stderr).toBe(0);
+    expect(byEvent.stdout).toContain(`entity ${obsNewId}`);
+    expect(byEvent.stdout).toContain(`created=${obsCreateEvent}`);
+    expect(byEvent.stdout).toContain(`latest=${obsUpdateEvent}`);
+    expect(byEvent.stdout).toContain('revision=2');
+    expect(byEvent.stdout).toContain('observed_at=2026-12-05T00:00:00Z');
+    expect(byEvent.stdout).toContain('version=cuda-12.6-driver-560');
+    expect(byEvent.stdout).toContain('source=artifact:env@v2');
+
+    const byDerived = await runCLI(
+      ['research', 'diagnostics', '--viewer', 'research-agent', '--derived', 'needs_reverification', '--relation', 'FROM'],
+      { cwd: root }
+    );
+    expect(byDerived.exitCode, byDerived.stderr).toBe(0);
+    expect(byDerived.stdout).toContain(`entity ${lemmaId}`);
+    expect(byDerived.stdout).toContain('derived=needs_reverification');
+    expect(byDerived.stdout).toContain(`reasons=superseded_obs_in_scope:${SCOPE}`);
+    expect(byDerived.stdout).toContain(`related=${obsOldId}`);
+    expect(byDerived.stdout).toContain(`relation FROM ${lemmaId} -> ${obsOldId}`);
+
+    const byScope = await runCLI(
+      ['research', 'diagnostics', '--viewer', 'research-agent', '--scope', SCOPE, '--json'],
+      { cwd: root }
+    );
+    expect(byScope.exitCode, byScope.stderr).toBe(0);
+    const scopePayload = JSON.parse(byScope.stdout) as {
+      scopes: Array<{
+        scope: string;
+        current_obs_uuid: string;
+        observed_at: string;
+        version?: string;
+        source?: string;
+        superseded_obs_uuids: string[];
+        reverify_entity_uuids: string[];
+      }>;
+    };
+    expect(scopePayload.scopes).toEqual([
+      {
+        scope: SCOPE,
+        current_obs_uuid: obsNewId,
+        observed_at: '2026-12-05T00:00:00Z',
+        version: 'cuda-12.6-driver-560',
+        source: 'artifact:env@v2',
+        superseded_obs_uuids: [obsOldId],
+        reverify_entity_uuids: [lemmaId],
+      },
+    ]);
+
+    const missingEntity = await runCLI(
+      ['research', 'diagnostics', '--viewer', 'research-agent', '--entity', MISSING_ID],
+      { cwd: root }
+    );
+    expect(missingEntity.exitCode, missingEntity.stderr).toBe(0);
+    expect(missingEntity.stdout).toContain('query unknown_entity');
+
+    const missingEvent = await runCLI(
+      ['research', 'diagnostics', '--viewer', 'research-agent', '--event', 'd9999999-0000-4000-8000-000000000000'],
+      { cwd: root }
+    );
+    expect(missingEvent.exitCode, missingEvent.stderr).toBe(0);
+    expect(missingEvent.stdout).toContain('query unknown_event');
+
+    expect(await snapshot()).toEqual(before);
+  });
+
+  it('reports cycle diagnostics and paths in JSON and text modes', async () => {
+    const lemmaA = 'd3000000-0000-4000-8000-000000000001';
+    const lemmaB = 'd3000000-0000-4000-8000-000000000002';
+    const domainFile = path.join(root, 'tspec', 'research', 'domain.org');
+    const current = await fs.readFile(domainFile, 'utf-8');
+    await fs.writeFile(
+      domainFile,
+      [
+        current,
+        '',
+        record('LEMMA', 'Cycle A', { ID: lemmaA, FROM: lemmaB, SCOPE, READERS: 'owner,research-agent' }),
+        record('LEMMA', 'Cycle B', { ID: lemmaB, FROM: lemmaA, SCOPE, READERS: 'owner,research-agent' }),
+      ].join('\n\n'),
+      'utf-8'
+    );
+
+    const args = [
+      'research', 'diagnostics', '--viewer', 'research-agent',
+      '--entity', lemmaA, '--closure-root', lemmaA,
+    ];
+    const json = await runCLI([...args, '--json'], { cwd: root });
+    expect(json.exitCode, json.stderr).toBe(0);
+    const payload = JSON.parse(json.stdout) as {
+      structure: { valid: boolean; diagnostics: Array<{ code: string; path: string[] }> };
+      closure: { closed: boolean; reasons: Array<{ code: string; path: string[] }> };
+      entities: Array<{ entity_uuid: string; derived_status: string; reasons: string[] }>;
+    };
+    expect(payload.structure.valid).toBe(false);
+    expect(payload.structure.diagnostics).toContainEqual(
+      expect.objectContaining({ code: 'cycle_detected', path: [lemmaA, lemmaB, lemmaA] })
+    );
+    expect(payload.closure.closed).toBe(false);
+    expect(payload.closure.reasons).toContainEqual(
+      expect.objectContaining({ code: 'cycle', path: [lemmaA, lemmaB, lemmaA] })
+    );
+    expect(payload.entities[0]).toMatchObject({
+      entity_uuid: lemmaA,
+      derived_status: 'invalid',
+      reasons: ['structural_cycle_detected'],
+    });
+
+    const text = await runCLI(args, { cwd: root });
+    expect(text.exitCode, text.stderr).toBe(0);
+    expect(text.stdout).toContain('structure valid=false');
+    expect(text.stdout).toContain('closure closed=false');
+    expect(text.stdout).toContain(`path=${lemmaA}->${lemmaB}->${lemmaA}`);
+    expect(text.stdout).toContain(`entity ${lemmaA}`);
+    expect(text.stdout).toContain('derived=invalid');
+  });
 });
