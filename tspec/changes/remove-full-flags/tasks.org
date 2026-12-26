@@ -202,7 +202,7 @@ Independent verification by validate-flag-verifier on HEAD f473878f2010390090337
 :END:
 Accepted by validate-flag-verifier after independent verification.
 
-* VERIFY 迁移指引、模板、schema 与文档
+* DONE 迁移指引、模板、schema 与文档
 :PROPERTIES:
 :ID: 6f1d5a8b-3c4e-4b9f-a2d6-7e3c9f5b2a65
 :HANDLE: guidance-templates-docs-migration
@@ -222,6 +222,25 @@ Accepted by validate-flag-verifier after independent verification.
 :RECORDED_AT: 2026-12-26T16:03:05.198Z
 :END:
 Migrated remaining legacy references on main 844713b2 (after b00a208c): replaced retired task done references with submit/accept/reject in src/core/templates/workflows/apply-change.ts (and updated test/core/templates/apply-defer-guardrail.test.ts); removed retired --type spec and updated spec show catalog/--req wording in src/core/templates/workflows/explore.ts; separated change show and spec show descriptions in src/core/templates/workflows/router.ts; updated docs-lab/reference/cli.md to replace removed task done and task batch --action done with submit/accept/reject and start/cancel/abort, added validate --full vs --no-cache and spec validate migration notes, and documented fsm show intersection semantics. Verified all 3 error fix hints (src/commands/task.ts:2147, src/core/org-task-editor.ts:3641, 3759) already use --identity-ids, schemas/spec-driven-org/schema.yaml and skills/tspec/SKILL.md are clean, and src/integrations/pi/adapter.ts uses --sections and submit/accept/reject. Added unmocked CLI test in test/commands/artifact-workflow.test.ts covering default short hints, --detail instruction single-key read, unknown key rejection, executor roleContract inline, and pendingDecision inline across artifact/apply/archive surfaces. Verified pnpm run build (exit 0), pnpm run generate:skills (exit 0; skills/ unchanged), pnpm run regen:parity-hashes (exit 0; updated getOpsxExploreCommandTemplate and getOpsxApplyCommandTemplate), pnpm exec tsc --noEmit (exit 0), focused eslint on modified TS files (exit 0), node bin/tspec.js change validate --all --strict --no-cache (32/32 passed). Vitest: 11/11 focused suites passed (skill-templates-parity 36/36, skillssh-parity 3/3, apply-defer-guardrail 7/7, org-task-guidance 3/3, org-schema-markup-instructions 7/7, command-definitions 9/9, instruction-pages 10/10, fsm-creation-guidance 3/3, living-change-guidance 4/4, project-root-guard 14/14, review-template-guidance 17/17); artifact-workflow.test.ts 106/107 initial + 1/1 after fixing canonical path, executor contract text, and --resume-state Executing (107/107 total). Pre-existing failures untouched: glob-path-bounding.test.ts, list-json-contract.test.ts, schema-docs-instruction-parity.test.ts (removed single-skill exports and stale .openspec.yaml in docs-lab/reference/schemas/spec-driven/index.md).
+*** [PASS] 2026-12-26T16:05:30.822Z Independent verifier (guidance-docs-verifier) pass on 1093fde7 (a231af0e)
+:PROPERTIES:
+:ID: d9fdc0e6-2b20-4219-b56a-5016dc9c6b00
+:SLUG: record-2
+:RESULT: pass
+:CRITERIA_SHA256: 8a431c7feef5fa34933af038a9db62e6d992140732ec27051a8551916f811990
+:RECORDED_AT: 2026-12-26T16:05:30.822Z
+:END:
+Independent verification by guidance-docs-verifier on HEAD 1093fde7178006bf41c38b21e125ec0e0d35638e (commit a231af0e merged via 81cfcac8; verifier branch fast-forwarded from 1c143080 to main 1093fde7). Reviewed commit a231af0e across docs-lab/reference/cli.md, src/core/templates/workflows/{apply-change,explore,router}.ts, test/commands/artifact-workflow.test.ts, test/core/templates/apply-defer-guardrail.test.ts, and test/core/templates/skill-templates-parity.test.ts against every Criterion, proposal.org, and design.org (no specs/ delta exists under tspec/changes/remove-full-flags/). Confirmed zero legacy --full fallbacks on read or validate surfaces (automation show retains --full; docs-lab/reference/cli.md lines 654 and 667 retain validate --full only as migration notes), zero task done / --action done / retired task graph examples (router.ts:43 is prose, cli.md:1612 notes rejection, schema.yaml:100 notes removal), all 3 error fix hints (src/commands/task.ts:2153, src/core/org-task-editor.ts:3641 and 3759) use --identity-ids --json, docs-lab/reference/cli.md matches src/cli/commands/{change,spec,task}.ts, parity hashes match, and zero mocks exist in the three test files. Verified: pnpm run build exit 0, pnpm exec tsc --noEmit exit 0, vitest 3/3 files 150/150 tests passed (artifact-workflow 107/107, apply-defer-guardrail 7/7, skill-templates-parity 36/36), and node bin/tspec.js change validate --all --strict --no-cache (32 passed, 0 failed).
+*** [PASS] 2026-12-26T16:05:31.034Z Accepted by guidance-docs-verifier
+:PROPERTIES:
+:ID: 3be2d7e0-58bc-4221-a66e-9a11fece406b
+:SLUG: record-3
+:RESULT: pass
+:CRITERIA_SHA256: 8a431c7feef5fa34933af038a9db62e6d992140732ec27051a8551916f811990
+:RECORDED_AT: 2026-12-26T16:05:31.034Z
+:RECORDER: guidance-docs-verifier
+:END:
+Accepted by guidance-docs-verifier after independent verification.
 
 * TODO 清理退役命令与输出投影契约测试
 :PROPERTIES:
