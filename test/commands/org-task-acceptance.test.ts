@@ -252,4 +252,36 @@ describe('tspec task submit/accept/reject CLI', () => {
     expect(JSON.parse(submitted.stdout).status[0].code).toBe('missing_driver');
     expect(await fs.readFile(tasksFile, 'utf-8')).toBe(noDriver);
   });
+
+  it('rejects --attempt, emits reminder in JSON on early accept, and rejects early task reject without modifying bytes', async () => {
+    const doing = buildSource('DOING');
+    await fs.writeFile(tasksFile, doing, 'utf-8');
+
+    const earlyAcceptJson = await runCLI(args(['accept', 'id:leaf', '--recorder', 'tester-1', '--json']), { cwd });
+    expect(earlyAcceptJson.exitCode).toBe(1);
+    const earlyPayload = JSON.parse(earlyAcceptJson.stdout);
+    expect(earlyPayload.status[0].code).toBe('task_not_verify');
+    expect(earlyPayload.status[0].message).toContain(INDEPENDENT_ACCEPTANCE_REMINDER);
+    expect(await fs.readFile(tasksFile, 'utf-8')).toBe(doing);
+
+    const earlyRejectJson = await runCLI(
+      args(['reject', 'id:leaf', '--reason', 'not submitted', '--recorder', 'tester-1', '--json']),
+      { cwd }
+    );
+    expect(earlyRejectJson.exitCode).toBe(1);
+    expect(JSON.parse(earlyRejectJson.stdout).status[0].code).toBe('task_not_verify');
+    expect(await fs.readFile(tasksFile, 'utf-8')).toBe(doing);
+
+    const verify = buildSource('VERIFY');
+    await fs.writeFile(tasksFile, verify, 'utf-8');
+    for (const argv of [
+      args(['accept', 'id:leaf', '--recorder', 'tester-1', '--attempt', '1', '--json']),
+      args(['reject', 'id:leaf', '--reason', 'nope', '--recorder', 'tester-1', '--attempt', '1', '--json']),
+    ]) {
+      const res = await runCLI(argv, { cwd });
+      expect(res.exitCode, res.stdout + res.stderr).toBe(1);
+      expect(JSON.parse(res.stdout).status[0].code).toBe('unknown_option');
+      expect(await fs.readFile(tasksFile, 'utf-8')).toBe(verify);
+    }
+  });
 });
