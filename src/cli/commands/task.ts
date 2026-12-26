@@ -7,6 +7,8 @@ import type {
   TaskBatchOptions,
   TaskCancelOptions,
   TaskCreateOptions,
+  TaskCriterionAddOptions,
+  TaskCriterionEditOptions,
   TaskEditOptions,
   TaskEvidenceOptions,
   TaskGateCheckOptions,
@@ -372,11 +374,49 @@ export function registerTaskCommand(
     });
   });
 
+  const criterionCmd = task
+    .command('criterion')
+    .description('Add or edit stable Criterion entries on an Org task');
+
+  const criterionAddCmd = addSharedOrgTaskFlags(
+    criterionCmd
+      .command('add <task-id>')
+      .description('Add a Criterion entry under the task Criteria container')
+      .requiredOption('--title <text>', 'Single-line business title (no legacy Criterion:/Evidence: prefix)')
+      .requiredOption('--body <text>', 'Non-empty Org body for the Criterion')
+      .requiredOption('--verifier <spec>', 'Verifier specification: script:<path> or intelligence')
+      .option('--input <json>', 'Optional single-line JSON object INPUT for script: Criteria')
+  );
+  criterionAddCmd.action(async (taskId: string) => {
+    await runTaskAction<TaskCriterionAddOptions>(criterionAddCmd, async (options) => {
+      const { taskCriterionAddCommand } = await import('../../commands/task.js');
+      await taskCriterionAddCommand(taskId, options);
+    });
+  });
+
+  const criterionEditCmd = addSharedOrgTaskFlags(
+    criterionCmd
+      .command('edit <task-id>')
+      .description('Edit an existing Criterion entry while preserving its UUID and slug')
+      .requiredOption('--criterion <slug>', 'Stable Criterion slug within the task')
+      .option('--title <text>', 'Updated single-line business title')
+      .option('--body <text>', 'Updated non-empty Org body')
+      .option('--verifier <spec>', 'Updated verifier specification: script:<path> or intelligence')
+      .option('--input <json>', 'Updated single-line JSON object INPUT for script: Criteria')
+  );
+  criterionEditCmd.action(async (taskId: string) => {
+    await runTaskAction<TaskCriterionEditOptions>(criterionEditCmd, async (options) => {
+      const { taskCriterionEditCommand } = await import('../../commands/task.js');
+      await taskCriterionEditCommand(taskId, options);
+    });
+  });
+
   const evidenceCmd = addMutationPreviewFlags(addSharedOrgTaskFlags(
     task
       .command('evidence <task-id>')
-      .description('Append verification evidence to a native Org task without changing its state')
-      .requiredOption('--result <result>', 'Evidence result: pass, fail, partial, or blocked')
+      .description('Append Task-level Evidence material, or structured verification evidence when --result is set')
+      .option('--result <result>', 'Evidence result: pass, fail, partial, or blocked')
+      .option('--title <text>', 'Optional single-line title for Task-level Evidence material (when --result is omitted)')
       .option('--body <text>', 'Inline verification evidence body (exactly one of --body and --report-file)')
       .option('--report-file <path>', 'Path to a report whose composed body becomes the evidence body (exactly one of --body and --report-file)')
       .option('--summary <text>', 'Optional single-line evidence summary')
