@@ -3,7 +3,7 @@
 #+TSPEC_TASK_MODEL: workflow-v1
 #+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED
 
-* VERIFY 任务句柄与短 ID 解析
+* DONE 任务句柄与短 ID 解析
 :PROPERTIES:
 :ID: d134adff-78f5-4af3-80fc-922fe8f32801
 :HANDLE: handle-short-id-resolution
@@ -28,6 +28,25 @@
 :RECORDED_AT: 2026-12-26T06:22:43.690Z
 :END:
 At 0f11632b (landed via 03f2419b, 6ac3cace, and 1924593d), src/core/org-task-identity.ts resolves stable handles, short IDs, and id:<uuid> selectors, omits full UUIDs in default task read projections, and rejects ambiguous prefixes. test/core/org-task-identity.test.ts (2/2) and test/commands/org-task-reading.test.ts (26/26) passed; dependent leaves remain TODO due to unsatisfied_dependency.
+*** [PASS] 2026-12-26T07:02:00.336Z Independent audit on 07d3f64a (430/430 across 24 cited suites)
+:PROPERTIES:
+:ID: 1853bd2e-4df2-4e0f-806e-897d15eeb0f1
+:SLUG: record-2
+:RESULT: pass
+:CRITERIA_SHA256: a473386af2386d84df27470ca0e95c4abddd4fec720052c3cafa1d71013cfdd6
+:RECORDED_AT: 2026-12-26T07:02:00.336Z
+:END:
+Independently verified by verify-auditor on HEAD 07d3f64a: cited commits 03f2419b/6ac3cace/1924593d are ancestors of 0f11632b; org-task-identity.ts implements handle, shortId, id:/task:, and ambiguity checks; test/core/org-task-identity.test.ts (2/2) and test/commands/org-task-reading.test.ts (26/26) passed (24/24 files, 430/430 tests).
+*** [PASS] 2026-12-26T07:02:00.587Z Accepted by verify-auditor
+:PROPERTIES:
+:ID: fc96c343-9a1a-4b0d-9971-203ca7ec4728
+:SLUG: record-3
+:RESULT: pass
+:CRITERIA_SHA256: a473386af2386d84df27470ca0e95c4abddd4fec720052c3cafa1d71013cfdd6
+:RECORDED_AT: 2026-12-26T07:02:00.587Z
+:RECORDER: verify-auditor
+:END:
+Accepted by verify-auditor after independent verification.
 
 * TODO 持久 HANDLE 生成、原子消歧与既有任务迁移
 :PROPERTIES:

@@ -45,7 +45,7 @@ torcho-app 启动参数测试或隔离实例确认：configured 为 =~/= 路径�
 :HANDLE: spec-wiki-server-page
 :END:
 在本仓实现已安装 torcho-core 的离线读取与校验、只读 Wiki 端点、任务图页面入口与安全呈现，并补齐测试与安装版验收。
-** VERIFY 实现已安装 core 解析与设计原则输出校验模块
+** DONE 实现已安装 core 解析与设计原则输出校验模块
 :PROPERTIES:
 :ID: b820f36b-8bf6-4589-b9b7-44e4546a05e6
 :HANDLE: installed-core-principle-validation
@@ -64,6 +64,25 @@ torcho-app 启动参数测试或隔离实例确认：configured 为 =~/= 路径�
 :RECORDED_AT: 2026-12-26T06:22:41.485Z
 :END:
 At 0f11632b (landed via 018002c5), src/core/org-task-graph-wiki.ts implements startup mode/path/status resolution, git worktree top-level and WSL guest checks before --version, and strict design-principles JSON/version/SHA-256 validation. test/core/org-task-graph-wiki.test.ts (41/41) and test/core/org-task-graph-wiki-startup.test.ts (9/9) passed; dependent leaves remain TODO due to unsatisfied_dependency.
+**** [PASS] 2026-12-26T07:01:58.232Z Independent audit on 07d3f64a (430/430 across 24 cited suites)
+:PROPERTIES:
+:ID: f9518e70-d408-432c-b705-5a2502bc33cc
+:SLUG: record-2
+:RESULT: pass
+:CRITERIA_SHA256: 3f61c991723f9c141ca02af6dc5e3b61259ad7de37a41a577b26abaec795e87a
+:RECORDED_AT: 2026-12-26T07:01:58.232Z
+:END:
+Independently verified by verify-auditor on HEAD 07d3f64a: cited commit 018002c5 is ancestor of 0f11632b; org-task-graph-wiki.ts implements startup mode/path/status resolution and reason codes; test/core/org-task-graph-wiki.test.ts (41/41) and test/core/org-task-graph-wiki-startup.test.ts (9/9) passed (24/24 files, 430/430 tests).
+**** [PASS] 2026-12-26T07:01:58.476Z Accepted by verify-auditor
+:PROPERTIES:
+:ID: 55b772c1-7ad3-4736-9a6b-698566888560
+:SLUG: record-3
+:RESULT: pass
+:CRITERIA_SHA256: 3f61c991723f9c141ca02af6dc5e3b61259ad7de37a41a577b26abaec795e87a
+:RECORDED_AT: 2026-12-26T07:01:58.476Z
+:RECORDER: verify-auditor
+:END:
+Accepted by verify-auditor after independent verification.
 ** TODO 在只读服务增加 Wiki 端点
 :PROPERTIES:
 :ID: 3cdbfd82-fc2a-4a5b-ba73-b3d7a974fe24

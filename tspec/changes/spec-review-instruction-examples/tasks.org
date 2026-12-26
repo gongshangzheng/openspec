@@ -3,7 +3,7 @@
 #+TSPEC_TASK_MODEL: workflow-v1
 #+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED
 
-* VERIFY 统一 Design Approach 指引
+* DONE 统一 Design Approach 指引
 :PROPERTIES:
 :ID: 190a2636-99ef-48aa-8f5c-fc79c6ada62b
 :HANDLE: design-approach-guidance
@@ -28,6 +28,25 @@
 :RECORDED_AT: 2026-12-26T06:22:40.955Z
 :END:
 At 0f11632b (landed via fa182836 and 9b593001), schemas/spec-driven-org/templates/design.org and schema.yaml use Approach consistently without legacy Technical Trade-offs or Chinese heading variants. test/core/templates/review-template-guidance.test.ts (17/17) and test/core/templates/schema-template-contract.test.ts (4/4) passed; dependent leaves remain TODO due to unsatisfied_dependency.
+*** [PASS] 2026-12-26T07:01:57.731Z Independent audit on 07d3f64a (430/430 across 24 cited suites)
+:PROPERTIES:
+:ID: 522d7471-d455-445f-86cd-2ffa1e6f4e46
+:SLUG: record-2
+:RESULT: pass
+:CRITERIA_SHA256: 090ea37c6f046718ea3824552b3b73473c16339d9885e6ae76bc6d66df8d766a
+:RECORDED_AT: 2026-12-26T07:01:57.731Z
+:END:
+Independently verified by verify-auditor on HEAD 07d3f64a: cited commits fa182836/9b593001 are ancestors of 0f11632b; design.org and schema.yaml use Approach with no Technical Trade-offs or Chinese heading variants; test/core/templates/review-template-guidance.test.ts (17/17) and test/core/templates/schema-template-contract.test.ts (4/4) passed (24/24 files, 430/430 tests).
+*** [PASS] 2026-12-26T07:01:57.975Z Accepted by verify-auditor
+:PROPERTIES:
+:ID: fb160660-cff1-44fa-a540-c1db0efe7ef7
+:SLUG: record-3
+:RESULT: pass
+:CRITERIA_SHA256: 090ea37c6f046718ea3824552b3b73473c16339d9885e6ae76bc6d66df8d766a
+:RECORDED_AT: 2026-12-26T07:01:57.975Z
+:RECORDER: verify-auditor
+:END:
+Accepted by verify-auditor after independent verification.
 * TODO 分层 Spec 审阅指引
 :PROPERTIES:
 :ID: 377165a2-6a32-423a-ac13-393351f81b02

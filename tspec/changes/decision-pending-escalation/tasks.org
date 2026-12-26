@@ -3,7 +3,7 @@
 #+TSPEC_TASK_MODEL: workflow-v1
 #+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED
 
-* VERIFY Implement structured pending projection
+* DONE Implement structured pending projection
 :PROPERTIES:
 :ID: e75c4d88-df06-40cf-84e7-cacfbcf1652d
 :HANDLE: structured-pending-projection
@@ -28,6 +28,25 @@ Targeted task graph and task next tests pass for the spec scenarios named Struct
 :RECORDED_AT: 2026-12-26T06:22:26.692Z
 :END:
 At 0f11632b (landed via a3022823 and ccc4f282), org-task-graph and task next project typed pendingDecisions summaries with fail-closed validation and single-active-pending checks. test/core/decision-pending-escalation.test.ts (7/7) passed; closed-decision-outcomes and cross-platform-decision-flow remain TODO pending the torcho-core needs_you_id contract.
+*** [PASS] 2026-12-26T07:01:55.019Z Independent audit on 07d3f64a (430/430 across 24 cited suites)
+:PROPERTIES:
+:ID: e6ed2981-e4a4-40e7-bc9a-ddbe5ee5cc6c
+:SLUG: record-2
+:RESULT: pass
+:CRITERIA_SHA256: 875b528da5c941249a2cf3d0a19fc535f0c02889b898ac587c4e7c8bd9d16397
+:RECORDED_AT: 2026-12-26T07:01:55.019Z
+:END:
+Independently verified by verify-auditor on HEAD 07d3f64a: cited commits a3022823/ccc4f282 are ancestors of 0f11632b; pendingDecisions wired in org-task-graph.ts and task-next-groups.ts; test/core/decision-pending-escalation.test.ts (7/7) passed (24/24 files, 430/430 tests); strict change validate passed.
+*** [PASS] 2026-12-26T07:01:55.299Z Accepted by verify-auditor
+:PROPERTIES:
+:ID: fc606a9d-f9cf-4ede-b6a2-52f42ed1fbe5
+:SLUG: record-3
+:RESULT: pass
+:CRITERIA_SHA256: 875b528da5c941249a2cf3d0a19fc535f0c02889b898ac587c4e7c8bd9d16397
+:RECORDED_AT: 2026-12-26T07:01:55.299Z
+:RECORDER: verify-auditor
+:END:
+Accepted by verify-auditor after independent verification.
 * TODO Implement closed decision outcomes
 :PROPERTIES:
 :ID: b6bac40f-42c6-4bfc-8136-407b8ad5ac69

@@ -164,7 +164,7 @@ openspec/specs 目录已移除；design.org 的“Capability Migration（能力�
 :VERIFIER: intelligence
 :END:
 对照 ~Scenario: 列出与查看全局 FSM~、~Scenario: 查看不存在的 FSM~、~Scenario: delta 合并到全局 FSM~ 和 ~Scenario: delta 目标不存在或重复~。逐机查询与查看器组合图一致；Change 仅 ~completed~ 与 ~cancelled~ 进入历史，~aborted~ 只可取消或重开。Task 的 ~ABORTED~ 只能经取消转 ~CANCELLED~，或经重开转 ~TODO~、~DOING~。~CANCELLED~ 没有恢复出口。
-* VERIFY 将 tester 角色统一改名为 verifier
+* DONE 将 tester 角色统一改名为 verifier
 :PROPERTIES:
 :ID: 2e6124d5-ff8b-46a4-8a45-0db234132646
 :HANDLE: tester-to-verifier-rename
@@ -189,7 +189,26 @@ src/commands/workflow/role-contract.ts 的 WORKFLOW_ROLES 只保留 verifier 而
 :RECORDED_AT: 2026-12-26T06:22:44.248Z
 :END:
 At 0f11632b (landed via 87cf1664), WORKFLOW_ROLES in src/commands/workflow/role-contract.ts retains verifier without tester, and tspec/changes/task-verify-state/ contains zero tester references. test/commands/apply-instructions-tasks.test.ts (30/30) passed and strict validation passed for task-verify-state; 3 unrelated :HANDLE: fixture failures were observed in test/integrations/pi/pi-adapter.test.ts.
-* VERIFY 在 TODO 清单缺少 VERIFY 关键字时守卫验收流转
+*** [PASS] 2026-12-26T07:02:00.844Z Independent audit on 07d3f64a (430/430 across 24 cited suites)
+:PROPERTIES:
+:ID: 94064091-a37d-4d3a-92b2-f834e333f706
+:SLUG: record-2
+:RESULT: pass
+:CRITERIA_SHA256: f471b84a65e74e35fc50e6ba25bd19216d9094b5298972121c32969b963d6c9d
+:RECORDED_AT: 2026-12-26T07:02:00.844Z
+:END:
+Independently verified by verify-auditor on HEAD 07d3f64a: cited commit 87cf1664 is ancestor of 0f11632b; zero tester hits in role-contract.ts and tspec/changes/task-verify-state/; test/commands/apply-instructions-tasks.test.ts (30/30) passed (24/24 files, 430/430 tests); strict change validate passed for task-verify-state. Caveat: prior evidence noted 3 unrelated :HANDLE: fixture failures in pi-adapter.test.ts (not re-run).
+*** [PASS] 2026-12-26T07:02:01.090Z Accepted by verify-auditor
+:PROPERTIES:
+:ID: 76567d36-e798-4637-a31e-b4863be4f079
+:SLUG: record-3
+:RESULT: pass
+:CRITERIA_SHA256: f471b84a65e74e35fc50e6ba25bd19216d9094b5298972121c32969b963d6c9d
+:RECORDED_AT: 2026-12-26T07:02:01.090Z
+:RECORDER: verify-auditor
+:END:
+Accepted by verify-auditor after independent verification.
+* DONE 在 TODO 清单缺少 VERIFY 关键字时守卫验收流转
 :PROPERTIES:
 :ID: ad41d7ca-c562-424c-9f38-ba82432d0471
 :HANDLE: verify-keyword-flow-guard
@@ -214,6 +233,25 @@ At 0f11632b (landed via 87cf1664), WORKFLOW_ROLES in src/commands/workflow/role-
 :RECORDED_AT: 2026-12-26T06:22:44.802Z
 :END:
 At 0f11632b (landed via 71066da9), src/core/org-task-editor.ts and src/core/parsers/org-tasks.ts reject submit/accept/reject with missing_verify_keyword when VERIFY is absent before | or #+TODO is omitted while leaving task state unchanged. test/core/parsers/org-tasks-verify.test.ts (5/5) and test/commands/org-task-acceptance.test.ts (7/7) passed.
+*** [PASS] 2026-12-26T07:02:01.344Z Independent audit on 07d3f64a (430/430 across 24 cited suites)
+:PROPERTIES:
+:ID: 3b971a9b-4964-4c3d-a689-d4b085e98d87
+:SLUG: record-2
+:RESULT: pass
+:CRITERIA_SHA256: 22779ece1a4ad1e8662e7be16b951fa6426f41a883abef3b5790f6fa2efa005f
+:RECORDED_AT: 2026-12-26T07:02:01.344Z
+:END:
+Independently verified by verify-auditor on HEAD 07d3f64a: cited commit 71066da9 is ancestor of 0f11632b; missing_verify_keyword guard enforced in org-task-editor.ts:2307,2316; test/core/parsers/org-tasks-verify.test.ts (5/5) and test/commands/org-task-acceptance.test.ts (7/7) passed (24/24 files, 430/430 tests); strict change validate passed.
+*** [PASS] 2026-12-26T07:02:01.594Z Accepted by verify-auditor
+:PROPERTIES:
+:ID: 57027ed5-3378-411a-af7a-428462c731b6
+:SLUG: record-3
+:RESULT: pass
+:CRITERIA_SHA256: 22779ece1a4ad1e8662e7be16b951fa6426f41a883abef3b5790f6fa2efa005f
+:RECORDED_AT: 2026-12-26T07:02:01.594Z
+:RECORDER: verify-auditor
+:END:
+Accepted by verify-auditor after independent verification.
 * TODO 验证 automation-v1 的 tspec 侧只读契约
 :PROPERTIES:
 :ID: f7ee261d-0e7f-4504-a412-5bd31b6ba4ec

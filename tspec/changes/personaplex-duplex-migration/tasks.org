@@ -3,7 +3,7 @@
 #+TSPEC_TASK_MODEL: workflow-v1
 #+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED
 
-* VERIFY 实现旧任务模型声明诊断
+* DONE 实现旧任务模型声明诊断
 :PROPERTIES:
 :ID: 429f06aa-44a6-4d4f-9d6f-484cda54c02e
 :HANDLE: legacy-model-declaration-diagnostics
@@ -22,6 +22,25 @@
 :RECORDED_AT: 2026-12-26T06:22:38.876Z
 :END:
 At 0f11632b (landed via fa182836), src/commands/doctor.ts detects #+OPENSPEC_TASK_MODEL and reports path, line, declared value, and fix guidance without mutating the file. test/commands/doctor.test.ts (22/22) passed; cyberverse-migration-todos remains TODO (cross-repo CyberVerse).
+*** [PASS] 2026-12-26T07:01:55.613Z Independent audit on 07d3f64a (430/430 across 24 cited suites)
+:PROPERTIES:
+:ID: 3a601a0b-7b1f-4be0-91f1-02e4844df632
+:SLUG: record-2
+:RESULT: pass
+:CRITERIA_SHA256: 8863276e11b693edeae102ef6088c3edf516f82dab028ecb311352bb47535796
+:RECORDED_AT: 2026-12-26T07:01:55.613Z
+:END:
+Independently verified by verify-auditor on HEAD 07d3f64a: cited commit fa182836 is ancestor of 0f11632b; OPENSPEC_TASK_MODEL diagnostics present in doctor.ts and org-tasks.ts (fix text references workflow-v1 post-07d3f64a); test/commands/doctor.test.ts (22/22) passed (24/24 files, 430/430 tests).
+*** [PASS] 2026-12-26T07:01:55.919Z Accepted by verify-auditor
+:PROPERTIES:
+:ID: 17746475-e302-4515-a3f5-a367b54625a7
+:SLUG: record-3
+:RESULT: pass
+:CRITERIA_SHA256: 8863276e11b693edeae102ef6088c3edf516f82dab028ecb311352bb47535796
+:RECORDED_AT: 2026-12-26T07:01:55.919Z
+:RECORDER: verify-auditor
+:END:
+Accepted by verify-auditor after independent verification.
 * TODO 记录 CyberVerse 迁移待办
 :PROPERTIES:
 :ID: 6160e98a-6e81-47fa-a868-917c845626bf

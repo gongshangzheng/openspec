@@ -9,7 +9,7 @@
 :HANDLE: leaf-priority
 :END:
 解析叶任务 ~:PRIORITY:~，让 ~task next~、~--runnable~ 与 ~--waves~ 按 ~high~、~normal~、~low~ 稳定排序，非法值拒绝排序；创建、编辑与 JSON 暴露同步。
-** VERIFY 抽屉解析 PRIORITY 与结构错误
+** DONE 抽屉解析 PRIORITY 与结构错误
 :PROPERTIES:
 :ID: 16a62ada-f411-49ab-9937-89aea6cbf0d0
 :HANDLE: parse-priority
@@ -35,6 +35,25 @@
 :RECORDED_AT: 2026-12-26T06:22:42.026Z
 :END:
 At 0f11632b (landed via ccc4f282 and 1ded6f71), src/core/parsers/org-task-priority.ts and src/core/parsers/org-tasks.ts parse leaf :PRIORITY: declarations, reject parent/duplicate/empty/multiline values with line numbers, and preserve out-of-vocabulary values for validate/sort callers. test/core/parsers/org-task-priority.test.ts (11/11) and test/core/parsers/org-tasks.test.ts (35/35) passed; dependent leaves remain TODO due to unsatisfied_dependency.
+**** [PASS] 2026-12-26T07:01:58.738Z Independent audit on 07d3f64a (430/430 across 24 cited suites)
+:PROPERTIES:
+:ID: a8bb19ea-4be9-4491-8b48-3ef00ff649b4
+:SLUG: record-2
+:RESULT: pass
+:CRITERIA_SHA256: ea166dbdbf3fa9ee196b725caa858fd31ce2bf66c92652e23b4160abebe331a3
+:RECORDED_AT: 2026-12-26T07:01:58.738Z
+:END:
+Independently verified by verify-auditor on HEAD 07d3f64a: cited commits ccc4f282/1ded6f71 are ancestors of 0f11632b; org-task-priority.ts parses and validates leaf :PRIORITY: values; test/core/parsers/org-task-priority.test.ts (11/11) and test/core/parsers/org-tasks.test.ts (35/35) passed (24/24 files, 430/430 tests). Caveat: criteria name test/core/org-task-reading.test.ts and tsc --noEmit.
+**** [PASS] 2026-12-26T07:01:58.992Z Accepted by verify-auditor
+:PROPERTIES:
+:ID: 2e8cf1c3-193d-4608-abaf-5de22523bb84
+:SLUG: record-3
+:RESULT: pass
+:CRITERIA_SHA256: ea166dbdbf3fa9ee196b725caa858fd31ce2bf66c92652e23b4160abebe331a3
+:RECORDED_AT: 2026-12-26T07:01:58.992Z
+:RECORDER: verify-auditor
+:END:
+Accepted by verify-auditor after independent verification.
 ** TODO 优先级排序与排序前拒绝
 :PROPERTIES:
 :ID: 37d48812-df8d-4efa-be89-ce6946ac76d9
@@ -73,7 +92,7 @@ At 0f11632b (landed via ccc4f282 and 1ded6f71), src/core/parsers/org-task-priori
 :HANDLE: change-priority
 :END:
 让 ~.openspec.yaml~ 的 ~priority~ 成为已知键，提供只读取该键的专用读取器，并让 ~tspec change list --sort priority~ 消费；其他 metadata 读取路径保持不变。
-** VERIFY 元数据已知键与专用优先级读取器
+** DONE 元数据已知键与专用优先级读取器
 :PROPERTIES:
 :ID: ef9fad60-c427-4669-baf5-6e36f54dfd94
 :HANDLE: priority-metadata
@@ -99,6 +118,25 @@ At 0f11632b (landed via ccc4f282 and 1ded6f71), src/core/parsers/org-task-priori
 :RECORDED_AT: 2026-12-26T06:22:42.576Z
 :END:
 At 0f11632b (landed via 0325aeb8), src/core/change-metadata/schema.ts declares priority as a known key and src/utils/change-metadata.ts provides isolated readChangePriorityMarker validation without breaking unrelated metadata readers. test/utils/change-metadata.test.ts (47/47) and test/core/validation.unknown-metadata-keys.test.ts (10/10) passed; dependent leaves remain TODO due to unsatisfied_dependency.
+**** [PASS] 2026-12-26T07:01:59.264Z Independent audit on 07d3f64a (430/430 across 24 cited suites)
+:PROPERTIES:
+:ID: 8ef05063-faed-4a53-b3b2-878daec85170
+:SLUG: record-2
+:RESULT: pass
+:CRITERIA_SHA256: 9e9780d80d6da53ea256281a09666967d51070d8683a54a5f45f1c5f409c0025
+:RECORDED_AT: 2026-12-26T07:01:59.264Z
+:END:
+Independently verified by verify-auditor on HEAD 07d3f64a: cited commit 0325aeb8 is ancestor of 0f11632b; priority is in CHANGE_METADATA_KNOWN_KEYS and readChangePriorityMarker exists in change-metadata.ts; test/utils/change-metadata.test.ts (47/47) and test/core/validation.unknown-metadata-keys.test.ts (10/10) passed (24/24 files, 430/430 tests).
+**** [PASS] 2026-12-26T07:01:59.519Z Accepted by verify-auditor
+:PROPERTIES:
+:ID: 4e8ee8f3-de78-4104-876d-b2065f14db82
+:SLUG: record-3
+:RESULT: pass
+:CRITERIA_SHA256: 9e9780d80d6da53ea256281a09666967d51070d8683a54a5f45f1c5f409c0025
+:RECORDED_AT: 2026-12-26T07:01:59.519Z
+:RECORDER: verify-auditor
+:END:
+Accepted by verify-auditor after independent verification.
 ** TODO tspec change list --sort priority 与 --sort 校验
 :PROPERTIES:
 :ID: 919be696-e72d-470b-922f-f5f8f53604e8
@@ -137,7 +175,7 @@ At 0f11632b (landed via 0325aeb8), src/core/change-metadata/schema.ts declares p
 :HANDLE: priority-docs
 :END:
 同步更新 schema 指令、任务模板与 CLI/agent 文档，并声明最低 CLI 版本。
-** VERIFY schema 指令与任务模板
+** DONE schema 指令与任务模板
 :PROPERTIES:
 :ID: 70164241-23b3-4401-a97e-6fa75da8149e
 :HANDLE: priority-schema-guidance
@@ -163,6 +201,25 @@ At 0f11632b (landed via 0325aeb8), src/core/change-metadata/schema.ts declares p
 :RECORDED_AT: 2026-12-26T06:22:43.134Z
 :END:
 At 0f11632b (landed via 03d65659 and 8175ad30), schemas/spec-driven-org/schema.yaml documents six execution constraints including :PRIORITY: and schemas/spec-driven-org/templates/tasks.org includes an Org :PRIORITY: example. test/core/templates/schema-template-contract.test.ts (4/4) passed; priority-contract-docs and priority-integration remain TODO.
+**** [PASS] 2026-12-26T07:01:59.813Z Independent audit on 07d3f64a (430/430 across 24 cited suites)
+:PROPERTIES:
+:ID: e56cf35c-8b4f-48a6-a46d-3a72b3ceb23b
+:SLUG: record-2
+:RESULT: pass
+:CRITERIA_SHA256: 91adfa8cd95513e1f65789fcd86f261d547a56291003c979f1b9768facd99921
+:RECORDED_AT: 2026-12-26T07:01:59.813Z
+:END:
+Independently verified by verify-auditor on HEAD 07d3f64a: cited commits 03d65659/8175ad30 are ancestors of 0f11632b; schema.yaml states six execution constraints including :PRIORITY: and templates/tasks.org includes an Org example; test/core/templates/schema-template-contract.test.ts (4/4) passed (24/24 files, 430/430 tests).
+**** [PASS] 2026-12-26T07:02:00.075Z Accepted by verify-auditor
+:PROPERTIES:
+:ID: d1edabd0-4812-42aa-bacb-c4ff012f43a8
+:SLUG: record-3
+:RESULT: pass
+:CRITERIA_SHA256: 91adfa8cd95513e1f65789fcd86f261d547a56291003c979f1b9768facd99921
+:RECORDED_AT: 2026-12-26T07:02:00.075Z
+:RECORDER: verify-auditor
+:END:
+Accepted by verify-auditor after independent verification.
 ** TODO CLI 与 agent 契约文档
 :PROPERTIES:
 :ID: 861f4ef3-de86-4d62-b5fc-f16124ee2318

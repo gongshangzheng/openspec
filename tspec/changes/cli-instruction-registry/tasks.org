@@ -21,7 +21,7 @@
 :RECORDED_AT: 2026-12-24T14:36:11.223Z
 :END:
 在 main 工作树接入帮助改动后，从当前源文件快照构建并独立复验：Vitest 三文件 16/16，覆盖只列可见业务子命令、隐藏命令不泄露、隐式 help 路由及叶子完整帮助；构建、ESLint、严格 Change 校验均通过。
-* VERIFY 建立默认指引注册表与预算检查
+* DONE 建立默认指引注册表与预算检查
 :PROPERTIES:
 :ID: b477d0e4-7c17-41f7-a58e-295e80c8e09e
 :HANDLE: instruction-registry-budget
@@ -54,6 +54,25 @@
 :RECORDED_AT: 2026-12-26T06:22:26.164Z
 :END:
 At 0f11632b (landed via fa182836 and 3a4ee7ef), src/core/instruction-registry.ts, src/core/instruction-guidance.ts, src/core/output-budget-registry.ts, and build.js enforce registry indexing and aggregated output-budget warnings while preserving compilation errors. test/core/instruction-registry.test.ts (10/10), test/core/instruction-guidance.test.ts (9/9), and test/build-instruction-budget.test.ts (4/4) passed; dependent leaves remain TODO due to unsatisfied_dependency.
+*** [PASS] 2026-12-26T07:01:54.190Z Independent audit on 07d3f64a (430/430 across 24 cited suites)
+:PROPERTIES:
+:ID: e9257bd6-488a-4a2f-804d-197371568493
+:SLUG: record-2
+:RESULT: pass
+:CRITERIA_SHA256: 79d7b2dc39fe9b998e5d9d3bb865b2ecd63905cccc9ea0aa817209055b825534
+:RECORDED_AT: 2026-12-26T07:01:54.190Z
+:END:
+Independently verified by verify-auditor on HEAD 07d3f64a: cited commits fa182836/3a4ee7ef are ancestors of 0f11632b; instruction-registry.ts, instruction-guidance.ts, output-budget-registry.ts, and build.js wired; test/core/instruction-registry.test.ts (10/10), test/core/instruction-guidance.test.ts (9/9), and test/build-instruction-budget.test.ts (4/4) passed (24/24 files, 430/430 tests).
+*** [PASS] 2026-12-26T07:01:54.639Z Accepted by verify-auditor
+:PROPERTIES:
+:ID: ef1531ba-2cad-4c16-936f-629f959b182f
+:SLUG: record-3
+:RESULT: pass
+:CRITERIA_SHA256: 79d7b2dc39fe9b998e5d9d3bb865b2ecd63905cccc9ea0aa817209055b825534
+:RECORDED_AT: 2026-12-26T07:01:54.639Z
+:RECORDER: verify-auditor
+:END:
+Accepted by verify-auditor after independent verification.
 * TODO 分离状态机提示与 instructions 查询
 :PROPERTIES:
 :ID: 78d238fc-8c7c-4596-ae58-ea13db023d32

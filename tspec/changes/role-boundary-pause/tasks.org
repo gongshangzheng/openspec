@@ -3,7 +3,7 @@
 #+TSPEC_TASK_MODEL: workflow-v1
 #+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED
 
-* VERIFY 单列当前角色边界
+* DONE 单列当前角色边界
 :PROPERTIES:
 :ID: e8c275a9-c1f8-4e24-8b9c-4088a5a389ad
 :HANDLE: single-role-boundary
@@ -22,7 +22,26 @@
 :RECORDED_AT: 2026-12-26T06:22:39.922Z
 :END:
 At 0f11632b (landed via 87cf1664 and aae2a52d), src/commands/workflow/role-contract.ts retains solo, planner, executor, and verifier with executor submit-only boundaries and independent verifier acceptance. test/commands/apply-instructions-tasks.test.ts (30/30) passed; 3 unrelated :HANDLE: fixture failures were observed in test/integrations/pi/pi-adapter.test.ts.
-* VERIFY 记录暂停与恢复条件
+*** [PASS] 2026-12-26T07:01:56.711Z Independent audit on 07d3f64a (430/430 across 24 cited suites)
+:PROPERTIES:
+:ID: f21d1092-5a55-4e25-937c-ecf01de2c152
+:SLUG: record-2
+:RESULT: pass
+:CRITERIA_SHA256: f999eb2cb3a7c5880878372e4d954537e767650f73a4879b8e706d78294622c4
+:RECORDED_AT: 2026-12-26T07:01:56.711Z
+:END:
+Independently verified by verify-auditor on HEAD 07d3f64a: cited commits 87cf1664/aae2a52d are ancestors of 0f11632b; role-contract.ts keeps solo/planner/executor/verifier; test/commands/apply-instructions-tasks.test.ts (30/30) passed (24/24 files, 430/430 tests). Caveat: prior evidence noted 3 unrelated :HANDLE: fixture failures in pi-adapter.test.ts (not re-run).
+*** [PASS] 2026-12-26T07:01:56.959Z Accepted by verify-auditor
+:PROPERTIES:
+:ID: 61fe719f-b637-424b-8bb9-1e792ab05d18
+:SLUG: record-3
+:RESULT: pass
+:CRITERIA_SHA256: f999eb2cb3a7c5880878372e4d954537e767650f73a4879b8e706d78294622c4
+:RECORDED_AT: 2026-12-26T07:01:56.959Z
+:RECORDER: verify-auditor
+:END:
+Accepted by verify-auditor after independent verification.
+* DONE 记录暂停与恢复条件
 :PROPERTIES:
 :ID: d99c8ac2-fceb-40e3-9912-f4b2142c4657
 :HANDLE: pause-resume-conditions
@@ -41,3 +60,22 @@ At 0f11632b (landed via 87cf1664 and aae2a52d), src/commands/workflow/role-contr
 :RECORDED_AT: 2026-12-26T06:22:40.442Z
 :END:
 At 0f11632b (landed via aae2a52d), src/commands/workflow/role-contract.ts exposes ROLE_SET_CHANGE_PAUSE across all four role cards and role-boundary-pause passes strict change validation. test/commands/apply-instructions-tasks.test.ts (30/30) passed; 3 unrelated :HANDLE: fixture failures were observed in test/integrations/pi/pi-adapter.test.ts.
+*** [PASS] 2026-12-26T07:01:57.221Z Independent audit on 07d3f64a (430/430 across 24 cited suites)
+:PROPERTIES:
+:ID: 2a3c2e6e-516b-4122-a835-ff8a44eba53c
+:SLUG: record-2
+:RESULT: pass
+:CRITERIA_SHA256: 2f2bbef96f254b344033c4b69ad11d20ce0809473eb495c5b5fb398db42a36cd
+:RECORDED_AT: 2026-12-26T07:01:57.221Z
+:END:
+Independently verified by verify-auditor on HEAD 07d3f64a: cited commit aae2a52d is ancestor of 0f11632b; ROLE_SET_CHANGE_PAUSE present in all four role cards; test/commands/apply-instructions-tasks.test.ts (30/30) passed (24/24 files, 430/430 tests); strict change validate passed. Caveat: prior evidence noted 3 unrelated :HANDLE: fixture failures in pi-adapter.test.ts (not re-run).
+*** [PASS] 2026-12-26T07:01:57.468Z Accepted by verify-auditor
+:PROPERTIES:
+:ID: 17a9a571-20ee-4991-83f2-24a4b88877de
+:SLUG: record-3
+:RESULT: pass
+:CRITERIA_SHA256: 2f2bbef96f254b344033c4b69ad11d20ce0809473eb495c5b5fb398db42a36cd
+:RECORDED_AT: 2026-12-26T07:01:57.468Z
+:RECORDER: verify-auditor
+:END:
+Accepted by verify-auditor after independent verification.

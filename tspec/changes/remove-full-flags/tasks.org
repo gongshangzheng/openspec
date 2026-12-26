@@ -3,7 +3,7 @@
 #+TSPEC_TASK_MODEL: workflow-v1
 #+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED
 
-* VERIFY 收敛读取命令的选项注册
+* DONE 收敛读取命令的选项注册
 :PROPERTIES:
 :ID: 1f0f8f2e-6b19-4f31-9c4c-0e9a0e3e6d11
 :HANDLE: remove-full-cli-options
@@ -22,6 +22,25 @@
 :RECORDED_AT: 2026-12-26T06:22:39.395Z
 :END:
 At 0f11632b (landed via b89d5137 and 9c43a928), reading commands reject --full (only automation show retains --full), targeted options (--section, --identity-ids, --hierarchy, --dispatch, --sections) are registered, and task done and task graph are absent from task CLI registration. test/cli/command-definitions.test.ts (9/9), test/commands/fsm-and-spec-query.test.ts (6/6), and test/cli-e2e/task-tree-and-cli-slimming.test.ts (10/10) passed; dependent leaves remain TODO due to unsatisfied_dependency.
+*** [PASS] 2026-12-26T07:01:56.178Z Independent audit on 07d3f64a (430/430 across 24 cited suites)
+:PROPERTIES:
+:ID: 1e45865a-6c69-4b5d-81de-3d7165829541
+:SLUG: record-2
+:RESULT: pass
+:CRITERIA_SHA256: 7b40683eaaf396fda0a87cf28e5b98c35a854b169b2c2a28804be50930a17f58
+:RECORDED_AT: 2026-12-26T07:01:56.178Z
+:END:
+Independently verified by verify-auditor on HEAD 07d3f64a: cited commits b89d5137/9c43a928 are ancestors of 0f11632b; only automation show defines --full and task done/graph are absent from src/cli/; test/cli/command-definitions.test.ts (9/9), test/commands/fsm-and-spec-query.test.ts (6/6), and test/cli-e2e/task-tree-and-cli-slimming.test.ts (10/10) passed (24/24 files, 430/430 tests).
+*** [PASS] 2026-12-26T07:01:56.448Z Accepted by verify-auditor
+:PROPERTIES:
+:ID: d3c8cb56-4b1d-4ede-9a3f-b6267cedfbdf
+:SLUG: record-3
+:RESULT: pass
+:CRITERIA_SHA256: 7b40683eaaf396fda0a87cf28e5b98c35a854b169b2c2a28804be50930a17f58
+:RECORDED_AT: 2026-12-26T07:01:56.448Z
+:RECORDER: verify-auditor
+:END:
+Accepted by verify-auditor after independent verification.
 
 * TODO 实现提案与规格的定向读取
 :PROPERTIES:
