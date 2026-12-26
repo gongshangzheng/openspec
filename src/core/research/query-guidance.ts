@@ -633,7 +633,7 @@ export function queryResearchEntities(input: ResearchQueryInput): ResearchQueryR
       diagnostics: [
         diagnostic({
           code: 'unknown_entity',
-          ...(input.query.entity_uuid === undefined ? {} : { entity_uuid: normalizeUuid(input.query.entity_uuid) }),
+          ...(input.query.entity_uuid === undefined ? {} : { entityUuid: normalizeUuid(input.query.entity_uuid) }),
         }),
       ],
     };
