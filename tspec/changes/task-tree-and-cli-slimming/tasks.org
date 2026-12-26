@@ -336,11 +336,12 @@ Implemented leaf 315058ed (internal-graph-data-interface) on branch gongshangzhe
 :END:
 覆盖 Scenario: 旧读取命令调用方迁移、Scenario: 旧校验开关调用方迁移；迁移后 task-verify-state 使用 task tree、task list、task show 与 change validate --no-cache，change-quick 保留 task tree 边界守卫，全仓生效指引不再推荐退役入口。
 
-* TODO 接入 change validate 的 no-cache 与 spec validate 清理
+* VERIFY 接入 change validate 的 no-cache 与 spec validate 清理
 :PROPERTIES:
 :ID: 9f58ae4a-dbea-40d9-b4ca-91c14f02da4a
 :HANDLE: validate-no-cache-spec-cleanup
 :DEPENDS_ON: 4d26b021-d1a0-4c35-9dc1-f1b536edff25
+:DRIVER: orca
 :END:
 实现 change validate --no-cache 的真实缓存绕过，移除 spec validate 的旧展开选项。
 ** Criteria
@@ -351,6 +352,16 @@ Implemented leaf 315058ed (internal-graph-data-interface) on branch gongshangzhe
 :VERIFIER: intelligence
 :END:
 覆盖 Scenario: no-cache 绕过增量缓存、Scenario: 输入变化使缓存失效、Scenario: 旧展开选项按未知选项拒绝。
+** Evidences
+*** [PASS] 2026-12-26T16:00:18.292Z Verified change validate --no-cache, cache invalidation, and spec validate retired option rejection
+:PROPERTIES:
+:ID: 9d402579-f662-467c-b864-e99ac0733329
+:SLUG: record-1
+:RESULT: pass
+:CRITERIA_SHA256: 4d433545aefab7d56cfcdcd1313c7cd9fabae12b03a7f2de62242e7d1f527cf9
+:RECORDED_AT: 2026-12-26T16:00:18.292Z
+:END:
+Audited src/cli/commands/change.ts, src/cli/commands/spec.ts, src/cli/command-definitions/registry.ts, src/commands/validate.ts, src/core/validation/validator.ts, and src/core/validation/incremental-cache.ts on base cdd09a2e (after 10a17eac). Production code already satisfies entry-16 with zero legacy fallbacks: change validate registers --no-cache (rejecting --full and --cache) and bypasses reading the incremental cache snapshot; spec validate rejects --requirement, --requirements, --no-scenarios, and --full as unknown options without printing bodies or modifying files. Added unmocked tests in test/commands/validate-incremental.test.ts (poisoned matching-SHA cache bypass in JSON and text modes; invalidation on baseline FSM change, identical-byte FSM path rename, .tspec.yaml task_model metadata change, spec edit, and directory move; fixed stale bare Org command markup in VALID_SPEC_ORG), test/cli-e2e/task-tree-and-cli-slimming.test.ts (all retired spec/change validate options in text and JSON modes asserting no sentinel leaks and unchanged files), and test/cli/command-definitions.test.ts (registry/buildCommand contract). Verified: pnpm run build exit 0, pnpm exec tsc --noEmit exit 0, focused eslint on 6 src/ files exit 0, vitest 4/4 files 62/62 tests passed (validate-incremental 9/9, plus validate, command-definitions, task-tree-and-cli-slimming 53/53), and change validate --all --strict --no-cache 32/32 passed.
 * TODO 补齐只读精简契约的端到端测试
 :PROPERTIES:
 :ID: cdaf4ca4-c709-463e-a8db-388229bec953

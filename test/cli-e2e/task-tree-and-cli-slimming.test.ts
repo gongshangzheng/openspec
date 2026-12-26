@@ -793,20 +793,43 @@ describe('task tree and compact read contracts', () => {
   });
 
   it('rejects full expansion and cache-bypass aliases on read and validation surfaces', async () => {
-    for (const args of [
-      ['task', 'tree', '--full', '--change', 'demo', '--json'],
-      ['task', 'show', '1', '--full', '--change', 'demo', '--json'],
-      ['task', 'next', '--full', '--change', 'demo', '--json'],
-      ['change', 'show', 'demo', '--full', '--json'],
-      ['spec', 'show', 'cap', '--full', '--json'],
-      ['fsm', 'show', 'flow', '--full', '--json'],
-      ['change', 'validate', 'demo', '--full', '--json'],
-      ['spec', 'validate', 'cap', '--full', '--json'],
-    ]) {
+    const specFile = path.join(workspace, 'tspec', 'specs', 'cap', 'spec.org');
+    const specBefore = await fs.readFile(specFile);
+    const tasksBefore = await fs.readFile(tasksPath);
+
+    const cases: Array<{ args: string[]; expectedFlag: string }> = [
+      { args: ['task', 'tree', '--full', '--change', 'demo', '--json'], expectedFlag: '--full' },
+      { args: ['task', 'show', '1', '--full', '--change', 'demo', '--json'], expectedFlag: '--full' },
+      { args: ['task', 'next', '--full', '--change', 'demo', '--json'], expectedFlag: '--full' },
+      { args: ['change', 'show', 'demo', '--full', '--json'], expectedFlag: '--full' },
+      { args: ['spec', 'show', 'cap', '--full', '--json'], expectedFlag: '--full' },
+      { args: ['fsm', 'show', 'flow', '--full', '--json'], expectedFlag: '--full' },
+      { args: ['change', 'validate', 'demo', '--full'], expectedFlag: '--full' },
+      { args: ['change', 'validate', 'demo', '--full', '--json'], expectedFlag: '--full' },
+      { args: ['change', 'validate', 'demo', '--cache'], expectedFlag: '--cache' },
+      { args: ['spec', 'validate', 'cap', '--requirement', '1'], expectedFlag: '--requirement' },
+      { args: ['spec', 'validate', 'cap', '--requirement', '1', '--json'], expectedFlag: '--requirement' },
+      { args: ['spec', 'validate', 'cap', '--requirements'], expectedFlag: '--requirements' },
+      { args: ['spec', 'validate', 'cap', '--requirements', '--json'], expectedFlag: '--requirements' },
+      { args: ['spec', 'validate', 'cap', '--no-scenarios'], expectedFlag: '--no-scenarios' },
+      { args: ['spec', 'validate', 'cap', '--no-scenarios', '--json'], expectedFlag: '--no-scenarios' },
+      { args: ['spec', 'validate', 'cap', '--full'], expectedFlag: '--full' },
+      { args: ['spec', 'validate', 'cap', '--full', '--json'], expectedFlag: '--full' },
+    ];
+
+    for (const { args, expectedFlag } of cases) {
       const result = await cli(args);
       expect(result.exitCode, args.join(' ')).not.toBe(0);
-      expect(result.stdout + result.stderr).toContain("unknown option '--full'");
+      const output = result.stdout + result.stderr;
+      expect(output, args.join(' ')).toContain(`unknown option '${expectedFlag}'`);
+      expect(output, args.join(' ')).not.toContain('AUTH_BODY_SENTINEL');
+      expect(output, args.join(' ')).not.toContain('LOGIN_SCENARIO_SENTINEL');
+      expect(output, args.join(' ')).not.toContain('TOKEN_BODY_SENTINEL');
+      expect(output, args.join(' ')).not.toContain('DELTA_BODY_SENTINEL');
     }
+
+    expect(await fs.readFile(specFile)).toEqual(specBefore);
+    expect(await fs.readFile(tasksPath)).toEqual(tasksBefore);
   });
 
   it('slims instructions to one line and reads details by key', async () => {
