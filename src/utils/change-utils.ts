@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+import { promises as fs } from 'node:fs';
 import path from 'path';
 import { FileSystemUtils } from './file-system.js';
 import { METADATA_FILENAME, resolveSchemaForChange, writeChangeMetadata, validateSchemaName } from './change-metadata.js';
@@ -8,6 +10,13 @@ import { resolveSchema } from '../core/artifact-graph/resolver.js';
 import type { SchemaYaml } from '../core/artifact-graph/types.js';
 import { isSpecsArtifactPath } from '../core/artifact-graph/outputs.js';
 import type { ChangeMetadata } from '../core/change-metadata/index.js';
+import { readChangeLifecycleMetadata } from '../core/change-metadata/lifecycle.js';
+import {
+  acquireFileLock,
+  isNodeErrorCode,
+  makeLockErrorFactory,
+  releaseFileLock,
+} from '../core/file-state.js';
 import { getDefaultSchema } from '../core/global-config.js';
 import { resolvePlanningDir } from '../core/project-dir.js';
 
@@ -99,6 +108,12 @@ export interface CreateChangeOptions {
 export interface CreateChangeResult {
   /** The schema that was actually used (resolved from options, config, or default) */
   schema: string;
+  /** Tool-generated UUID written to `.tspec.yaml` */
+  id: string;
+  /** Unique kebab-case slug written to `.tspec.yaml` */
+  slug: string;
+  /** Initial lifecycle state written to `.tspec.yaml` */
+  state: 'planning';
   /** Absolute path to the created change directory */
   changeDir: string;
 }
@@ -229,46 +244,93 @@ export async function createChange(
   validateSchemaName(schemaName, projectRoot);
 
   // Build the change directory path
-  const changeDir = path.join(options.changesDir ?? path.join(projectRoot, resolvePlanningDir(), 'changes'), name);
-
-  // Check if change already exists
-  if (await FileSystemUtils.directoryExists(changeDir)) {
-    throw new Error(`Change '${name}' already exists at ${changeDir}`);
-  }
-
+  const changesDir = options.changesDir ?? path.join(projectRoot, resolvePlanningDir(), 'changes');
+  const changeDir = path.join(changesDir, name);
   const schema = resolveSchema(schemaName, projectRoot);
   const skipsSpecs = !schema.artifacts.some(artifact =>
     isSpecsArtifactPath(artifact.generates)
   );
+  const lockPath = path.join(changesDir, '.create.lock');
+  const lock = await acquireFileLock({
+    lockPath,
+    errorFor: makeLockErrorFactory({
+      createSubject: 'the change creation lock file',
+      busyMessage: 'Another change creation is already in progress.',
+      code: 'change_create_lock',
+      target: changesDir,
+    }),
+  });
 
-  // Creating a change may scaffold or complete the root itself (an
-  // implicit root, or a config-only/incomplete clone). Never leave a
-  // half-root behind that doctor immediately calls unhealthy: ensure
-  // specs/ and changes/archive/ exist, and write a config only when
-  // none exists. The config records the PROJECT default schema, never
-  // a one-change --schema override.
-  const openspecDir = path.join(projectRoot, resolvePlanningDir());
+  let createdChangeDir = false;
+  try {
+    if (await FileSystemUtils.directoryExists(changeDir)) {
+      throw new Error(`Change '${name}' already exists at ${changeDir}`);
+    }
+    const archiveDir = path.join(changesDir, 'archive');
+    for (const parent of [changesDir, archiveDir]) {
+      const entries = await fs.readdir(parent, { withFileTypes: true }).catch((error: unknown) => {
+        if (isNodeErrorCode(error, 'ENOENT')) return [];
+        throw error;
+      });
+      for (const entry of entries) {
+        if (!entry.isDirectory() || entry.name.startsWith('.')) continue;
+        if (parent === changesDir && entry.name === 'archive') continue;
+        const entryDir = path.join(parent, entry.name);
+        const status = readChangeLifecycleMetadata(entryDir);
+        if (status.kind === 'valid' && status.metadata.slug === name) {
+          throw new Error(`Change slug '${name}' is already in use at ${entryDir}`);
+        }
+      }
+    }
 
-  // Create the directory (including parent directories if needed)
-  await FileSystemUtils.createDirectory(changeDir);
-  await FileSystemUtils.createDirectory(path.join(openspecDir, 'specs'));
-  await FileSystemUtils.createDirectory(path.join(openspecDir, 'changes', 'archive'));
-  const configPath = path.join(openspecDir, 'config.yaml');
-  const configYmlPath = path.join(openspecDir, 'config.yml');
-  if (
-    !(await FileSystemUtils.fileExists(configPath)) &&
-    !(await FileSystemUtils.fileExists(configYmlPath))
-  ) {
-    await FileSystemUtils.writeFile(configPath, `schema: ${defaultSchema}\n`);
+    // Creating a change may scaffold or complete the root itself (an
+    // implicit root, or a config-only/incomplete clone). Never leave a
+    // half-root behind that doctor immediately calls unhealthy: ensure
+    // specs/ and changes/archive/ exist, and write a config only when
+    // none exists. The config records the PROJECT default schema, never
+    // a one-change --schema override.
+    const openspecDir = path.join(projectRoot, resolvePlanningDir());
+
+    await FileSystemUtils.createDirectory(changesDir);
+    try {
+      await fs.mkdir(changeDir);
+    } catch (error) {
+      if (isNodeErrorCode(error, 'EEXIST')) {
+        throw new Error(`Change '${name}' already exists at ${changeDir}`);
+      }
+      throw error;
+    }
+    createdChangeDir = true;
+
+    await FileSystemUtils.createDirectory(path.join(openspecDir, 'specs'));
+    await FileSystemUtils.createDirectory(path.join(openspecDir, 'changes', 'archive'));
+    const configPath = path.join(openspecDir, 'config.yaml');
+    const configYmlPath = path.join(openspecDir, 'config.yml');
+    if (
+      !(await FileSystemUtils.fileExists(configPath)) &&
+      !(await FileSystemUtils.fileExists(configYmlPath))
+    ) {
+      await FileSystemUtils.writeFile(configPath, `schema: ${defaultSchema}\n`);
+    }
+
+    const id = randomUUID();
+    writeChangeMetadata(changeDir, {
+      schema: schemaName,
+      id,
+      slug: name,
+      state: 'planning',
+      created: formatLocalDate(),
+      ...(skipsSpecs ? { skip_specs: true } : {}),
+      ...options.metadata,
+    }, projectRoot);
+
+    return { schema: schemaName, id, slug: name, state: 'planning', changeDir };
+  } catch (error) {
+    if (createdChangeDir) {
+      await fs.rm(changeDir, { recursive: true, force: true }).catch(() => undefined);
+    }
+    throw error;
+  } finally {
+    await releaseFileLock(lock, lockPath);
   }
-
-  // Write metadata file with schema and creation date
-  writeChangeMetadata(changeDir, {
-    schema: schemaName,
-    created: formatLocalDate(),
-    ...(skipsSpecs ? { skip_specs: true } : {}),
-    ...options.metadata,
-  }, projectRoot);
-
-  return { schema: schemaName, changeDir };
 }
