@@ -1,12 +1,19 @@
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   assertExperimentHypothesisBinding,
+  AUTHORITATIVE_EXP_FSM_PATH,
   ExperimentFsmError,
   ExperimentStateMachine,
+  EXP_STATES,
   EXP_TRANSITION_MATRIX,
   findExperimentTransition,
   requireJudgingEligibility,
   resolveAnomalyReview,
+  validateExperimentEventHistory,
+  verifyAuthoritativeExperimentFsm,
   type ExperimentAcceptancePlan,
   type ExperimentGate,
   type ExperimentResult,
@@ -17,6 +24,7 @@ import {
   RESEARCH_TYP_TODO_VALUE,
   type ResearchRecord,
 } from '../../../src/core/research/org-entity-model.js';
+import { createReasoningEvent, type ReasoningEvent } from '../../../src/core/research/reasoning-records.js';
 
 const DOMAIN_ID = '1e0a6d51-6f31-4d78-942f-068cf9ad08f1';
 const QUESTION_ID = '74a84219-8c95-4660-a0b7-875ef557b4ba';
@@ -613,5 +621,68 @@ describe('anomaly review boundary', () => {
       verdict: 'review_confirmed',
       judgmentId: JUDGMENT_ID,
     });
+  });
+});
+
+describe('EXP event history and authoritative FSM', () => {
+  const repoRoot = path.resolve(import.meta.dirname, '../../..');
+
+  it('has no failed state and validates event history strictly', () => {
+    expect(EXP_STATES).not.toContain('failed');
+    const events: ReasoningEvent[] = [];
+    const push = (event: string, state: string) => {
+      events.push(createReasoningEvent(events, { entityId: EXP_ID, event, state }));
+    };
+    push('create_experiment', 'planned');
+    push('start_experiment', 'running');
+    push('complete_experiment', 'completed');
+    expect(() => validateExperimentEventHistory(withState(entities().EXP, 'completed'), events)).not.toThrow();
+
+    const illegalArchive: ReasoningEvent[] = [
+      createReasoningEvent([], { entityId: EXP_ID, revision: 1, event: 'create_experiment', state: 'planned' }),
+      createReasoningEvent([], { entityId: EXP_ID, revision: 2, event: 'archive_experiment', state: 'archived' }),
+    ];
+    expectRejected(
+      () => validateExperimentEventHistory(withState(entities().EXP, 'archived'), illegalArchive),
+      'invalid_event_history',
+      /does not follow the authoritative matrix from 'planned'/
+    );
+  });
+
+  it('verifies only the authoritative EXP FSM path and rejects alternate or drifted files', () => {
+    const result = verifyAuthoritativeExperimentFsm(repoRoot);
+    expect(result.canonicalPath).toBe(AUTHORITATIVE_EXP_FSM_PATH);
+    expect(result.slug).toBe('experiment');
+
+    expectRejected(
+      () => verifyAuthoritativeExperimentFsm(repoRoot, 'tspec/fsms/experiment.mmd'),
+      'fsm_authority_mismatch',
+      /expected exact path/
+    );
+
+    const tempRoot = mkdtempSync(path.join(tmpdir(), 'tspec-exp-fsm-'));
+    try {
+      const target = path.join(tempRoot, AUTHORITATIVE_EXP_FSM_PATH);
+      mkdirSync(path.dirname(target), { recursive: true });
+      writeFileSync(
+        target,
+        [
+          '%% tspec-fsm: mode=full slug=experiment lifecycle=terminating',
+          'stateDiagram-v2',
+          '  state "EXP planned" as EXP_planned',
+          '  state "EXP failed" as EXP_failed',
+          '  [*] --> EXP_planned : create_experiment',
+          '  EXP_planned --> EXP_failed : fail_experiment',
+          '  EXP_failed --> [*]',
+        ].join('\n')
+      );
+      expectRejected(
+        () => verifyAuthoritativeExperimentFsm(tempRoot),
+        'fsm_authority_mismatch',
+        /states .* do not match/
+      );
+    } finally {
+      rmSync(tempRoot, { recursive: true, force: true });
+    }
   });
 });

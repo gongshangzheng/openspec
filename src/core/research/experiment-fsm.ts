@@ -1,7 +1,17 @@
 import type { ResearchRecord } from './org-entity-model.js';
-import { HYP_STATES, type HypothesisState } from './hypothesis-fsm.js';
+import type { ReasoningEvent } from './reasoning-records.js';
+import {
+  HYP_STATES,
+  verifyAuthoritativeResearchFsm,
+  type AuthoritativeFsmVerification,
+  type HypothesisState,
+} from './hypothesis-fsm.js';
+
+export const AUTHORITATIVE_EXP_FSM_PATH =
+  'tspec/changes/research-hypothesis-experiment-fsm/fsms/experiment.mmd' as const;
 
 export const EXP_STATES = ['planned', 'running', 'completed', 'archived', 'aborted'] as const;
+export const EXP_TERMINAL_STATES = ['completed', 'archived', 'aborted'] as const;
 
 export type ExperimentState = (typeof EXP_STATES)[number];
 
@@ -48,7 +58,9 @@ export type ExperimentErrorCode =
   | 'review_missing'
   | 'review_not_independent'
   | 'review_invalid'
-  | 'judging_ineligible';
+  | 'judging_ineligible'
+  | 'invalid_event_history'
+  | 'fsm_authority_mismatch';
 
 export class ExperimentFsmError extends Error {
   readonly code: ExperimentErrorCode;
@@ -605,4 +617,68 @@ export function resolveAnomalyReview(input: AnomalyReviewInput): AnomalyReviewRe
     );
   }
   return { anomalyId: anomaly.uuid, verdict, judgmentId: judgment.uuid };
+}
+
+export function validateExperimentEventHistory(
+  experiment: ResearchRecord,
+  events: readonly ReasoningEvent[]
+): void {
+  requireExperimentRecord(experiment);
+  const experimentId = normalizeUuid(experiment.uuid);
+  const relevant = events
+    .filter((entry) => normalizeUuid(entry.entityId) === experimentId)
+    .sort((a, b) => a.revision - b.revision);
+
+  if (relevant.length === 0) {
+    throw new ExperimentFsmError(
+      'invalid_event_history',
+      `EXP '${experiment.uuid}' requires an event history starting with create_experiment -> planned`
+    );
+  }
+  const first = relevant[0];
+  if (first.event !== 'create_experiment' || first.state !== 'planned') {
+    throw new ExperimentFsmError(
+      'invalid_event_history',
+      `EXP '${experiment.uuid}' must start with create_experiment -> planned, got ${first.event} -> ${first.state ?? 'unset'}`
+    );
+  }
+  let current: ExperimentState = 'planned';
+  for (const entry of relevant.slice(1)) {
+    const transition = findExperimentTransition(current, entry.event);
+    if (transition === undefined || (entry.state !== undefined && entry.state !== transition.target)) {
+      throw new ExperimentFsmError(
+        'invalid_event_history',
+        `EXP '${experiment.uuid}' event '${entry.event}' at revision ${entry.revision} does not follow the authoritative matrix from '${current}'`
+      );
+    }
+    current = transition.target;
+  }
+  if (current !== experiment.properties.STATE) {
+    throw new ExperimentFsmError(
+      'invalid_event_history',
+      `EXP '${experiment.uuid}' event history ends at '${current}' but :STATE: is '${experiment.properties.STATE}'`
+    );
+  }
+}
+
+export function verifyAuthoritativeExperimentFsm(
+  repoRoot: string,
+  candidatePath?: string
+): AuthoritativeFsmVerification {
+  return verifyAuthoritativeResearchFsm(
+    repoRoot,
+    {
+      expectedRelativePath: AUTHORITATIVE_EXP_FSM_PATH,
+      prefix: 'EXP',
+      initialState: 'planned',
+      initialEvent: 'create_experiment',
+      states: EXP_STATES,
+      terminalStates: EXP_TERMINAL_STATES,
+      transitions: EXP_TRANSITION_MATRIX,
+    },
+    candidatePath,
+    (detail) => {
+      throw new ExperimentFsmError('fsm_authority_mismatch', detail);
+    }
+  );
 }
