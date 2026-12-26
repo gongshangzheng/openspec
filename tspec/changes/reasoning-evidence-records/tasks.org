@@ -80,7 +80,7 @@ Independent verification by fsm-verifier at b20cb399 (includes 46a308e1). Review
 :RECORDER: fsm-verifier
 :END:
 Accepted by fsm-verifier after independent verification.
-* VERIFY 研究依赖闭包、反证与过期失效传播
+* DONE 研究依赖闭包、反证与过期失效传播
 :PROPERTIES:
 :ID: f2006a0a-4412-46d3-a782-afebae0738fc
 :HANDLE: dependency-closure-disproof-staleness
@@ -100,6 +100,25 @@ Accepted by fsm-verifier after independent verification.
 :RECORDED_AT: 2026-12-26T13:59:53.264Z
 :END:
 On commit cad6edc3 (based on 7cc639e1), buildSupportAdjacency was exported from src/core/research/reasoning-records.ts and reused by src/core/research/research-publication.ts; deriveRecordStatuses now excludes REFUTES from reverse support edges, includes CONC.HYP, and propagates review-confirmed REFUTES edges as needs_reverification (refuted_by:<uuid>) across reverse support closure without mutating immutable records or events. research-publication.ts derives refutation_impact from graph.derivedStatuses (preserving all refuters on multi-refuter conclusions) and matches cycle_detected across entry.path in structuralClosureReasons. reasoning-diagnostics.ts and query-guidance.ts preserve visible refuted_by:<uuid> reasons and redact unauthorized refuters. Unmocked tests in test/core/research/dependency-closure-disproof-staleness.test.ts (11/11) plus full research/CLI suites passed: pnpm run build exit 0, pnpm exec tsc --noEmit exit 0, focused eslint on all 4 modified src/ files exit 0, vitest (16/16 files, 222/222 tests), and node bin/tspec.js change validate --all --strict (32/32).
+*** [PASS] 2026-12-26T14:03:15.593Z Independent verifier (closure-verifier) pass on e47487ef (includes 38a4e119)
+:PROPERTIES:
+:ID: 744b73a5-f5e7-4a78-a185-2daf78441749
+:SLUG: record-2
+:RESULT: pass
+:CRITERIA_SHA256: 43fead6b1c130ae657e1cad003642b4362541ad37ece092f1e0ed05c0a214086
+:RECORDED_AT: 2026-12-26T14:03:15.593Z
+:END:
+Independent verification by closure-verifier at e47487ef (includes 38a4e119). Reviewed src/core/research/reasoning-records.ts, src/core/research/research-publication.ts, src/core/research/reasoning-diagnostics.ts, src/core/research/query-guidance.ts, and test/core/research/dependency-closure-disproof-staleness.test.ts against every Criterion of leaf f2006a0a and specs/reasoning-record-model/spec.org. Verified: exported buildSupportAdjacency is reused by both deriveRecordStatuses and evaluateResearchClosure (including CONC.HYP and excluding REFUTES from reverse support traversal); review-confirmed REFUTES edges propagate as needs_reverification (refuted_by:<uuid>) without mutating immutable records or events while unreviewed anomaly OBS stays pending_review and emits review_missing on REFUTES; deriveRefutationImpact reads graph.derivedStatuses and retains all refuters on multi-refuter conclusions; structuralClosureReasons matches cycle_detected across entry.path (lowercased) including REFUTES cycles; unauthorized refuters are redacted with zero leakage in both queryReasoningDiagnostics (zero-oracle visibleGraph semantics matching finding 4, full graph closure still fails closed) and queryResearchEntities (redacting refuted_by and invalidation expansion without silent fallback). Runtime probe against dist/ confirmed hidden-only redaction, mixed hidden+visible refuter retention, multi-refuter merged view, and REFUTES cycle matching. Verified: pnpm run build exit 0, pnpm exec tsc --noEmit exit 0, eslint on all 4 src/ files exit 0, vitest run test/core/research/ test/commands/research-diagnostics.test.ts test/commands/research-query.test.ts (17/17 files, 235/235 tests), and node bin/tspec.js change validate --all --strict (32/32 passed).
+*** [PASS] 2026-12-26T14:03:22.495Z Accepted by closure-verifier
+:PROPERTIES:
+:ID: ed41584c-3666-4fe7-87a0-68bd3c6fbc3d
+:SLUG: record-3
+:RESULT: pass
+:CRITERIA_SHA256: 43fead6b1c130ae657e1cad003642b4362541ad37ece092f1e0ed05c0a214086
+:RECORDED_AT: 2026-12-26T14:03:22.495Z
+:RECORDER: closure-verifier
+:END:
+Accepted by closure-verifier after independent verification.
 * TODO 跨 Change 合并视图与并发归档重验
 :PROPERTIES:
 :ID: a23c420e-badb-40bc-821c-15983d1d94dc
