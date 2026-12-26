@@ -4,8 +4,11 @@ import * as fsSync from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { computeCriteriaSha256 } from '../../src/core/org-task-evidence.js';
+import { getGlobalDataDir } from '../../src/core/index.js';
+import { INDEPENDENT_ACCEPTANCE_REMINDER } from '../../src/commands/task.js';
 import { parseOrgTasksDocument } from '../../src/core/parsers/org-tasks.js';
 import { runCLI } from '../helpers/run-cli.js';
+import { registerStore } from '../helpers/store-registration.js';
 
 it('completes the cross-platform Org task editing journey from nested cwd without affecting Markdown', async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-task-edit-e2e-'));
@@ -521,3 +524,130 @@ it('returns a DOING leaf to TODO through task unstart with preview, force, and J
     await fs.rm(root, { recursive: true, force: true });
   }
 }, 60_000);
+
+it('runs submit/reject/accept E2E with nested cwd, --store, BOM+CRLF, reminders, retired task done, and absent --attempt', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-verify-e2e-'));
+  const nested = path.join(root, 'packages', 'nested');
+  const outsideCwd = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-verify-outside-'));
+  const storeRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-verify-store-'));
+  const xdgConfig = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-verify-xdg-cfg-'));
+  const xdgData = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-verify-xdg-data-'));
+  const env = { XDG_CONFIG_HOME: xdgConfig, XDG_DATA_HOME: xdgData };
+  const storeChangeDir = path.join(storeRoot, 'tspec', 'changes', 'verify-e2e');
+  const tasksPath = path.join(storeChangeDir, 'tasks.org');
+  const criteriaText = 'Leaf passes verification.';
+  const priorPassSha = computeCriteriaSha256(criteriaText)!;
+
+  try {
+    await fs.mkdir(nested, { recursive: true });
+    await fs.mkdir(storeChangeDir, { recursive: true });
+    await fs.writeFile(path.join(storeRoot, 'tspec', 'config.yaml'), 'schema: spec-driven-org\n', 'utf-8');
+    await fs.writeFile(path.join(storeChangeDir, '.tspec.yaml'), 'schema: spec-driven-org\n', 'utf-8');
+    await registerStore({
+      id: 'verify-store',
+      localPath: storeRoot,
+      globalDataDir: getGlobalDataDir({ env }),
+    });
+    const fixture =
+      '\uFEFF' +
+      [
+        '#+TITLE: Verify E2E',
+        '#+TSPEC_TASK_MODEL: workflow-v1',
+        '#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED',
+        '',
+        '* DOING Verify Target',
+        ':PROPERTIES:',
+        ':ID: leaf-1',
+        ':HANDLE: verify-target',
+        ':DRIVER: driver-a',
+        ':END:',
+        '** Criteria',
+        criteriaText,
+        '** Evidences',
+        '*** [PASS] 2026-12-20T09:00:00Z Earlier pass',
+        ':PROPERTIES:',
+        ':ID: 71717171-7171-4717-8717-717171717171',
+        ':SLUG: rec-prev',
+        ':RESULT: pass',
+        `:CRITERIA_SHA256: ${priorPassSha}`,
+        ':RECORDED_AT: 2026-12-20T09:00:00Z',
+        ':RECORDER: verifier-0',
+        ':END:',
+        'Prior acceptance.',
+        '',
+      ].join('\r\n');
+    await fs.writeFile(tasksPath, fixture, 'utf-8');
+
+    const runStore = (args: string[], cwd = nested) =>
+      runCLI(['task', ...args, '--change', 'verify-e2e', '--store', 'verify-store', '--json'], { cwd, env });
+
+    // Retired task done rejected without touching file.
+    const doneRes = await runStore(['done', 'id:leaf-1']);
+    expect(doneRes.exitCode).toBe(1);
+    expect(JSON.parse(doneRes.stdout).status[0].code).toBe('unknown_command');
+    expect(await fs.readFile(tasksPath, 'utf-8')).toBe(fixture);
+
+    // Direct accept from DOING rejected with reminder and zero byte changes.
+    const earlyAccept = await runStore(['accept', 'id:leaf-1', '--recorder', 'verifier-b']);
+    expect(earlyAccept.exitCode).toBe(1);
+    const earlyPayload = JSON.parse(earlyAccept.stdout);
+    expect(earlyPayload.status[0].code).toBe('task_not_verify');
+    expect(earlyPayload.status[0].message).toContain(INDEPENDENT_ACCEPTANCE_REMINDER);
+    expect(await fs.readFile(tasksPath, 'utf-8')).toBe(fixture);
+
+    // Submit DOING -> VERIFY emits reminder and does not write a new verdict.
+    const submitted = await runStore(['submit', 'id:leaf-1']);
+    expect(submitted.exitCode, submitted.stdout + submitted.stderr).toBe(0);
+    const submittedPayload = JSON.parse(submitted.stdout);
+    expect(submittedPayload.details).toMatchObject({ state: 'VERIFY', driver: 'driver-a' });
+    expect(submittedPayload.reminder).toBe(INDEPENDENT_ACCEPTANCE_REMINDER);
+    const afterSubmit = await fs.readFile(tasksPath, 'utf-8');
+    expect(afterSubmit).toContain('* VERIFY Verify Target\r\n');
+    expect(afterSubmit).not.toContain('verifier-b');
+
+    // --attempt and self-verification rejected without changing bytes.
+    for (const [argv, expectedCode] of [
+      [['accept', 'id:leaf-1', '--recorder', 'verifier-b', '--attempt', '1'], 'unknown_option'],
+      [['reject', 'id:leaf-1', '--reason', 'bad', '--recorder', 'verifier-b', '--attempt', '1'], 'unknown_option'],
+      [['accept', 'id:leaf-1', '--recorder', 'driver-a'], 'recorder_matches_driver'],
+      [['reject', 'id:leaf-1', '--reason', 'bad', '--recorder', 'driver-a'], 'recorder_matches_driver'],
+    ] as const) {
+      const denied = await runStore([...argv], outsideCwd);
+      expect(denied.exitCode, denied.stdout + denied.stderr).toBe(1);
+      expect(JSON.parse(denied.stdout).status[0].code).toBe(expectedCode);
+      expect(await fs.readFile(tasksPath, 'utf-8')).toBe(afterSubmit);
+    }
+
+    // Reject from VERIFY -> DOING invalidates earlier pass and omits reminder.
+    const rejected = await runStore(['reject', 'id:leaf-1', '--reason', 'missing edge test', '--recorder', 'verifier-b'], outsideCwd);
+    expect(rejected.exitCode, rejected.stdout + rejected.stderr).toBe(0);
+    const rejectedPayload = JSON.parse(rejected.stdout);
+    expect(rejectedPayload.details).toMatchObject({ state: 'DOING', recorder: 'verifier-b' });
+    expect(rejectedPayload.reminder).toBeUndefined();
+
+    // Re-submit and accept independently -> DONE, omits reminder, preserves BOM+CRLF, no tasks.md.
+    const resubmitted = await runStore(['submit', 'id:leaf-1']);
+    expect(resubmitted.exitCode, resubmitted.stdout + resubmitted.stderr).toBe(0);
+    expect(JSON.parse(resubmitted.stdout).reminder).toBe(INDEPENDENT_ACCEPTANCE_REMINDER);
+
+    const accepted = await runStore(['accept', 'id:leaf-1', '--recorder', 'verifier-b'], outsideCwd);
+    expect(accepted.exitCode, accepted.stdout + accepted.stderr).toBe(0);
+    const acceptedPayload = JSON.parse(accepted.stdout);
+    expect(acceptedPayload.details).toMatchObject({ state: 'DONE', recorder: 'verifier-b' });
+    expect(acceptedPayload.reminder).toBeUndefined();
+
+    const finalContent = await fs.readFile(tasksPath, 'utf-8');
+    expect(finalContent.startsWith('\uFEFF#+TITLE: Verify E2E\r\n')).toBe(true);
+    expect(finalContent.replace(/\r\n/g, '')).not.toContain('\n');
+    expect(finalContent).toContain('* DONE Verify Target\r\n');
+    expect(finalContent).toContain('missing edge test');
+    expect(finalContent).toContain(':RECORDER: verifier-b');
+    await expect(fs.stat(path.join(storeChangeDir, 'tasks.md'))).rejects.toMatchObject({ code: 'ENOENT' });
+  } finally {
+    await fs.rm(root, { recursive: true, force: true });
+    await fs.rm(outsideCwd, { recursive: true, force: true });
+    await fs.rm(storeRoot, { recursive: true, force: true });
+    await fs.rm(xdgConfig, { recursive: true, force: true });
+    await fs.rm(xdgData, { recursive: true, force: true });
+  }
+}, 90_000);

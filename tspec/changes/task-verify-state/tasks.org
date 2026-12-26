@@ -270,12 +270,13 @@ Independent verification by verify-cli-verifier on HEAD 50c6692e (merge of c585b
 :RECORDER: verify-cli-verifier
 :END:
 Accepted by verify-cli-verifier after independent verification.
-** TODO 补全单测与 CLI 端到端测试
+** VERIFY 补全单测与 CLI 端到端测试
 :PROPERTIES:
 :ID: a2ec22ad-79c3-46df-973a-c5baf2c10eb9
 :HANDLE: verify-state-test-coverage
 :DEPENDS_ON: 0c17c0e3-b45a-445c-9bf7-57f8d191b77d, 81793b40-4cd3-4118-8ee9-772ca29d3c53, 3ac45327-ecd2-46b3-a53a-cbb399652e52
 :FILES: test/core/org-task-verify-state.test.ts,test/core/org-task-editor.test.ts,test/core/org-task-evidence.test.ts,test/cli-e2e/org-task-editing.test.ts
+:DRIVER: orca
 :END:
 新增与更新 ~test/core/org-task-verify-state.test.ts~、~test/core/org-task-editor.test.ts~、~test/core/org-task-evidence.test.ts~ 与 ~test/cli-e2e/org-task-editing.test.ts~ 的用例，覆盖状态机每个 state × event、记录者校验、打回失效旧证据、提醒行、CRLF 与 BOM、Windows 子目录与共享 store 路径。
 *** Criteria
@@ -286,6 +287,16 @@ Accepted by verify-cli-verifier after independent verification.
 :VERIFIER: intelligence
 :END:
 用例覆盖 ~submit~、~accept~、~reject~ 的全部合法与非法来源状态、Core 授权与交付主体的组合、~task done~ 已删除、自报记录者入口已删除、提醒行只在指定场景出现；~pnpm exec vitest run test/core/org-task-verify-state.test.ts test/core/org-task-editor.test.ts test/core/org-task-evidence.test.ts test/cli-e2e/org-task-editing.test.ts~ 全部通过，期望路径用 ~path.join~ 构造。
+*** Evidences
+**** [PASS] 2026-12-26T16:55:53.070Z Added unmocked E2E verify-state journey and acceptance driver/recorder unit tests
+:PROPERTIES:
+:ID: fb3f321c-7e1f-4243-b5d0-78f948a0a62b
+:SLUG: record-1
+:RESULT: pass
+:CRITERIA_SHA256: dace72a637922837c3147f3abd536e63a88766364b64dc708380d9c5346b9ae5
+:RECORDED_AT: 2026-12-26T16:55:53.070Z
+:END:
+Based on main (f69dc513), aligned with Option A (standalone CLI accept/reject --recorder retained until torcho-core freezes authenticated session credentials): added unmocked E2E test in test/cli-e2e/org-task-editing.test.ts using path.join, nested cwd, registered shared --store verify-store, and UTF-8 BOM+CRLF fixture covering retired ~tspec task done~ (unknown_command), early ~tspec task accept~ (task_not_verify with INDEPENDENT_ACCEPTANCE_REMINDER in JSON), ~tspec task submit~ (DOING->VERIFY with reminder and zero verdict written), --attempt (unknown_option) and self-verification (recorder_matches_driver) denied without changing bytes, ~tspec task reject~ (VERIFY->DOING invalidating prior pass, no reminder), re-submit and independent ~tspec task accept~ (DONE, no reminder, BOM+CRLF preserved, zero tasks.md created). Added direct unit test in test/core/org-task-evidence.test.ts covering validateOrgTaskAcceptanceDriver and validateOrgTaskAcceptanceRecorder for missing/blank :DRIVER:, missing/blank recorder, recorder_matches_driver, and valid independent recorder. Existing suites test/core/org-task-verify-state.test.ts and test/core/org-task-editor.test.ts already cover all state x event transitions, WAITING leaf/parent rejections, and VERIFY reopen/unstart/cancel/abort semantics with zero mocks. Verified: pnpm run build exit 0, pnpm exec tsc --noEmit exit 0, vitest 4/4 files 103/103 tests passed (org-task-evidence 14/14, org-task-verify-state 8/8, org-task-editor 77/77, cli-e2e/org-task-editing 4/4), and ~tspec change validate --all --strict --no-cache~ (32/32 passed). Set :DRIVER: orca.
 ** VERIFY 文档更新为新状态与命令面
 :PROPERTIES:
 :ID: 84a4725b-7aec-49d5-b69b-6ef46f1055ea

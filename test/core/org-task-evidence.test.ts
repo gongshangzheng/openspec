@@ -4,6 +4,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {
   ORG_TASK_EVIDENCE_REPORT_MAX_CHARS,
+  OrgTaskAcceptanceError,
   OrgTaskEvidenceReportError,
   composeOrgTaskEvidenceReportBody,
   computeCriteriaSha256,
@@ -13,6 +14,8 @@ import {
   isOrgTaskEvidenceReportError,
   normalizeOrgTaskCriteria,
   parseOrgTaskEvidenceRecords,
+  validateOrgTaskAcceptanceDriver,
+  validateOrgTaskAcceptanceRecorder,
 } from '../../src/core/org-task-evidence.js';
 import { parseOrgTasksDocument, type OrgTask } from '../../src/core/parsers/org-tasks.js';
 
@@ -667,5 +670,27 @@ describe('org-task-evidence report files', () => {
       expect(reportError.diagnostic.target).toBe(path.join(tempDir, 'empty.txt'));
       expect(reportError.message).toContain(path.join(tempDir, 'empty.txt'));
     }
+  });
+
+  it('validates acceptance driver and independent recorder combinations', () => {
+    expect(() => validateOrgTaskAcceptanceDriver(makeTask({ driver: undefined }))).toThrow(OrgTaskAcceptanceError);
+    expect(() => validateOrgTaskAcceptanceDriver(makeTask({ driver: '   ' }))).toThrow(/has no :DRIVER:/);
+    expect(validateOrgTaskAcceptanceDriver(makeTask({ driver: '  driver-a  ' }))).toBe('driver-a');
+
+    expect(() => validateOrgTaskAcceptanceRecorder(makeTask({ driver: undefined }), 'verifier-b')).toThrow(
+      expect.objectContaining({ code: 'missing_driver' })
+    );
+    expect(() => validateOrgTaskAcceptanceRecorder(makeTask({ driver: 'driver-a' }), undefined)).toThrow(
+      expect.objectContaining({ code: 'missing_recorder' })
+    );
+    expect(() => validateOrgTaskAcceptanceRecorder(makeTask({ driver: 'driver-a' }), '   ')).toThrow(
+      expect.objectContaining({ code: 'missing_recorder' })
+    );
+    expect(() => validateOrgTaskAcceptanceRecorder(makeTask({ driver: 'driver-a' }), 'driver-a')).toThrow(
+      expect.objectContaining({ code: 'recorder_matches_driver' })
+    );
+    expect(validateOrgTaskAcceptanceRecorder(makeTask({ driver: 'driver-a' }), '  verifier-b  ')).toBe(
+      'verifier-b'
+    );
   });
 });
