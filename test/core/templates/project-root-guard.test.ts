@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { PROJECT_ROOT_GUARD } from '../../../src/core/templates/workflows/project-root.js';
 import { getRouterSkillTemplate } from '../../../src/core/templates/workflows/router.js';
 import { STORE_SELECTION_GUIDANCE } from '../../../src/core/templates/workflows/store-selection.js';
-import { ORG_SKILL_GUIDANCE } from '../../../src/core/org-authoring-guidance.js';
+import { HUMAN_REVIEW_GUIDANCE, ORG_SKILL_GUIDANCE } from '../../../src/core/org-authoring-guidance.js';
 import {
   generateSkillContent,
   getCommandContents,
@@ -143,7 +143,7 @@ describe('project root guard', () => {
       expect(guardStart, label).toBeGreaterThanOrEqual(0);
 
       const frontmatter = /^---\n[\s\S]*?\n---\n/.exec(body)?.[0] ?? '';
-      const beforeGuard = body.slice(frontmatter.length, guardStart).replace(ORG_SKILL_GUIDANCE, '');
+      const beforeGuard = body.slice(frontmatter.length, guardStart).replace(ORG_SKILL_GUIDANCE, '').replace(HUMAN_REVIEW_GUIDANCE, '');
       for (const marker of writeMarkers) {
         expect(beforeGuard, `${label} runs "${marker}" before the project check`).not.toContain(
           marker

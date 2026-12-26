@@ -100,9 +100,9 @@ describe('getAvailableCliUpdate', () => {
   const ENV_KEYS = [
     'NODE_ENV',
     'CI',
-    'OPENSPEC_NO_UPDATE_CHECK',
+    'TSPEC_NO_UPDATE_CHECK',
     'DO_NOT_TRACK',
-    'OPENSPEC_TELEMETRY',
+    'TSPEC_TELEMETRY',
     'npm_config_registry',
   ] as const;
 
@@ -171,7 +171,7 @@ describe('getAvailableCliUpdate', () => {
 
     expect(requests).toHaveLength(1);
     expect(requests[0].method).toBe('GET');
-    expect(requests[0].url).toBe('/@fission-ai/openspec/latest');
+    expect(requests[0].url).toBe('/torcho-spec/latest');
     // npm serves application/vnd.npm.install-v1+json only on the full
     // packument; asking for it here returns 406 and silently disables the
     // whole check.
@@ -201,7 +201,7 @@ describe('getAvailableCliUpdate', () => {
     respond = (res) => {
       hop += 1;
       if (hop === 1) {
-        res.writeHead(302, { location: '/elsewhere/@fission-ai/openspec/latest' });
+        res.writeHead(302, { location: '/elsewhere/torcho-spec/latest' });
         res.end();
         return;
       }
@@ -210,7 +210,7 @@ describe('getAvailableCliUpdate', () => {
     };
 
     await expect(getAvailableCliUpdate()).resolves.toBe(bumpMajor(OPENSPEC_VERSION));
-    expect(requests[1].url).toBe('/elsewhere/@fission-ai/openspec/latest');
+    expect(requests[1].url).toBe('/elsewhere/torcho-spec/latest');
   });
 
   it('refuses a redirect that leaves TLS', async () => {
@@ -232,7 +232,7 @@ describe('getAvailableCliUpdate', () => {
       for (const location of [
         // The cleartext metadata service the hostile-.npmrc path aims for.
         'http://169.254.169.254/latest/meta-data/',
-        'http://127.0.0.1:1/@fission-ai/openspec/latest',
+        'http://127.0.0.1:1/torcho-spec/latest',
       ]) {
         requests = [];
         respond = (res) => {
@@ -300,7 +300,7 @@ describe('getAvailableCliUpdate', () => {
     respond = (res) => {
       hop += 1;
       if (hop === 1) {
-        res.writeHead(302, { location: '/mirror/@fission-ai/openspec/latest' });
+        res.writeHead(302, { location: '/mirror/torcho-spec/latest' });
         res.end();
         return;
       }
@@ -333,8 +333,8 @@ describe('getAvailableCliUpdate', () => {
 
   it('sends nothing at all when opted out', async () => {
     for (const [key, value] of [
-      ['OPENSPEC_NO_UPDATE_CHECK', '1'],
-      ['OPENSPEC_NO_UPDATE_CHECK', ''],
+      ['TSPEC_NO_UPDATE_CHECK', '1'],
+      ['TSPEC_NO_UPDATE_CHECK', ''],
       ['CI', 'true'],
       ['CI', '1'],
       ['CI', 'TRUE'],
@@ -346,9 +346,9 @@ describe('getAvailableCliUpdate', () => {
       // Tolerant, like CI above: a user who wrote "true" opted out.
       ['DO_NOT_TRACK', 'true'],
       ['DO_NOT_TRACK', ' Yes '],
-      ['OPENSPEC_TELEMETRY', '0'],
-      ['OPENSPEC_TELEMETRY', 'false'],
-      ['OPENSPEC_TELEMETRY', 'OFF'],
+      ['TSPEC_TELEMETRY', '0'],
+      ['TSPEC_TELEMETRY', 'false'],
+      ['TSPEC_TELEMETRY', 'OFF'],
     ] as const) {
       process.env[key] = value;
       await expect(checkForCliUpdate()).resolves.toEqual({ status: 'disabled', latest: null });
@@ -364,7 +364,7 @@ describe('getAvailableCliUpdate', () => {
     const previousXdg = process.env.XDG_CONFIG_HOME;
     try {
       process.env.XDG_CONFIG_HOME = xdgHome;
-      const configDir = path.join(xdgHome, 'openspec');
+      const configDir = path.join(xdgHome, 'tspec');
       fs.mkdirSync(configDir, { recursive: true });
       fs.writeFileSync(
         path.join(configDir, 'config.json'),
@@ -389,7 +389,7 @@ describe('getAvailableCliUpdate', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     try {
       process.env.XDG_CONFIG_HOME = xdgHome;
-      const configDir = path.join(xdgHome, 'openspec');
+      const configDir = path.join(xdgHome, 'tspec');
       fs.mkdirSync(configDir, { recursive: true });
       // A hand-edit typo can hide the opt-out the file holds.
       fs.writeFileSync(
@@ -417,8 +417,8 @@ describe('getAvailableCliUpdate', () => {
         vi.spyOn(console, 'error').mockImplementation(() => {});
         try {
           process.env.XDG_CONFIG_HOME = xdgHome;
-          fs.mkdirSync(path.join(xdgHome, 'openspec'), { recursive: true });
-          fs.writeFileSync(path.join(xdgHome, 'openspec', 'config.json'), contents);
+          fs.mkdirSync(path.join(xdgHome, 'tspec'), { recursive: true });
+          fs.writeFileSync(path.join(xdgHome, 'tspec', 'config.json'), contents);
           await run();
         } finally {
           if (previousXdg === undefined) {
@@ -433,7 +433,7 @@ describe('getAvailableCliUpdate', () => {
 
     it('runs when telemetry is off by env, while the passive check stays off', async () => {
       for (const [key, value] of [
-        ['OPENSPEC_TELEMETRY', '0'],
+        ['TSPEC_TELEMETRY', '0'],
         ['DO_NOT_TRACK', '1'],
       ] as const) {
         process.env[key] = value;
@@ -479,11 +479,11 @@ describe('getAvailableCliUpdate', () => {
     });
 
     it('still honors the update-check opt-out and the test guard', async () => {
-      process.env.OPENSPEC_TELEMETRY = '0';
+      process.env.TSPEC_TELEMETRY = '0';
       process.env.CI = 'true';
       for (const [key, value] of [
-        ['OPENSPEC_NO_UPDATE_CHECK', '1'],
-        ['OPENSPEC_NO_UPDATE_CHECK', ''],
+        ['TSPEC_NO_UPDATE_CHECK', '1'],
+        ['TSPEC_NO_UPDATE_CHECK', ''],
         ['NODE_ENV', 'test'],
       ] as const) {
         process.env[key] = value;
@@ -497,7 +497,7 @@ describe('getAvailableCliUpdate', () => {
     });
 
     it('still refuses a rejected registry', async () => {
-      process.env.OPENSPEC_TELEMETRY = '0';
+      process.env.TSPEC_TELEMETRY = '0';
       process.env.npm_config_registry = 'http://169.254.169.254/';
       await expect(checkForCliUpdate({ requested: true })).resolves.toEqual({
         status: 'disabled',
@@ -524,10 +524,10 @@ describe('getAvailableCliUpdate', () => {
       vi.spyOn(process, 'cwd').mockReturnValue(home);
       delete process.env.npm_config_registry;
 
-      expect(registryUrl()).toBe('https://registry.npmjs.org/@fission-ai/openspec/latest');
+      expect(registryUrl()).toBe('https://registry.npmjs.org/torcho-spec/latest');
 
       process.env.npm_config_registry = 'https://env.example.com';
-      expect(registryUrl()).toBe('https://env.example.com/@fission-ai/openspec/latest');
+      expect(registryUrl()).toBe('https://env.example.com/torcho-spec/latest');
     } finally {
       fs.rmSync(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     }
@@ -555,10 +555,10 @@ describe('getAvailableCliUpdate', () => {
     }
 
     delete process.env.npm_config_registry;
-    expect(registryUrl()).toBe('https://registry.npmjs.org/@fission-ai/openspec/latest');
+    expect(registryUrl()).toBe('https://registry.npmjs.org/torcho-spec/latest');
 
     process.env.npm_config_registry = 'https://npm.internal.example.com/';
-    expect(registryUrl()).toBe('https://npm.internal.example.com/@fission-ai/openspec/latest');
+    expect(registryUrl()).toBe('https://npm.internal.example.com/torcho-spec/latest');
   });
 
   it('reports a rejected registry as disabled without making a request', async () => {
@@ -585,7 +585,7 @@ describe('getCliInstallInfo', () => {
     for (const [installDir, packageManager] of cases) {
       const install = getCliInstallInfo(installDir, PROJECT_ROOT);
       expect(install).toEqual({ location: installDir, packageManager, scope: 'global' });
-      expect(getCliUpdateCommand(install)).toContain('@fission-ai/openspec@latest');
+      expect(getCliUpdateCommand(install)).toContain('torcho-spec@latest');
     }
   });
 
@@ -687,17 +687,17 @@ describe('getCliInstallInfo', () => {
     // accepts. Built on disk so that check really runs against it.
     const brewRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'openspec-brew-'));
     try {
-      const libexec = path.join(brewRoot, 'Cellar', 'openspec', '2.0.0', 'libexec');
+      const libexec = path.join(brewRoot, 'Cellar', 'tspec', '2.0.0', 'libexec');
       const installed = path.join(libexec, 'lib', 'node_modules', '@fission-ai', 'openspec');
       fs.mkdirSync(installed, { recursive: true });
       fs.mkdirSync(path.join(libexec, 'bin'), { recursive: true });
 
       const install = getCliInstallInfo(installed, PROJECT_ROOT);
       expect(install).toEqual({ location: installed, packageManager: 'homebrew', scope: 'global' });
-      expect(getCliUpdateCommand(install)).toBe('brew upgrade openspec');
+      expect(getCliUpdateCommand(install)).toBe('brew upgrade tspec');
       expect(isNpmGlobalInstall(installed, [])).toBe(false);
       expect(canSelfUpgrade(installed, PROJECT_ROOT)).toBe(false);
-      expect(buildUpgradeCommandLines(installed, PROJECT_ROOT)[0]).toBe('  brew upgrade openspec');
+      expect(buildUpgradeCommandLines(installed, PROJECT_ROOT)[0]).toBe('  brew upgrade tspec');
     } finally {
       fs.rmSync(brewRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     }
@@ -711,7 +711,7 @@ describe('getCliInstallInfo', () => {
     expect(getCliUpdateCommand(install)).toBeNull();
     expect(canSelfUpgrade(installed, PROJECT_ROOT)).toBe(false);
     expect(buildUpgradeCommandLines(installed, PROJECT_ROOT)[0]).toBe(
-      '  Update OpenSpec through Nix, the way you installed it.'
+      '  Update torcho-spec through Nix, the way you installed it.'
     );
   });
 
@@ -755,29 +755,29 @@ describe('buildVersionReportLines', () => {
 
   it('renders local information and available update guidance', () => {
     expect(buildVersionReportLines('1.13.2', globalInstall)).toEqual([
-      'OpenSpec 1.13.2 (npm, global)',
+      'torcho-spec 1.13.2 (npm, global)',
     ]);
     expect(
       buildVersionReportLines(
         '1.13.2',
         globalInstall,
         { status: 'available', latest: '1.14.0' },
-        'npm install -g @fission-ai/openspec@latest'
+        'npm install -g torcho-spec@latest'
       )
     ).toEqual([
-      'OpenSpec 1.13.2 (npm, global)',
+      'torcho-spec 1.13.2 (npm, global)',
       'Update available: 1.14.0',
-      '  npm install -g @fission-ai/openspec@latest',
+      '  npm install -g torcho-spec@latest',
     ]);
   });
 
   it.each([
-    ['current', '1.13.2', 'OpenSpec is up to date.'],
+    ['current', '1.13.2', 'torcho-spec is up to date.'],
     ['disabled', null, 'Update check disabled.'],
     ['offline', null, 'Could not check for updates.'],
   ] as const)('renders the %s update status', (status, latest, message) => {
     expect(buildVersionReportLines('1.13.2', globalInstall, { status, latest })).toEqual([
-      'OpenSpec 1.13.2 (npm, global)',
+      'torcho-spec 1.13.2 (npm, global)',
       message,
     ]);
   });
@@ -789,7 +789,7 @@ describe('buildVersionReportLines', () => {
         { location: '/portable/openspec', packageManager: null, scope: null },
         { status: 'available', latest: '1.14.0' }
       )
-    ).toEqual(['OpenSpec 1.13.2', 'Update available: 1.14.0']);
+    ).toEqual(['torcho-spec 1.13.2', 'Update available: 1.14.0']);
   });
 });
 
@@ -844,21 +844,21 @@ describe('openspec version --check with telemetry off, in CI', () => {
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
     const port = (server.address() as net.AddressInfo).port;
     const xdgHome = fs.mkdtempSync(path.join(os.tmpdir(), 'openspec-vc-cli-'));
-    fs.mkdirSync(path.join(xdgHome, 'openspec'), { recursive: true });
+    fs.mkdirSync(path.join(xdgHome, 'tspec'), { recursive: true });
     fs.writeFileSync(
-      path.join(xdgHome, 'openspec', 'config.json'),
+      path.join(xdgHome, 'tspec', 'config.json'),
       JSON.stringify({ telemetry: { enabled: false } })
     );
 
     const env: NodeJS.ProcessEnv = {
       ...process.env,
-      OPENSPEC_TELEMETRY: '0',
+      TSPEC_TELEMETRY: '0',
       DO_NOT_TRACK: '1',
       XDG_CONFIG_HOME: xdgHome,
       npm_config_registry: `https://127.0.0.1:${port}/`,
     };
     delete env.NODE_ENV;
-    delete env.OPENSPEC_NO_UPDATE_CHECK;
+    delete env.TSPEC_NO_UPDATE_CHECK;
     // A script reading --json often runs in CI; that must not stop it either.
     env.CI = 'true';
 
@@ -1002,7 +1002,7 @@ describe('offerCliUpgrade', () => {
       if (isWindows) {
         // npm writes the .cmd shim beside node_modules; it is what separates
         // a real prefix from a hand-copied portable tree.
-        fs.writeFileSync(path.join(prefix, 'openspec.cmd'), '@echo off\n');
+        fs.writeFileSync(path.join(prefix, 'tspec.cmd'), '@echo off\n');
       } else {
         fs.mkdirSync(path.join(prefix, 'bin'), { recursive: true });
       }
@@ -1253,8 +1253,8 @@ describe('rerunUpdateWithUpgradedCli', () => {
     const log = path.join(dir, 'env.txt');
     const bin = writeFakeCli(
       isWindows
-        ? `@echo %OPENSPEC_NO_UPDATE_CHECK% > "${log}"\r\n@exit /b 0\r\n`
-        : `#!/bin/sh\necho "$OPENSPEC_NO_UPDATE_CHECK" > "${log}"\nexit 0\n`
+        ? `@echo %TSPEC_NO_UPDATE_CHECK% > "${log}"\r\n@exit /b 0\r\n`
+        : `#!/bin/sh\necho "$TSPEC_NO_UPDATE_CHECK" > "${log}"\nexit 0\n`
     );
 
     await rerunUpdateWithUpgradedCli('.', { binPath: bin });
@@ -1305,7 +1305,7 @@ describe('displayCliUpdateNote', () => {
     const output = capture(() => displayCliUpdateNote('9.9.9'));
 
     expect(output).toContain(`v${OPENSPEC_VERSION} → v9.9.9`);
-    expect(output).toContain('npm install -g @fission-ai/openspec@latest');
+    expect(output).toContain('npm install -g torcho-spec@latest');
     expect(output).toContain('Then run "tspec update" again');
     expect(output).toContain(`Running from: ${getInstallDir()}`);
   });
@@ -1313,7 +1313,7 @@ describe('displayCliUpdateNote', () => {
   it('picks the upgrade command that matches how the CLI was installed', () => {
     const globalDir = path.join(GLOBAL_ROOT, 'lib', 'node_modules', '@fission-ai', 'openspec');
     const globalLines = buildCliUpdateLines('9.9.9', globalDir, PROJECT_ROOT).join('\n');
-    expect(globalLines).toContain('npm install -g @fission-ai/openspec@latest');
+    expect(globalLines).toContain('npm install -g torcho-spec@latest');
 
     // Hoisted workspace layout: run from a sub-package, dependency at the root.
     const local = buildCliUpdateLines(
@@ -1322,7 +1322,7 @@ describe('displayCliUpdateNote', () => {
       path.join(PROJECT_ROOT, 'packages', 'app')
     ).join('\n');
     // No npm command: the project's own package manager owns its lockfile.
-    expect(local).toContain('Update the @fission-ai/openspec dependency in this project.');
+    expect(local).toContain('Update the torcho-spec dependency in this project.');
     expect(local).not.toContain('npm install');
 
     const npx = buildCliUpdateLines(
@@ -1330,7 +1330,7 @@ describe('displayCliUpdateNote', () => {
       path.join(GLOBAL_ROOT, '.npm', '_npx', 'abc123', 'node_modules', '@fission-ai', 'openspec'),
       PROJECT_ROOT
     ).join('\n');
-    expect(npx).toContain('npx @fission-ai/openspec@latest update');
+    expect(npx).toContain('npx torcho-spec@latest update');
     expect(npx).not.toContain('npm install -g');
   });
 
@@ -1388,7 +1388,7 @@ describe('displayCliUpdateNote', () => {
       path.join(HOME_ROOT, '.npm', '_npx', 'abc', 'node_modules', 'pkg'),
       PROJECT_ROOT
     );
-    expect(npx).toEqual(['  npx @fission-ai/openspec@latest update']);
+    expect(npx).toEqual(['  npx torcho-spec@latest update']);
 
     // Every other flavor does need the second pass.
     expect(buildUpgradeCommandLines(path.join(GLOBAL_ROOT, 'lib', 'node_modules', 'pkg'), PROJECT_ROOT))
@@ -1410,8 +1410,8 @@ describe('displayCliUpdateNote', () => {
       expect(upgradedBinPath([root])).toBeNull();
 
       const bin = isWindows
-        ? path.join(prefix, 'openspec.cmd')
-        : path.join(prefix, 'bin', 'openspec');
+        ? path.join(prefix, 'tspec.cmd')
+        : path.join(prefix, 'bin', 'tspec');
       fs.mkdirSync(path.dirname(bin), { recursive: true });
       fs.writeFileSync(bin, '');
 
@@ -1444,7 +1444,7 @@ describe('displayCliUpdateNote', () => {
 
 describe('standalone binary', () => {
   // A path with a space and a quote, to prove the printed command survives a shell.
-  const executable = path.join(os.tmpdir(), "it's bin", process.platform === 'win32' ? 'openspec.exe' : 'openspec');
+  const executable = path.join(os.tmpdir(), "it's bin", process.platform === 'win32' ? 'tspec.exe' : 'tspec');
 
   async function loadMarked() {
     // A fresh module copy, so the mark cannot leak into other tests.
@@ -1461,7 +1461,7 @@ describe('standalone binary', () => {
     const install = getCliInstallInfo(null);
 
     expect(install).toEqual({ location: path.dirname(executable), packageManager: null, scope: 'standalone' });
-    expect(buildVersionReportLines('1.0.0', install)[0]).toBe('OpenSpec 1.0.0 (standalone)');
+    expect(buildVersionReportLines('1.0.0', install)[0]).toBe('torcho-spec 1.0.0 (standalone)');
   });
 
   it('upgrades with `tspec install`, never through a package manager', async () => {
@@ -1521,9 +1521,9 @@ describe('standalone update check', () => {
   const ENV_KEYS = [
     'NODE_ENV',
     'CI',
-    'OPENSPEC_NO_UPDATE_CHECK',
+    'TSPEC_NO_UPDATE_CHECK',
     'DO_NOT_TRACK',
-    'OPENSPEC_TELEMETRY',
+    'TSPEC_TELEMETRY',
     'npm_config_registry',
   ] as const;
   const RELEASES = '/Fission-AI/OpenSpec/releases';
@@ -1568,7 +1568,7 @@ describe('standalone update check', () => {
     requests = [];
     routes = {
       // npm already has a newer version: the window the issue is about.
-      '/@fission-ai/openspec/latest': (res) => {
+      '/torcho-spec/latest': (res) => {
         res.writeHead(200, { 'content-type': 'application/json' });
         res.end(JSON.stringify({ version: bumpMajor(OPENSPEC_VERSION) }));
       },
@@ -1627,7 +1627,7 @@ describe('standalone update check', () => {
     await expect(checkForCliUpdate()).resolves.toEqual({ status: 'available', latest: ready });
     // The redirect to the file is not followed: knowing it exists is enough.
     expect(requests).not.toContain('/storage/SHA256SUMS');
-    expect(requests).not.toContain('/@fission-ai/openspec/latest');
+    expect(requests).not.toContain('/torcho-spec/latest');
   });
 
   it('offers a complete newer release', async () => {
