@@ -11,6 +11,7 @@ import type {
   TaskEvidenceOptions,
   TaskGateCheckOptions,
   TaskGateReleaseOptions,
+  TaskMigrateHandlesOptions,
   TaskModelOptions,
   TaskMoveOptions,
   TaskMutationBaseOptions,
@@ -204,6 +205,7 @@ export function registerTaskCommand(
           '--before <selector>',
           'Insert as the previous sibling before a task selector (position or id:<org-id>)'
         )
+        .option('--handle <slug>', 'Optional Change-unique semantic :HANDLE: slug (conflicts gain a UUID-derived suffix)')
         .requiredOption('--title <text>', 'Task title')
         .option('--description <text>', 'Task description body')
         .option('--criteria <text>', 'Acceptance criteria body (required before recording evidence or marking DONE)')
@@ -228,6 +230,7 @@ export function registerTaskCommand(
       task
         .command('edit <task-id>')
         .description('Edit an existing native Org task without overwriting evidence (positional selectors require two-step --preview then --preview-hash <hash>)')
+        .option('--handle <slug>', 'Updated Change-unique semantic :HANDLE: slug (conflicts gain a UUID-derived suffix)')
         .option('--title <text>', 'Updated task title')
         .option('--description <text>', 'Updated description body')
         .option('--criteria <text>', 'Updated acceptance criteria body')
@@ -487,6 +490,18 @@ export function registerTaskCommand(
     await runTaskAction<TaskModelOptions>(modelCmd, async (options) => {
       const { taskModelCommand } = await import('../../commands/task.js');
       await taskModelCommand(options);
+    });
+  });
+
+  const migrateHandlesCmd = addSharedOrgTaskFlags(
+    task
+      .command('migrate-handles')
+      .description('Assign missing persistent :HANDLE: properties atomically under the task write lock')
+  );
+  migrateHandlesCmd.action(async () => {
+    await runTaskAction<TaskMigrateHandlesOptions>(migrateHandlesCmd, async (options) => {
+      const { taskMigrateHandlesCommand } = await import('../../commands/task.js');
+      await taskMigrateHandlesCommand(options);
     });
   });
 

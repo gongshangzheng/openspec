@@ -31,9 +31,31 @@ function uniqueShortIds(tasks: readonly OrgTask[]): Map<string, string> {
 
 export function requireOrgTaskHandle(task: OrgTask, sourcePath: string): string {
   if (!task.handle) {
-    throw new Error(`Task '${task.id}' in ${sourcePath} is missing :HANDLE:; migrate task handles before using this query.`);
+    throw new Error(
+      `Task '${task.id}' in ${sourcePath} is missing :HANDLE:; run 'tspec task migrate-handles --change <name>' before using this query.`
+    );
   }
   return task.handle;
+}
+
+function claimUniqueHandle(base: string, taskId: string, usedHandles: Set<string>): string {
+  let candidate = base;
+  if (usedHandles.has(candidate)) {
+    const idToken = taskId.replace(/[^a-zA-Z0-9]/g, '').toLowerCase() || 'task';
+    let length = Math.min(ORG_TASK_SHORT_ID_MIN_LENGTH, idToken.length);
+    candidate = `${base}-${idToken.slice(0, length)}`;
+    while (usedHandles.has(candidate) && length < idToken.length) {
+      length += 1;
+      candidate = `${base}-${idToken.slice(0, length)}`;
+    }
+    let attempt = 2;
+    while (usedHandles.has(candidate)) {
+      candidate = `${base}-${idToken}-${attempt}`;
+      attempt += 1;
+    }
+  }
+  usedHandles.add(candidate);
+  return candidate;
 }
 
 export function allocateOrgTaskHandle(
@@ -42,14 +64,15 @@ export function allocateOrgTaskHandle(
   usedHandles: Set<string>
 ): string {
   const base = toKebabCase(title) || toKebabCase(fallbackId) || 'task';
-  let candidate = base;
-  let suffix = 2;
-  while (usedHandles.has(candidate)) {
-    candidate = `${base}-${suffix}`;
-    suffix += 1;
-  }
-  usedHandles.add(candidate);
-  return candidate;
+  return claimUniqueHandle(base, fallbackId, usedHandles);
+}
+
+export function claimOrgTaskHandle(
+  requested: string,
+  taskId: string,
+  usedHandles: Set<string>
+): string {
+  return claimUniqueHandle(requested, taskId, usedHandles);
 }
 
 export function indexOrgTasks(tasks: readonly OrgTask[]) {
