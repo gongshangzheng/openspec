@@ -113,6 +113,11 @@ describe('generic Instruction pages', () => {
           hasChildren: false,
         },
         { key: 'role-contract', description: undefined, hasChildren: true },
+        {
+          key: 'specs',
+          description: 'Draft observable spec deltas using Requirements, Constraints, and Scenarios.',
+          hasChildren: true,
+        },
         { key: 'task', description: undefined, hasChildren: true },
       ],
     });
@@ -169,6 +174,144 @@ describe('generic Instruction pages', () => {
     expect(body.key).toBe('clarify');
     expect(body.content).toContain('--clarified');
     expect(body.content).toContain('tspec change new');
+  }, 60_000);
+
+  it('serves layered specs and specs.review guidance without expanding examples in ordinary output', async () => {
+    const projectRoot = await createProject();
+    const specsDescription = await runCLI(['instructions', 'specs', '--json'], {
+      cwd: projectRoot,
+    });
+    expect(specsDescription.exitCode, specsDescription.stdout + specsDescription.stderr).toBe(0);
+    expect(JSON.parse(specsDescription.stdout)).toEqual({
+      key: 'specs',
+      description: 'Draft observable spec deltas using Requirements, Constraints, and Scenarios.',
+    });
+
+    const specsList = await runCLI(['instructions', 'specs', '--list', '--json'], {
+      cwd: projectRoot,
+    });
+    expect(specsList.exitCode, specsList.stdout + specsList.stderr).toBe(0);
+    expect(JSON.parse(specsList.stdout)).toEqual({
+      entries: [
+        {
+          key: 'specs.review',
+          description: 'Review-contract guidance for specs, examples, authorization drawers, and FSM boundaries.',
+          hasChildren: false,
+        },
+      ],
+    });
+
+    const specsContent = await runCLI(['instructions', 'specs', '--content', '--json'], {
+      cwd: projectRoot,
+    });
+    expect(specsContent.exitCode, specsContent.stdout + specsContent.stderr).toBe(0);
+    const specsPayload = JSON.parse(specsContent.stdout) as { key: string; content: string };
+    expect(specsPayload.key).toBe('specs');
+    for (const marker of [
+      '* ADDED Requirements',
+      '* MODIFIED Requirements',
+      '* REMOVED Requirements',
+      '* RENAMED Requirements',
+      '** Requirement: <name>',
+      '** Constraint: <name>',
+      '*** Scenario: <name>',
+      'tspec instructions specs.review --content',
+    ]) {
+      expect(specsPayload.content).toContain(marker);
+    }
+    for (const expandedOnly of [
+      ':KNOWN_INFORMATION:',
+      ':AUTHORIZATION_NEEDS:',
+      ':ACCEPTANCE:',
+      'follow-up',
+      'steer',
+      'write-scope-request.mmd',
+    ]) {
+      expect(specsPayload.content).not.toContain(expandedOnly);
+    }
+
+    const reviewDescription = await runCLI(['instructions', 'specs.review', '--json'], {
+      cwd: projectRoot,
+    });
+    expect(reviewDescription.exitCode, reviewDescription.stdout + reviewDescription.stderr).toBe(0);
+    expect(JSON.parse(reviewDescription.stdout)).toEqual({
+      key: 'specs.review',
+      description: 'Review-contract guidance for specs, examples, authorization drawers, and FSM boundaries.',
+    });
+
+    const reviewContent = await runCLI(['instructions', 'specs.review', '--content', '--json'], {
+      cwd: projectRoot,
+    });
+    expect(reviewContent.exitCode, reviewContent.stdout + reviewContent.stderr).toBe(0);
+    const reviewPayload = JSON.parse(reviewContent.stdout) as { key: string; content: string };
+    expect(reviewPayload.key).toBe('specs.review');
+    for (const marker of [
+      'Intent',
+      'Scope',
+      'Permissions Requested',
+      'Acceptance',
+      'requirement_refs',
+      'tspec/requirements/requirements.org',
+      'Approach',
+      '** Constraint: <name>',
+      'standalone level-one `* Acceptance`, `* Guard`',
+      'pass conditions, applicable thresholds, tolerances, and forbidden side effects',
+      ':KNOWN_INFORMATION:',
+      ':AUTHORIZATION_NEEDS:',
+      ':ACCEPTANCE:',
+      'torcho-core',
+      'read-only reference material',
+      'never grant read or execution permission',
+      'never automatically pass a Criterion',
+      'never act as an archive gate',
+      'Ordinary Changes keep their existing required fields unchanged',
+      'follow-up',
+      'steer',
+      'remains pending',
+      'Neither queueing nor message delivery constitutes approval',
+      'fsms/write-scope-request.mmd',
+      'approved, unknown, and rejected',
+      'Only a passed approval guard leaves pending',
+      'delivery type (`follow-up` vs `steer`), turn, and count',
+      'no duplicate delivery',
+      'do not require one FSM or one state transition per Scenario',
+    ]) {
+      expect(reviewPayload.content).toContain(marker);
+    }
+
+    const templatesDir = path.join(process.cwd(), 'schemas', 'spec-driven-org', 'templates');
+    const specTemplate = await fs.readFile(path.join(templatesDir, 'spec.org'), 'utf8');
+    const designTemplate = await fs.readFile(path.join(templatesDir, 'design.org'), 'utf8');
+    expect(specTemplate).not.toMatch(/FSM|stateDiagram/i);
+    expect(designTemplate).not.toMatch(/per[- ]scenario|every scenario/i);
+  }, 60_000);
+
+  it('keeps specs --change routed to the artifact workflow separately from the instruction page', async () => {
+    const projectRoot = await createProject();
+    const changeDir = path.join(projectRoot, 'tspec', 'changes', 'specs-route');
+    await fs.mkdir(changeDir, { recursive: true });
+    await fs.writeFile(
+      path.join(changeDir, '.tspec.yaml'),
+      'schema: spec-driven-org\n',
+      'utf8'
+    );
+    await fs.writeFile(
+      path.join(changeDir, 'proposal.org'),
+      '#+TITLE: Proposal\n\n* Why\nRoute check.\n\n* What Changes\n- Check specs routing.\n',
+      'utf8'
+    );
+
+    const artifactDetail = await runCLI(
+      ['instructions', 'specs', '--change', 'specs-route', '--detail', 'instruction', '--json'],
+      { cwd: projectRoot }
+    );
+    expect(artifactDetail.exitCode, artifactDetail.stdout + artifactDetail.stderr).toBe(0);
+    expect(JSON.parse(artifactDetail.stdout)).toMatchObject({
+      changeName: 'specs-route',
+      artifactId: 'specs',
+      schemaName: 'spec-driven-org',
+      detail: { key: 'instruction' },
+    });
   }, 60_000);
 
   it('rejects conflicting reader options', async () => {
