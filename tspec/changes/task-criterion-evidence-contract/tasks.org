@@ -118,11 +118,12 @@ Accepted by script-verifier after independent verification.
 :VERIFIER: intelligence
 :END:
 覆盖 Scenario: 重放不重复入队、Scenario: 标题变化不触发重验、Scenario: review 等待中 INPUT 变化后回 Pending 重跑、Scenario: 标准、脚本或 Criterion INPUT 变化后旧裁决失效、Scenario: 无效 submit 输入或旧 Run 被拒绝、Scenario: Research 链接只是任务材料、Scenario: 未启用 Research 的普通结算；失效路径实现保持阻塞。
-* TODO 接入最小交接与认证裁决
+* VERIFY 接入最小交接与认证裁决
 :PROPERTIES:
 :ID: 22dfee11-a395-43e7-9c00-35b4f0d4873c
 :HANDLE: handoff-auth-verdicts
 :DEPENDS_ON: d2d21447-f540-4bdf-9555-9f00dd134ec3
+:DRIVER: orca
 :END:
 实现 review 与 intelligence 合并去重、首条最小消息、按 ID 查询本次材料、忙碌排队、只读材料、~accept/reject~ 按 Criterion 写入和全项通过自动完成；CLI 移除 ~--attempt~ 与 ~--recorder~。
 ** Criteria
@@ -133,6 +134,16 @@ Accepted by script-verifier after independent verification.
 :VERIFIER: intelligence
 :END:
 覆盖 Scenario: review 与 intelligence 合并交接、Scenario: 首条消息只给待判标题和 ID、Scenario: 按 ID 定向查询本次材料、Scenario: 忙碌 Verifier 排队且不抢占、Scenario: 受信有效裁决关闭当前 Criterion、Scenario: 交付主体不能签核；断言 reject 原因绑定 Criterion 且历史可审计。
+** Evidences
+*** [PASS] 2026-12-26T15:59:47.423Z Implemented typed core minimal handoff, FIFO verifier queue, read-only material query, and authenticated-session per-Criterion verdicts
+:PROPERTIES:
+:ID: c976174e-0635-498b-a1a4-93b5b8f7232f
+:SLUG: record-1
+:RESULT: pass
+:CRITERIA_SHA256: 5d2d759019b8856ce432082745db6d3d4a07b1c48768aec12790f5d57f669b00
+:RECORDED_AT: 2026-12-26T15:59:47.423Z
+:END:
+Implemented leaf handoff-auth-verdicts (22dfee11) on branch gongshangzheng/orca-task-dfd85d01 (fast-forwarded to main cdd09a2e after bcf1450b) in src/core/org-task-criterion-handoff.ts. Covers: review + intelligence merged deduplicated handoff excluding passed script items (refusing empty_criteria, effective fail, execution_blocked, and all-pass); minimal initial verifier message emitting only pending Criterion titles, queryable IDs, and one query entry (no body, Evidence, report, raw INPUT, stderr, properties drawer, or passed scripts); authorized read-only scoped query by Criterion ID returning Criterion standard + script review output + associated Task-level Evidence matched via run-level savedEvidences (no :CRITERIA_ID:, no properties drawer, no raw INPUT) plus queryAuthorizedTaskMaterials for all Task materials; immutable FIFO Verifier queue (no preemption, reassignment, or fork, idempotent duplicate enqueue, snapshot preservation); authenticated-session per-Criterion accept/reject (reject requires non-empty reason bound to Criterion, append-only audit history via getCriterionAuditHistory, idempotencyKey replay/conflict handling, auto-DONE once all Criteria pass, reject transitions to DOING, delivery writers/task :DRIVER:/executors/unauthenticated/stale sessions rejected even when role is verifier, hand-written Org PASS text ignored, forbidden overrides attempt/recorder/--attempt/--recorder/parent/judgment/check/human/hybrid/criteriaId/subitemId rejected with forbidden_verdict_override). Per coordinator decision (2) (msg_6b2efd6e7f42), the existing standalone CLI task accept/reject --recorder path is kept intact until torcho-core freezes its authenticated session credential format (proposal.org Open Questions). Added unmocked integration/unit tests in test/core/org-task-criterion-handoff.test.ts (9/9 passed). Verified: pnpm run build (passed, pre-existing instruction-budget warnings), pnpm exec tsc --noEmit (passed), focused eslint src/core/org-task-criterion-handoff.ts (passed), vitest 7 files 48/48 passed (org-task-criterion-handoff 9/9, org-task-criterion-script 10/10 solo after one 10s contention timeout under parallel Python runs, org-task-criterion 8/8, org-task-verify-state 6/6, org-task-acceptance 7/7, task-criterion-material 3/3, static-vs-dynamic-auth 5/5), and node bin/tspec.js change validate --all --strict --no-cache (32/32 passed).
 * TODO 校验契约与迁移模板
 :PROPERTIES:
 :ID: 1ea367f8-7814-40fa-be14-be55bef2eb72
