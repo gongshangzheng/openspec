@@ -197,7 +197,7 @@ Independently verified HEAD 177e411f (feat 604d65f1) covering src/core/org-task-
 :RECORDER: handoff-verifier
 :END:
 Accepted by handoff-verifier after independent verification.
-* TODO 校验契约与迁移模板
+* VERIFY 校验契约与迁移模板
 :PROPERTIES:
 :ID: 1ea367f8-7814-40fa-be14-be55bef2eb72
 :HANDLE: contract-template-validation
