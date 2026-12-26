@@ -370,11 +370,12 @@ Independent verification by change-show-verifier on HEAD 69c3ccd9 (merge of 1326
 :END:
 Accepted by change-show-verifier after independent verification.
 
-* TODO 精简 fsm show 默认输出并保留定向筛选
+* VERIFY 精简 fsm show 默认输出并保留定向筛选
 :PROPERTIES:
 :ID: 5c780875-bcbb-4f1f-bd11-b32150a677e2
 :HANDLE: fsm-show-directed-filter
 :DEPENDS_ON: 9b8d8506-db7b-40d0-8496-20fab5e85703
+:DRIVER: orca
 :END:
 在 ~src/commands/fsm.ts~ 与 ~src/cli/index.ts~ 让 ~fsm show~ 默认只输出状态清单与计数，保留 ~--state~ 与 ~--event~ 筛选展开，退役旧 ~--full~。
 ** Criteria
@@ -385,6 +386,16 @@ Accepted by change-show-verifier after independent verification.
 :VERIFIER: intelligence
 :END:
 默认文本与 JSON 只列状态及状态/转移计数，不含 ~transitions~ 或转移边文本；~--state~ 与 ~--event~ 输出匹配转移和引用状态；旧 ~--full~ 非零退出。验证场景：~Scenario: 默认状态清单与计数~、~Scenario: --state 与 --event 展开筛选转移~、~Scenario: 旧展开选项被拒绝~。
+** Evidences
+*** [PASS] 2026-12-26T16:21:33.857Z Verified slim fsm show default output, --state/--event filters, and retired --full
+:PROPERTIES:
+:ID: 9c08bda4-d57c-4cbd-93d2-df4f36f96002
+:SLUG: record-1
+:RESULT: pass
+:CRITERIA_SHA256: 9e0164eae7551a7d6aff23f621d55ec88fd446aadd6ddabd77916eb64ea23140
+:RECORDED_AT: 2026-12-26T16:21:33.857Z
+:END:
+Based on main (670a608f): audited src/commands/fsm.ts, src/cli/index.ts, and src/cli/command-definitions/registry.ts against Criterion entry-12 and all three specs/single-skill-and-cli-contract/spec.org scenarios. Default ~tspec fsm show <name>~ text and JSON already emit only states plus stateCount/transitionCount without transitions or edge text; ~--state~ and ~--event~ filter matching transitions and referenced states (intersected when both are set) with unknown/empty value diagnostics and zero writes; retired ~--full~ is absent from CLI registration and rejected as unknown option. Added text-mode ~--full~ rejection assertion (no transition edges emitted) in test/commands/fsm-and-spec-query.test.ts; confirmed zero legacy fallbacks and zero mocks across the test files. Verified: pnpm run build exit 0, pnpm exec tsc --noEmit exit 0, focused eslint on src/commands/fsm.ts, src/cli/index.ts, and src/cli/command-definitions/registry.ts exit 0, vitest 3/3 files 40/40 tests passed (fsm-and-spec-query, task-tree-and-cli-slimming, command-definitions), and ~tspec change validate --all --strict --no-cache~ (32/32 passed). Set :DRIVER: orca.
 
 * TODO 精简 instructions 默认输出并衔接语义键查询
 :PROPERTIES:
