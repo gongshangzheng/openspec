@@ -216,6 +216,11 @@ describe('tspec fsm and spec query CLI', () => {
     const rejectedFull = await runCLI(['fsm', 'show', 'order-flow', '--full', '--json'], { cwd });
     expect(rejectedFull.exitCode).toBe(1);
     expect(rejectedFull.stdout + rejectedFull.stderr).toContain("unknown option '--full'");
+
+    const rejectedFullText = await runCLI(['fsm', 'show', 'order-flow', '--full'], { cwd });
+    expect(rejectedFullText.exitCode).toBe(1);
+    expect(rejectedFullText.stderr).toContain("unknown option '--full'");
+    expect(rejectedFullText.stdout).not.toContain('-->');
   });
 
   it('intersects shared event names with --state and reports (none) when an FSM has no events', async () => {
