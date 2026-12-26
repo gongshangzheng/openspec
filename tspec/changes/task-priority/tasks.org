@@ -404,7 +404,7 @@ Independently verified by priority-verifier-2 on HEAD 80bf3742 (including a4de22
 :RECORDER: priority-verifier-2
 :END:
 Accepted by priority-verifier-2 after independent verification.
-* VERIFY 独立验证优先级变更
+* DONE 独立验证优先级变更
 :PROPERTIES:
 :ID: 0098d8f1-2d26-475c-844e-d7770ec2aed9
 :HANDLE: priority-integration
@@ -430,3 +430,22 @@ Accepted by priority-verifier-2 after independent verification.
 :RECORDED_AT: 2026-12-26T15:46:24.759Z
 :END:
 Fast-forwarded branch to main (ee5c8c6e, including 0a31f8e6 so all six prerequisites are DONE). Added unmocked CLI E2E suite test/cli-e2e/task-priority-lifecycle.test.ts covering baseline undeclared parity, create --priority, change list --sort priority/name/recent isolation (and .tspec.yaml replacing legacy .openspec.yaml), show/tree --dispatch document-order preservation, task next / --runnable / --waves priority ordering with blocked document order, no cross-change scheduling when --change is omitted, task-graph.json cache isolation (no priority/PRIORITY field persisted), edit preservation and previewHash participation, clear with empty string, invalid change-level and leaf-level rejection, structured validate ERROR diagnostics alongside preserved unknown-key WARNINGs, status/instructions isolation, and structural parent-task :PRIORITY: errors. Verified: pnpm run build (pass), pnpm exec tsc --noEmit (pass), no src/ files modified, 15/15 existing priority vitest suites (320/320 pass: list-priority, task-priority-editing, list, org-task-priority, org-task-reading, org-task-graph, org-task-execution, org-task-editor, org-task-dispatch, task-next-candidates, task-next-groups, change-metadata, validation.priority, validation.unknown-metadata-keys, schema-template-contract), test/cli-e2e/task-priority-lifecycle.test.ts (2/2 pass; 16/16 suites, 322/322 tests total), and node bin/tspec.js change validate --all --strict (32/32 pass). Contract notes confirmed: task next --change <id> returns all ready tasks sorted by priority/position/orgId, and collectOrgTaskPriorityIssues reports the task :ID: with file and line.
+*** [PASS] 2026-12-26T15:49:06.642Z Independent verification by priority-final-verifier on 149284c8 (bbdbda89)
+:PROPERTIES:
+:ID: 1a9c913f-fa61-456f-a5e1-c852ba66a2fb
+:SLUG: record-2
+:RESULT: pass
+:CRITERIA_SHA256: c243759eb585c6f744849a03108c62f7ff4c4afcbb6d1bd37772c8232a3a28a3
+:RECORDED_AT: 2026-12-26T15:49:06.642Z
+:END:
+Independently verified by priority-final-verifier on HEAD 149284c808d02efa14744e056e4cd3cfca55502f (fast-forwarded from 5b2c9e20 to main, including bbdbda89 via 958b40de and a5ebd776). Reviewed commit bbdbda89 (test/cli-e2e/task-priority-lifecycle.test.ts, zero mocks, no src/ changes) against every criterion of 0098d8f1 and the task-priority, cli-list, org-task-graph, org-task-reading, org-task-editing, and tspec-conventions spec deltas: confirmed baseline undeclared parity, explicit change list --sort priority/name/recent isolation (.tspec.yaml replacing legacy .openspec.yaml), show/tree --dispatch document order, next/--runnable/--waves priority ordering with blocked document order, no cross-change scheduling when --change is omitted, task-graph.json cache isolation (0 priority references in src/core/org-task-graph-store.ts and runtime cache file), edit preservation and previewHash participation, empty-string clear, invalid change-level and leaf-level rejection, structured validate ERROR diagnostics alongside preserved unknown-key WARNINGs, status/instructions isolation, and structural parent-task :PRIORITY: errors. Checks run on HEAD: pnpm run build (exit 0), pnpm exec tsc --noEmit (exit 0), pnpm exec vitest run test/cli-e2e/task-priority-lifecycle.test.ts (1/1 passed, 2/2 tests, 22323ms), node bin/tspec.js change validate --all --strict (32 passed, 0 failed), and 12 related priority vitest suites (12/12 passed, 293/293 tests: list 53, org-task-reading 27, org-task-graph 27, org-task-execution 27, org-task-editor 77, change-metadata 47, validation.priority 6, validation.unknown-metadata-keys 10, org-task-priority 11, schema-template-contract 4, list-priority 3, task-priority-editing 1). Note: task list is removed on this branch (task tree keeps document order), METADATA_FILENAME is .tspec.yaml, and task show/tree expose priority under --dispatch.
+*** [PASS] 2026-12-26T15:49:10.448Z Accepted by priority-final-verifier
+:PROPERTIES:
+:ID: 2fbf99ce-fb1c-4c12-8d58-d8302b4f5f2d
+:SLUG: record-3
+:RESULT: pass
+:CRITERIA_SHA256: c243759eb585c6f744849a03108c62f7ff4c4afcbb6d1bd37772c8232a3a28a3
+:RECORDED_AT: 2026-12-26T15:49:10.448Z
+:RECORDER: priority-final-verifier
+:END:
+Accepted by priority-final-verifier after independent verification.
