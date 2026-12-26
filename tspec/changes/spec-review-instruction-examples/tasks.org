@@ -47,7 +47,7 @@ Independently verified by verify-auditor on HEAD 07d3f64a: cited commits fa18283
 :RECORDER: verify-auditor
 :END:
 Accepted by verify-auditor after independent verification.
-* VERIFY 分层 Spec 审阅指引
+* DONE 分层 Spec 审阅指引
 :PROPERTIES:
 :ID: 377165a2-6a32-423a-ac13-393351f81b02
 :HANDLE: layered-spec-review-guidance
@@ -80,6 +80,25 @@ Accepted by verify-auditor after independent verification.
 :RECORDED_AT: 2026-12-26T16:15:03.138Z
 :END:
 Added ~instructions/specs.md~ (short description and compact delta/node/pointer body without expanding examples or authorization drawers) and ~instructions/specs/review.md~ (Proposal review sections, Design ~Approach~, Spec ~Constraint~, ~THEN~ outcomes, authorization drawers, Criterion/Evidence read-only link boundaries, and the single write-scope request example separating unchanged-state ~follow-up~/~steer~ facts from ~fsms/write-scope-request.mmd~ guard transitions and Criterion verification without requiring per-Scenario FSMs). Updated ~test/core/instruction-guidance.test.ts~, ~test/cli-e2e/instruction-pages.test.ts~, and ~test/cli-e2e/instruction-package.test.ts~ (also syncing pre-existing ~clarify.md~ and ~task/criterion/script.md~ entries in the tarball listing). No ~src/~ or ~skill-templates.ts~ edits were required. Verified: ~pnpm run build~ (0 registry diagnostics), ~pnpm exec tsc --noEmit~ (0 errors), 8/8 vitest files (63/63 tests passed), and ~node bin/tspec.js change validate --all --strict --no-cache~ (32/32 passed).
+*** [PASS] 2026-12-26T16:16:15.281Z Independent verification PASS on 0e83e6e2 (including f00d9edb)
+:PROPERTIES:
+:ID: 5572b432-fd53-4c33-a6a5-51417038d3c7
+:SLUG: record-2
+:RESULT: pass
+:CRITERIA_SHA256: 82d90bc06a8f1009d1d5c02ac2f1d4f1d098d32424a5f863fbcf59eb9e98c9b8
+:RECORDED_AT: 2026-12-26T16:16:15.281Z
+:END:
+Independent verification by spec-review-verifier on HEAD/main 0e83e6e2 (merging f00d9edb). Reviewed commit f00d9edb across instructions/specs.md, instructions/specs/review.md, test/core/instruction-guidance.test.ts, test/cli-e2e/instruction-pages.test.ts, test/cli-e2e/instruction-package.test.ts, and tspec/changes/spec-review-instruction-examples/tasks.org against Criteria entry-2, entry-3, and proposal/design/specs of spec-review-instruction-examples. Verified: ordinary ~instructions specs~ returns only its short description and ~instructions specs --content~ shows only delta sections, Requirement/Constraint/Scenario syntax, standalone level-one section bans, and a pointer to ~tspec instructions specs.review --content~ without expanding authorization drawers or write-scope examples; ~instructions specs.review --content~ covers Proposal review sections (Intent, Scope, Permissions Requested, Acceptance, requirement_refs), Design Approach and FSM path boundaries, Spec Constraints, THEN outcomes (pass conditions, thresholds, tolerances, forbidden side effects), authorization drawers enforced by torcho-core, Criterion/Evidence sibling read-only link boundaries, and the single write-scope example separating unchanged-state follow-up/steer facts from fsms/write-scope-request.mmd guard transitions and Criterion verification without requiring per-Scenario FSMs; ~instructions specs --change <name> --detail instruction~ stays routed to the artifact workflow separately from the static page; packaged tarball includes package/instructions/specs.md and package/instructions/specs/review.md (also syncing pre-existing clarify.md and task/criterion/script.md); zero mocks (vi.mock/vi.spyOn/vi.stub/vi.fn/jest/monkeypatch/patch) exist in all 3 reviewed test files. Checks: pnpm run build exit 0 (zero diagnostics for specs/specs.review; pre-existing instruction-budget notice on task.criterion.script), pnpm exec tsc --noEmit exit 0, pnpm exec vitest run 3/3 files 23/23 tests passed (test/core/instruction-guidance.test.ts 9/9, test/cli-e2e/instruction-pages.test.ts 12/12, test/cli-e2e/instruction-package.test.ts 2/2), and node bin/tspec.js change validate --all --strict --no-cache 32/32 passed (0 failed).
+*** [PASS] 2026-12-26T16:16:15.430Z Accepted by spec-review-verifier
+:PROPERTIES:
+:ID: 9b239f2b-2247-4ab7-a06b-094371704dae
+:SLUG: record-3
+:RESULT: pass
+:CRITERIA_SHA256: 82d90bc06a8f1009d1d5c02ac2f1d4f1d098d32424a5f863fbcf59eb9e98c9b8
+:RECORDED_AT: 2026-12-26T16:16:15.430Z
+:RECORDER: spec-review-verifier
+:END:
+Accepted by spec-review-verifier after independent verification.
 * TODO 落盘暂存发布完整样例
 :PROPERTIES:
 :ID: bbccb7a7-99d5-410d-b00e-1b90ae35f3b7
