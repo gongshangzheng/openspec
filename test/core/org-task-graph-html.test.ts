@@ -883,3 +883,69 @@ describe('task graph HTML design principles view', () => {
     }
   });
 });
+
+describe('renderOrgTaskGraphHtml VERIFY state rendering', () => {
+  it('renders distinct VERIFY theme tokens, legend, CSS class, and snapshot state alongside DOING and DONE', () => {
+    const verifySource = [
+      '#+TSPEC_TASK_MODEL: workflow-v1',
+      '#+TODO: TODO DOING VERIFY WAITING ABORTED | DONE CANCELLED',
+      '* TODO Parent',
+      ':PROPERTIES:',
+      ':ID: parent-verify',
+      ':END:',
+      '** DOING Working leaf',
+      ':PROPERTIES:',
+      ':ID: leaf-doing',
+      ':DRIVER: worker-a',
+      ':END:',
+      '** VERIFY Waiting acceptance leaf',
+      ':PROPERTIES:',
+      ':ID: leaf-verify',
+      ':DRIVER: worker-a',
+      ':END:',
+      '** DONE Done leaf',
+      ':PROPERTIES:',
+      ':ID: leaf-done',
+      ':END:',
+    ].join('\n');
+    const document = parseOrgTasksDocument(verifySource, 'tasks.org');
+    const graph = buildOrgTaskGraphFromContent(verifySource, 'tasks.org');
+    const layout = computeOrgTaskGraphLayout({
+      ...graph,
+      edges: graph.edges.filter((edge) => edge.kind === 'depends_on'),
+    });
+    const timeline = buildOrgTaskGraphTimeline({
+      nodes: layout.nodes.map((node) => {
+        const entry = graph.nodes.find((item) => item.id === node.id)!;
+        return {
+          id: node.id,
+          role: node.role,
+          level: node.level,
+          wave: node.wave,
+          parentId: node.parentId,
+          childIds: node.childIds,
+          dependencies: entry.dependencies,
+          evidence: entry.evidence,
+        };
+      }),
+      edges: layout.edges,
+    });
+    const html = renderOrgTaskGraphHtml({ document, graph, layout, timeline, changeName: 'verify-change' });
+
+    const verifyNode = graph.nodes.find((node) => node.id === 'leaf-verify')!;
+    expect(verifyNode.state).toBe('VERIFY');
+    expect(verifyNode.materializedState).toBe('VERIFY');
+    expect(verifyNode.delivery.closed).toBe(false);
+
+    expect(html).toContain('--state-verify: #58a6ff;');
+    expect(html).toContain('--state-verify: #0969da;');
+    expect(html).toContain('.state-VERIFY { color: var(--state-verify); }');
+    expect(html).toContain('.node.is-verify .node__box { stroke: var(--state-verify); stroke-dasharray: 4 2; }');
+    expect(html).toContain('background:var(--state-verify)');
+    expect(html).toContain('◔ 待验收');
+    expect(html).toContain("if (node.state === 'VERIFY') { return { cls: 'verify', label: '待验收', icon: '◔' }; }");
+    expect(html).toContain("if (status.cls === 'verify') { classes.push('is-verify'); }");
+    expect(html).toContain('"id":"leaf-verify"');
+    expect(html).toContain('"state":"VERIFY"');
+  });
+});

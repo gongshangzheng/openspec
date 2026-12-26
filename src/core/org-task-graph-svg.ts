@@ -126,7 +126,7 @@ function renderChecked(graph: OrgTaskGraph, options: RenderOrgTaskGraphSvgOption
     return [`@keyframes light-${index}{0%,${Math.max(0, start - 1)}%{opacity:.2}${start}%,95%,100%{opacity:1}}`, `@keyframes glow-${index}{0%,${Math.max(0, start - 1)}%,100%{opacity:0}${start}%,${Math.min(100, start + 8)}%{opacity:.7}}`];
   }).join('');
   parts.push(`<style>
-:root{color-scheme:dark}.background{fill:#101722}.heading{fill:#f2f5fa;font:600 15px system-ui,sans-serif}.subheading{fill:#aebbd0;font:12px system-ui,sans-serif}.tree-edge{fill:none;stroke:#6f7f96;stroke-width:1.6}.tree-arrow{fill:#6f7f96}.edge{fill:none;stroke:#5b93ff;stroke-width:2}.edge.satisfied{stroke:#5d6b80;stroke-width:1.4;stroke-dasharray:5 4}.edge.cycle{stroke:#f07583;stroke-width:2;stroke-dasharray:6 3}.arrow{fill:#5b93ff}.arrow.satisfied{fill:#5d6b80}.arrow.cycle{fill:#f07583}.pulse{fill:none;stroke:#8fffe0;stroke-width:3;stroke-linecap:round;stroke-dasharray:1 24;animation:flow ${period}ms linear infinite}.node rect{stroke-width:1.5}.node.parent rect{stroke-width:2.4}.node text{fill:#f2f5fa;font:11px ui-monospace,monospace;text-anchor:middle;dominant-baseline:central}.node-note{fill:#aebbd0;font:10px system-ui,sans-serif}.node.doing rect{animation:breathe 1.3s ease-in-out infinite}.legend-label{fill:#d6deea;font:11px system-ui,sans-serif}.legend-note{fill:#aebbd0;font:11px system-ui,sans-serif}@keyframes breathe{50%{stroke-width:3}}@keyframes flow{to{stroke-dashoffset:-100}}${animationKeyframes}@media(prefers-reduced-motion:reduce){.node,.node.doing rect,.pulse,.glow{animation:none!important}.node{opacity:.2!important}.node.done{opacity:1!important}.pulse,.glow{display:none}}
+:root{color-scheme:dark}.background{fill:#101722}.heading{fill:#f2f5fa;font:600 15px system-ui,sans-serif}.subheading{fill:#aebbd0;font:12px system-ui,sans-serif}.tree-edge{fill:none;stroke:#6f7f96;stroke-width:1.6}.tree-arrow{fill:#6f7f96}.edge{fill:none;stroke:#5b93ff;stroke-width:2}.edge.satisfied{stroke:#5d6b80;stroke-width:1.4;stroke-dasharray:5 4}.edge.cycle{stroke:#f07583;stroke-width:2;stroke-dasharray:6 3}.arrow{fill:#5b93ff}.arrow.satisfied{fill:#5d6b80}.arrow.cycle{fill:#f07583}.pulse{fill:none;stroke:#8fffe0;stroke-width:3;stroke-linecap:round;stroke-dasharray:1 24;animation:flow ${period}ms linear infinite}.node rect{stroke-width:1.5}.node.parent rect{stroke-width:2.4}.node text{fill:#f2f5fa;font:11px ui-monospace,monospace;text-anchor:middle;dominant-baseline:central}.node-note{fill:#aebbd0;font:10px system-ui,sans-serif}.node.doing rect{animation:breathe 1.3s ease-in-out infinite}.node.verify rect{stroke-dasharray:5 3}.legend-label{fill:#d6deea;font:11px system-ui,sans-serif}.legend-note{fill:#aebbd0;font:11px system-ui,sans-serif}@keyframes breathe{50%{stroke-width:3}}@keyframes flow{to{stroke-dashoffset:-100}}${animationKeyframes}@media(prefers-reduced-motion:reduce){.node,.node.doing rect,.pulse,.glow{animation:none!important}.node{opacity:.2!important}.node.done{opacity:1!important}.pulse,.glow{display:none}}
 </style>`);
   parts.push(`<rect class="background" width="${width}" height="${height}"/>`);
   parts.push(`<text class="heading" x="${LEFT}" y="28">${xml(options.changeName ?? 'OpenSpec task graph')}</text>`);
@@ -227,7 +227,14 @@ function renderChecked(graph: OrgTaskGraph, options: RenderOrgTaskGraphSvgOption
     const stroke = layout.waves.byTaskId.get(node.id)?.cycle ? '#f07583' : state.stroke;
     const isLeaf = node.role === 'leaf';
     const delay = timelineIndex.has(node.id) ? 0 : -period;
-    const stateClass = source.materializedState === 'DOING' ? ' doing' : source.materializedState === 'DONE' ? ' done' : '';
+    const stateClass =
+      source.materializedState === 'DOING'
+        ? ' doing'
+        : source.materializedState === 'VERIFY'
+          ? ' verify'
+          : source.materializedState === 'DONE'
+            ? ' done'
+            : '';
     const roleClass = node.role === 'parent' ? ' parent' : '';
     const style = isLeaf
       ? `animation:light-${index} ${period}ms linear infinite;animation-delay:${delay}ms;opacity:${source.materializedState === 'DONE' ? 1 : 0.2}`
@@ -253,9 +260,9 @@ function renderChecked(graph: OrgTaskGraph, options: RenderOrgTaskGraphSvgOption
     parts.push(`<rect x="${x}" y="${y - 9}" width="12" height="12" rx="3" fill="${state.fill}" stroke="${state.stroke}"/>`);
     parts.push(`<text class="legend-label" x="${x + 18}" y="${y}">${xml(state.label)}</text>`);
   });
-  parts.push(`<text class="legend-note" x="${LEFT}" y="${legendY + 72}">Solid grey arrows = parent → child · blue arrows = prerequisite → dependent · dashed grey = satisfied dependency · red = cycle</text>`);
+  parts.push(`<text class="legend-note" x="${LEFT}" y="${legendY + 86}">Solid grey arrows = parent → child · blue arrows = prerequisite → dependent · dashed grey = satisfied dependency · red = cycle</text>`);
   if (layout.diagnostics.length > 0) {
-    parts.push(`<text class="legend-note" x="${LEFT}" y="${legendY + 92}">Diagnostics (${layout.diagnostics.length}): ${xml(layout.diagnostics.map((item) => `[${item.code}] ${item.message}`).join(' ; '))}</text>`);
+    parts.push(`<text class="legend-note" x="${LEFT}" y="${legendY + 106}">Diagnostics (${layout.diagnostics.length}): ${xml(layout.diagnostics.map((item) => `[${item.code}] ${item.message}`).join(' ; '))}</text>`);
   }
   parts.push(`<text class="legend-note" x="${LEFT}" y="${height - 8}">State colors show task status · ${xml(options.changeName ?? 'change')} · ${graph.summary.deliveredLeafCount}/${graph.summary.leafCount} delivered leaves</text>`);
   parts.push('</svg>');

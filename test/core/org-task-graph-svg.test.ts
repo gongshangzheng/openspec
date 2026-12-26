@@ -57,7 +57,7 @@ describe('renderOrgTaskGraphSvg', () => {
       <radialGradient id="nodeGlow"><stop offset="0" stop-color="#8fffe0" stop-opacity=".45"/><stop offset="1" stop-color="#8fffe0" stop-opacity="0"/></radialGradient>
       </defs>
       <style>
-      :root{color-scheme:dark}.background{fill:#101722}.heading{fill:#f2f5fa;font:600 15px system-ui,sans-serif}.subheading{fill:#aebbd0;font:12px system-ui,sans-serif}.tree-edge{fill:none;stroke:#6f7f96;stroke-width:1.6}.tree-arrow{fill:#6f7f96}.edge{fill:none;stroke:#5b93ff;stroke-width:2}.edge.satisfied{stroke:#5d6b80;stroke-width:1.4;stroke-dasharray:5 4}.edge.cycle{stroke:#f07583;stroke-width:2;stroke-dasharray:6 3}.arrow{fill:#5b93ff}.arrow.satisfied{fill:#5d6b80}.arrow.cycle{fill:#f07583}.pulse{fill:none;stroke:#8fffe0;stroke-width:3;stroke-linecap:round;stroke-dasharray:1 24;animation:flow 1600ms linear infinite}.node rect{stroke-width:1.5}.node.parent rect{stroke-width:2.4}.node text{fill:#f2f5fa;font:11px ui-monospace,monospace;text-anchor:middle;dominant-baseline:central}.node-note{fill:#aebbd0;font:10px system-ui,sans-serif}.node.doing rect{animation:breathe 1.3s ease-in-out infinite}.legend-label{fill:#d6deea;font:11px system-ui,sans-serif}.legend-note{fill:#aebbd0;font:11px system-ui,sans-serif}@keyframes breathe{50%{stroke-width:3}}@keyframes flow{to{stroke-dashoffset:-100}}@keyframes light-1{0%,0%{opacity:.2}0%,95%,100%{opacity:1}}@keyframes glow-1{0%,0%,100%{opacity:0}0%,8%{opacity:.7}}@keyframes light-2{0%,0%{opacity:.2}0%,95%,100%{opacity:1}}@keyframes glow-2{0%,0%,100%{opacity:0}0%,8%{opacity:.7}}@media(prefers-reduced-motion:reduce){.node,.node.doing rect,.pulse,.glow{animation:none!important}.node{opacity:.2!important}.node.done{opacity:1!important}.pulse,.glow{display:none}}
+      :root{color-scheme:dark}.background{fill:#101722}.heading{fill:#f2f5fa;font:600 15px system-ui,sans-serif}.subheading{fill:#aebbd0;font:12px system-ui,sans-serif}.tree-edge{fill:none;stroke:#6f7f96;stroke-width:1.6}.tree-arrow{fill:#6f7f96}.edge{fill:none;stroke:#5b93ff;stroke-width:2}.edge.satisfied{stroke:#5d6b80;stroke-width:1.4;stroke-dasharray:5 4}.edge.cycle{stroke:#f07583;stroke-width:2;stroke-dasharray:6 3}.arrow{fill:#5b93ff}.arrow.satisfied{fill:#5d6b80}.arrow.cycle{fill:#f07583}.pulse{fill:none;stroke:#8fffe0;stroke-width:3;stroke-linecap:round;stroke-dasharray:1 24;animation:flow 1600ms linear infinite}.node rect{stroke-width:1.5}.node.parent rect{stroke-width:2.4}.node text{fill:#f2f5fa;font:11px ui-monospace,monospace;text-anchor:middle;dominant-baseline:central}.node-note{fill:#aebbd0;font:10px system-ui,sans-serif}.node.doing rect{animation:breathe 1.3s ease-in-out infinite}.node.verify rect{stroke-dasharray:5 3}.legend-label{fill:#d6deea;font:11px system-ui,sans-serif}.legend-note{fill:#aebbd0;font:11px system-ui,sans-serif}@keyframes breathe{50%{stroke-width:3}}@keyframes flow{to{stroke-dashoffset:-100}}@keyframes light-1{0%,0%{opacity:.2}0%,95%,100%{opacity:1}}@keyframes glow-1{0%,0%,100%{opacity:0}0%,8%{opacity:.7}}@keyframes light-2{0%,0%{opacity:.2}0%,95%,100%{opacity:1}}@keyframes glow-2{0%,0%,100%{opacity:0}0%,8%{opacity:.7}}@media(prefers-reduced-motion:reduce){.node,.node.doing rect,.pulse,.glow{animation:none!important}.node{opacity:.2!important}.node.done{opacity:1!important}.pulse,.glow{display:none}}
       </style>
       <rect class="background" width="680" height="446"/>
       <text class="heading" x="72" y="28">sample-change</text>
@@ -98,7 +98,7 @@ describe('renderOrgTaskGraphSvg', () => {
       <text class="legend-label" x="510" y="340">CANCELLED</text>
       <rect x="72" y="351" width="12" height="12" rx="3" fill="#421f2a" stroke="#f07583"/>
       <text class="legend-label" x="90" y="360">ABORTED · failed</text>
-      <text class="legend-note" x="72" y="370">Solid grey arrows = parent → child · blue arrows = prerequisite → dependent · dashed grey = satisfied dependency · red = cycle</text>
+      <text class="legend-note" x="72" y="384">Solid grey arrows = parent → child · blue arrows = prerequisite → dependent · dashed grey = satisfied dependency · red = cycle</text>
       <text class="legend-note" x="72" y="438">State colors show task status · sample-change · 0/2 delivered leaves</text>
       </svg>
       "
@@ -194,5 +194,41 @@ describe('renderOrgTaskGraphSvg', () => {
     const result = renderOrgTaskGraphSvg(fixture(), { depth: 1 });
     expect(result.hiddenTaskCount).toBe(2);
     expect(result.source).toContain('2 hidden');
+  });
+
+  it('renders VERIFY leaves as distinct unfinished nodes separate from DOING and DONE', () => {
+    const graph = buildOrgTaskGraphFromContent([
+      '#+TSPEC_TASK_MODEL: workflow-v1',
+      '#+TODO: TODO DOING VERIFY WAITING ABORTED | DONE CANCELLED',
+      '* TODO Parent',
+      ':PROPERTIES:',
+      ':ID: parent-verify',
+      ':END:',
+      '** DOING In progress leaf',
+      ':PROPERTIES:',
+      ':ID: leaf-doing',
+      ':DRIVER: worker-a',
+      ':END:',
+      '** VERIFY Awaiting acceptance leaf',
+      ':PROPERTIES:',
+      ':ID: leaf-verify',
+      ':DRIVER: worker-a',
+      ':END:',
+      '** DONE Delivered leaf',
+      ':PROPERTIES:',
+      ':ID: leaf-done',
+      ':END:',
+    ].join('\n'), 'tasks.org');
+
+    const { source } = renderOrgTaskGraphSvg(graph, { changeName: 'verify-change' });
+    expect(source).toContain('.node.verify rect{stroke-dasharray:5 3}');
+    expect(source).toContain('<g class="node doing"');
+    expect(source).toContain('<g class="node verify"');
+    expect(source).toContain('<g class="node done"');
+    expect(source).toMatch(/<g class="node verify"[^>]*opacity:0\.2[^>]*>[\s\S]*?fill="#12314a" stroke="#58a6ff"/u);
+    expect(source).toMatch(/<g class="node doing"[^>]*opacity:0\.2[^>]*>[\s\S]*?fill="#4c3510" stroke="#f0b84b"/u);
+    expect(source).toMatch(/<g class="node done"[^>]*opacity:1[^>]*>[\s\S]*?fill="#123b32" stroke="#45d6a4"/u);
+    expect(source).toContain('VERIFY · awaiting acceptance');
+    expect(source).toContain('0/3 delivered leaves');
   });
 });
