@@ -3,13 +3,14 @@
 #+TSPEC_TASK_MODEL: workflow-v1
 #+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED
 
-* TODO 实现独立 Windows graph 定向工作流
+* VERIFY 实现独立 Windows graph 定向工作流
 :PROPERTIES:
 :ID: 0f37a1d2-6f1c-4f97-8250-c6d3388f17fa
 :HANDLE: implement-windows-graph-workflow
 :KIND: task
 :END:
 新建独立 ~workflow_dispatch~ 工作流和证据助手，定义 ~windows-graph~ 固定目标、冷/热缓存执行面、锁文件安装、构建、固定测试命令、job summary 输出和 14 天 artifact 上传。
+实现验证基于 commit ~456837ce~：build、tsc、eslint 和 21 项测试通过。
 ** Criteria
 *** 工作流与证据契约实现
 :PROPERTIES:

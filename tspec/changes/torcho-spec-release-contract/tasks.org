@@ -7,7 +7,6 @@
 :PROPERTIES:
 :ID: 16bc731f-fc4b-4a18-b005-90cbf265c4a3
 :HANDLE: release-source-version-selection
-:DRIVER: group/worker
 :END:
 在 ~package.json~、~README.md~、~install.md~、~src/commands/install-standalone.ts~ 和 ~scripts/binary/~ 对齐发行身份与版本选择。
 ** Criteria
