@@ -10,6 +10,9 @@ import type {
   ReasoningRelationEdge,
   ReasoningRelationKind,
 } from './reasoning-records.js';
+import type { ResearchEnablement } from './research-guidance.js';
+
+export const RESEARCH_GRAPHS_SCHEMA_VERSION = 1 as const;
 
 export const RESEARCH_GRAPH_KINDS = ['question', 'knowledge', 'execution'] as const;
 export type ResearchGraphKind = (typeof RESEARCH_GRAPH_KINDS)[number];
@@ -754,6 +757,153 @@ export function openResearchGraph(
       collapsedEdgeKinds: viewState.foldState.collapsedEdgeKinds,
       collapsedSubgraphs: viewState.foldState.collapsedSubgraphs,
       hiddenDisplayEdgeCount: snapshot.edges.length - visibleEdges.length,
+    },
+  };
+}
+
+export interface ResearchQuestionSnapshotNode {
+  readonly id: string;
+  readonly kind: 'DOMAIN' | 'QUESTION';
+  readonly title?: string;
+  readonly scope: readonly string[];
+}
+
+export interface ResearchKnowledgeSnapshotNode {
+  readonly id: string;
+  readonly type: Exclude<ResearchEntityType, 'QUESTION'>;
+  readonly title: string;
+  readonly scope: readonly string[];
+  readonly state?: string;
+  readonly displayStatus: ProjectedKnowledgeNode['displayStatus'];
+}
+
+export type ResearchGraphSnapshotEntry =
+  | ClosedGraphProjection
+  | BlockedGraphProjection
+  | {
+      readonly status: 'open';
+      readonly graph: 'question';
+      readonly nodes: readonly ResearchQuestionSnapshotNode[];
+      readonly edges: readonly QuestionDagEdge[];
+      readonly crossGraphLinks: readonly ProjectedCrossGraphLink[];
+      readonly foldedUnauthorized: readonly FoldedUnauthorizedEdge[];
+      readonly unauthorizedCounts: Readonly<Partial<Record<CrossGraphRelationKind, number>>>;
+    }
+  | {
+      readonly status: 'open';
+      readonly graph: 'knowledge';
+      readonly nodes: readonly ResearchKnowledgeSnapshotNode[];
+      readonly edges: readonly ReasoningRelationEdge[];
+      readonly crossGraphLinks: readonly ProjectedCrossGraphLink[];
+      readonly foldedUnauthorized: readonly FoldedUnauthorizedEdge[];
+      readonly unauthorizedCounts: Readonly<Partial<Record<CrossGraphRelationKind, number>>>;
+    }
+  | {
+      readonly status: 'open';
+      readonly graph: 'execution';
+      readonly contractVersion: string;
+      readonly nodes: readonly RuntimeNodeView[];
+      readonly edges: readonly RuntimeEdgeView[];
+      readonly crossGraphLinks: readonly ProjectedCrossGraphLink[];
+      readonly foldedUnauthorized: readonly FoldedUnauthorizedEdge[];
+      readonly unauthorizedCounts: Readonly<Partial<Record<CrossGraphRelationKind, number>>>;
+    };
+
+export interface ResearchGraphsSnapshotPayload {
+  readonly schemaVersion: typeof RESEARCH_GRAPHS_SCHEMA_VERSION;
+  readonly worktreeRoot: string;
+  readonly baselineRef: string;
+  readonly graphs: Readonly<Record<ResearchGraphKind, ResearchGraphSnapshotEntry>>;
+}
+
+function toSnapshotEntry(projection: ResearchGraphProjection): ResearchGraphSnapshotEntry {
+  if (projection.status !== 'open') return projection;
+  if (projection.graph === 'question') {
+    return {
+      status: 'open',
+      graph: 'question',
+      nodes: projection.nodes.map(({ id, kind, title, scope }) => ({
+        id,
+        kind,
+        ...(title === undefined ? {} : { title }),
+        scope,
+      })),
+      edges: projection.edges,
+      crossGraphLinks: projection.crossGraphLinks,
+      foldedUnauthorized: projection.foldedUnauthorized,
+      unauthorizedCounts: projection.unauthorizedCounts,
+    };
+  }
+  if (projection.graph === 'knowledge') {
+    return {
+      status: 'open',
+      graph: 'knowledge',
+      nodes: projection.nodes.map(({ id, type, title, scope, state, displayStatus }) => ({
+        id,
+        type,
+        title,
+        scope,
+        ...(state === undefined ? {} : { state }),
+        displayStatus,
+      })),
+      edges: projection.edges,
+      crossGraphLinks: projection.crossGraphLinks,
+      foldedUnauthorized: projection.foldedUnauthorized,
+      unauthorizedCounts: projection.unauthorizedCounts,
+    };
+  }
+  return {
+    status: 'open',
+    graph: 'execution',
+    contractVersion: projection.contractVersion,
+    nodes: projection.nodes,
+    edges: projection.edges,
+    crossGraphLinks: projection.crossGraphLinks,
+    foldedUnauthorized: projection.foldedUnauthorized,
+    unauthorizedCounts: projection.unauthorizedCounts,
+  };
+}
+
+/**
+ * Projects authorized Research graphs into a layout-agnostic snapshot payload
+ * suitable for `spec-viz`. Returns `undefined` when Research is disabled so
+ * ordinary projects emit no Research data or UI clutter. View-layer fold flags
+ * are stripped because folding belongs exclusively to viewer state.
+ */
+export function projectResearchGraphsPayload(input: {
+  readonly enablement: ResearchEnablement;
+  readonly baseline: WorktreeResearchBaseline;
+  readonly viewState: WorktreeGraphViewState;
+  readonly reader: GraphReaderContext;
+  readonly runtimeSnapshot?: RuntimeNodeGraphProjection;
+}): ResearchGraphsSnapshotPayload | undefined {
+  if (!input.enablement.enabled) {
+    return undefined;
+  }
+  const pureViewState: WorktreeGraphViewState = {
+    worktreeRoot: input.viewState.worktreeRoot,
+    baselineRef: input.viewState.baselineRef,
+    openGraphs: input.viewState.openGraphs,
+    foldState: {
+      collapsedNodeIds: [],
+      collapsedEdgeKinds: [],
+      collapsedSubgraphs: [],
+    },
+  };
+  return {
+    schemaVersion: RESEARCH_GRAPHS_SCHEMA_VERSION,
+    worktreeRoot: input.baseline.worktreeRoot,
+    baselineRef: input.baseline.baselineRef,
+    graphs: {
+      question: toSnapshotEntry(
+        openResearchGraph(input.baseline, pureViewState, input.reader, 'question', input.runtimeSnapshot)
+      ),
+      knowledge: toSnapshotEntry(
+        openResearchGraph(input.baseline, pureViewState, input.reader, 'knowledge', input.runtimeSnapshot)
+      ),
+      execution: toSnapshotEntry(
+        openResearchGraph(input.baseline, pureViewState, input.reader, 'execution', input.runtimeSnapshot)
+      ),
     },
   };
 }

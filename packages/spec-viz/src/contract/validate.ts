@@ -2,6 +2,7 @@ import type { ChangeIdentity, GraphSnapshot } from './snapshot.js';
 import { SNAPSHOT_SCHEMA_VERSION } from './snapshot.js';
 import type { GraphOverlay, MergedGraphSnapshot } from './overlay.js';
 import { OVERLAY_SCHEMA_VERSION } from './overlay.js';
+import { validateResearchGraphsPayload } from './research.js';
 
 export type ValidationErrorCode =
   | 'unsupported-version'
@@ -302,6 +303,11 @@ export function validateSnapshot(input: unknown): ValidationResult<GraphSnapshot
       if (graphIds.has(id)) return fail({ code: 'duplicate-id', path: `${path}.id`, message: `duplicate graph id: ${id}` });
       graphIds.add(id);
     }
+  }
+
+  if (input.research !== undefined) {
+    const researchResult = validateResearchGraphsPayload(input.research, '$.research');
+    if (!researchResult.ok) return fail(researchResult.error);
   }
 
   return { ok: true, value: input as unknown as GraphSnapshot };

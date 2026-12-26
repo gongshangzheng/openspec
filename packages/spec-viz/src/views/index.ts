@@ -12,3 +12,5 @@ export { WavesView, groupNodesByWave } from './waves.js';
 export type { WaveGroup, WavesViewProps } from './waves.js';
 export { LanesView, groupNodesByLane } from './lanes.js';
 export type { LaneGroup, LanesViewProps } from './lanes.js';
+export { ResearchGraphsView } from './research.js';
+export type { ResearchGraphsViewProps } from './research.js';

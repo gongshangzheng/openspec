@@ -1,3 +1,5 @@
+import type { ResearchGraphsPayload } from './research.js';
+
 export const SNAPSHOT_SCHEMA_VERSION = 1;
 
 export interface ChangeIdentity {
@@ -54,4 +56,5 @@ export interface GraphSnapshot {
   readonly nodes: readonly SnapshotNode[];
   readonly edges: readonly SnapshotEdge[];
   readonly graphs?: readonly ModelGraph[];
+  readonly research?: ResearchGraphsPayload;
 }
