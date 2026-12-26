@@ -3,7 +3,7 @@
 #+TSPEC_TASK_MODEL: workflow-v1
 #+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED
 
-* VERIFY 推理记录解析、关系校验与全图结构检查
+* DONE 推理记录解析、关系校验与全图结构检查
 :PROPERTIES:
 :ID: b9411c9f-8590-4b04-8caa-794402022d4a
 :HANDLE: reasoning-record-graph-validation
@@ -22,6 +22,25 @@
 :RECORDED_AT: 2026-12-26T12:20:28.763Z
 :END:
 At 9a4f9b55 (src/core/research/reasoning-records.ts landed in 706e3877 and updated in 51868169/ed913472/3553fdf5; reusing org-entity-model.ts from 9a446738/2da7d329/ed913472), Org entity/PROPERTIES parsing, minimal attributes, immutable writes, SOURCE/OBSERVED_AT/VERSION semantics, duplicate/unknown/event validation, anomaly review boundary, per-scope world state, and full-graph cycle detection across FROM/ASSUMES/BY/REFUTES are implemented. pnpm test test/core/research/ passed (13/13 files, 185/185 tests), including test/core/research/reasoning-records.test.ts (17/17) and test/core/research/org-entity-model.test.ts (26/26). All 6 dependent leaves remain TODO due to unsatisfied_dependency.
+*** [PASS] 2026-12-26T12:32:18.828Z Independent verifier (mantaray-verifier) pass on 3e2d9de8 (reasoning-records 17/17, org-entity-model 26/26, CLI diagnostics 8/8)
+:PROPERTIES:
+:ID: 90cf49fe-dc43-482e-aa54-b5f814aff95c
+:SLUG: record-2
+:RESULT: pass
+:CRITERIA_SHA256: 767ea476ad015b3f742f76e0faacd2afe977b3d325418eee791faa88d2bc8516
+:RECORDED_AT: 2026-12-26T12:32:18.828Z
+:END:
+Independent verification by mantaray-verifier at 3e2d9de8 (includes ba0931da): pnpm run build succeeded; pnpm exec vitest run test/core/research/ passed 13/13 files (186/186 tests) including reasoning-records.test.ts (17/17) and org-entity-model.test.ts (26/26); CLI suites research-diagnostics.test.ts (8/8), research-guidance-isolation.test.ts (6/6), and command-definitions.test.ts (9/9) passed.
+*** [PASS] 2026-12-26T12:32:18.977Z Accepted by mantaray-verifier
+:PROPERTIES:
+:ID: 58919098-9089-4501-ae8d-eabb8a5e7e95
+:SLUG: record-3
+:RESULT: pass
+:CRITERIA_SHA256: 767ea476ad015b3f742f76e0faacd2afe977b3d325418eee791faa88d2bc8516
+:RECORDED_AT: 2026-12-26T12:32:18.977Z
+:RECORDER: mantaray-verifier
+:END:
+Accepted by mantaray-verifier after independent verification.
 * TODO HYP 与 EXP 独立状态机及转换命令
 :PROPERTIES:
 :ID: c8598a98-d880-4130-a009-09edea9d5a01

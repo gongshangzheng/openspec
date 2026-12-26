@@ -3,7 +3,7 @@
 #+TSPEC_TASK_MODEL: workflow-v1
 #+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED
 
-* VERIFY 定义内核 JSON 契约与诊断
+* DONE 定义内核 JSON 契约与诊断
 :PROPERTIES:
 :ID: be28f9ec-d65a-453b-ad93-02e2e62be693
 :HANDLE: kernel-json-contract-diagnostics
@@ -22,6 +22,25 @@
 :RECORDED_AT: 2026-12-26T12:20:11.548Z
 :END:
 At 9a4f9b55 (src/core/research/lean-kernel-contract.ts landed in 2da7d329), structured JSON snapshot/response schemas, title/description metadata-only exclusion from snapshot hash, JUDGMENT independence derivation from target author_id, closed verdict checks, axiom auditing, and fail-closed engine/schema diagnostics are implemented. pnpm test test/core/research/ passed (13/13 files, 185/185 tests), including test/core/research/lean-kernel-contract.test.ts (11/11). Dependent leaf 2566d175 (candidate-selection-evaluation) remains TODO pending live Lean/Datalog benchmark runs and dependency satisfaction.
+*** [PASS] 2026-12-26T12:32:18.441Z Independent verifier (mantaray-verifier) pass on 3e2d9de8 (lean-kernel-contract 11/11, research suite 186/186)
+:PROPERTIES:
+:ID: b64571cf-818b-487c-a22f-6cda5ea54157
+:SLUG: record-2
+:RESULT: pass
+:CRITERIA_SHA256: de177e14466336d506080e29b443bbac20d204a26d088f27e5c3635643f11a51
+:RECORDED_AT: 2026-12-26T12:32:18.441Z
+:END:
+Independent verification by mantaray-verifier at 3e2d9de8 (includes ba0931da): pnpm run build succeeded; pnpm exec vitest run test/core/research/ passed 13/13 files (186/186 tests), including lean-kernel-contract.test.ts (11/11) covering snapshot hash exclusion of title/description, UUID/endpoint hash sensitivity, JUDGMENT independence from author_id, closed verdict checks, axiom audit, and fail-closed engine/schema diagnostics. Live Lean/Datalog benchmark runs belong to dependent leaf 2566d175.
+*** [PASS] 2026-12-26T12:32:18.659Z Accepted by mantaray-verifier
+:PROPERTIES:
+:ID: 540483d7-6c5e-487b-a525-67af6dba12bf
+:SLUG: record-3
+:RESULT: pass
+:CRITERIA_SHA256: de177e14466336d506080e29b443bbac20d204a26d088f27e5c3635643f11a51
+:RECORDED_AT: 2026-12-26T12:32:18.659Z
+:RECORDER: mantaray-verifier
+:END:
+Accepted by mantaray-verifier after independent verification.
 * TODO 执行候选同数据选型评估
 :PROPERTIES:
 :ID: 2566d175-2d14-4626-8d27-8132b0979644

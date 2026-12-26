@@ -22,6 +22,15 @@
 :RECORDED_AT: 2026-12-26T12:20:37.541Z
 :END:
 At 9a4f9b55 (src/core/research/research-graph-projection.ts landed in 6dc446ab, test aligned in 51868169), default-closed question/knowledge/execution graphs, authorization gating without partial nodes, QUESTION-HYP and CONC-Criterion display-only projections, anti-leakage folding of unauthorized edges, and display-only node/edge-kind/subgraph folding are implemented. pnpm test test/core/research/ passed (13/13 files, 185/185 tests), including test/core/research/research-graph-projection.test.ts (6/6). Note: core projection module only; packages/spec-viz/ viewer wiring is not yet connected. Dependent leaf 23060229 remains TODO due to unsatisfied_dependency.
+*** [PARTIAL] 2026-12-26T12:32:19.412Z Independent verifier (mantaray-verifier): core verified 6/6 on 3e2d9de8; left in VERIFY pending spec-viz wiring
+:PROPERTIES:
+:ID: d569f848-a36a-4205-868a-d67f8dffd18a
+:SLUG: record-2
+:RESULT: partial
+:CRITERIA_SHA256: 069c37b5405e33465584477ad9612870741eccd3b82ac06ba8a55599a7e48e99
+:RECORDED_AT: 2026-12-26T12:32:19.412Z
+:END:
+Independent verification by mantaray-verifier at 3e2d9de8: research-graph-projection.test.ts passed 6/6 and full test/core/research/ passed 13/13 files (186/186). Left in VERIFY because packages/spec-viz/ has zero references to research and does not yet wire research-graph-projection.ts.
 * TODO 接入 Core 投影与音频视图验收
 :PROPERTIES:
 :ID: 23060229-9098-4582-9bae-2fb59d1f55cd

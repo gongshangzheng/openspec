@@ -22,6 +22,15 @@
 :RECORDED_AT: 2026-12-26T12:20:34.241Z
 :END:
 At 9a4f9b55 (src/core/research/query-guidance.ts landed in 51868169, hardened in ed913472, 1-line update in 3553fdf5), queryResearchEntities implements minimal entity projection, explicit expand dimensions (parents/children/basis/verification/linked/invalidation/tasks), Domain READERS inheritance/cap, anti-leakage unknown_entity diagnostics, and fixed JSON/text field ordering. pnpm test test/core/research/ passed (13/13 files, 185/185 tests), including test/core/research/query-guidance.test.ts (13/13). Caveats for verifier: src/cli/commands/research.ts currently exposes tspec research diagnostics only (not queryResearchEntities), and line 636 passes entity_uuid instead of entityUuid to diagnostic(), omitting entity_uuid on unmatched query.entity_uuid lookups. Dependent leaf 2ee7a5e3 remains TODO due to unsatisfied_dependency.
+*** [PARTIAL] 2026-12-26T12:32:19.266Z Independent verifier (mantaray-verifier): core + ba0931da verified 14/14 on 3e2d9de8; left in VERIFY pending CLI query wiring
+:PROPERTIES:
+:ID: 287ff4fd-a709-4beb-88d2-84f86454bbf4
+:SLUG: record-2
+:RESULT: partial
+:CRITERIA_SHA256: 4fa5c01df8343af9e736a27ab152c3ed0d1931a351d51e6853953533332adaef
+:RECORDED_AT: 2026-12-26T12:32:19.266Z
+:END:
+Independent verification by mantaray-verifier at 3e2d9de8 (includes ba0931da): query-guidance.test.ts passed 14/14 including entity_uuid on unmatched lookups (src/core/research/query-guidance.ts:636), and full test/core/research/ passed 13/13 files (186/186). Left in VERIFY because src/cli/commands/research.ts currently exposes tspec research diagnostics only and does not wire queryResearchEntities to a CLI command.
 * TODO 分流模板、Skill 与拒绝指引
 :PROPERTIES:
 :ID: 2ee7a5e3-6130-40c0-978e-58692cafed31
