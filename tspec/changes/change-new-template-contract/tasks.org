@@ -86,7 +86,7 @@ Independently verified by template-verifier on HEAD 64d09c9f (merging 590f8f1d) 
 :RECORDER: template-verifier
 :END:
 Accepted by template-verifier after independent verification.
-* VERIFY 校验生命周期与失败原子性
+* DONE 校验生命周期与失败原子性
 :PROPERTIES:
 :ID: 89895c83-4aa5-4b90-a317-f73660053373
 :HANDLE: validate-lifecycle-atomicity
@@ -106,6 +106,25 @@ Accepted by template-verifier after independent verification.
 :RECORDED_AT: 2026-12-26T15:43:46.845Z
 :END:
 Updated src/utils/change-utils.ts createChange to acquire .create.lock, verify live and archived slug uniqueness via readChangeLifecycleMetadata, guard mkdir against EEXIST with rollback only for directories created by the call, and write tool-generated UUID id, slug, and state: planning to .tspec.yaml. Updated src/commands/workflow/new-change.ts to emit Next: tspec change validate <name> --strict in both human output and JSON next field. Replaced openspec/ paths and openspec task next --start in schemas/spec-driven-org/templates/tasks.org line 6 with tspec equivalents. Added 2 unmocked CLI integration tests in test/commands/artifact-workflow.test.ts covering Scenario: 创建并校验变更 (zero-write default, UUID/slug/planning metadata, tasks.org tspec paths, human/JSON validate --strict next hint, valid check and failing spec check with path and line diagnostics preserving planning state) and Scenario: 创建失败不留下半成品 (metadata-only existing dir, active slug collision, archived slug collision, path separators, unknown schema, zero side effects). Verified: pnpm run build, pnpm exec tsc --noEmit, pnpm exec eslint src/commands/workflow/new-change.ts src/utils/change-utils.ts, node bin/tspec.js change validate --all --strict (32/32), vitest test/cli-e2e/change-quick.test.ts (10/10), test/commands/schema.test.ts (44/44), test/core/change-metadata-lifecycle.test.ts (22/22), test/cli/command-definitions.test.ts (9/9), test/commands/legacy-groups-removed.test.ts (6/6), test/core/templates/schema-template-contract.test.ts (4/4), and test/commands/artifact-workflow.test.ts (105/106 on the preceding run, then the fixed lifecycle-demo/spec.org assertion test passed 1/1). Pre-existing unrelated failures noted: test/utils/change-utils.test.ts (7 stale openspec/spec-driven assertions) and test/core/org-schema-resolution.test.ts (3 stale assertions: validate, syntaxHint, removed task list).
+*** [PASS] 2026-12-26T15:46:36.705Z Independent verification PASS on 783ebcb0 (a5a9eff7)
+:PROPERTIES:
+:ID: ae84870b-b110-4aa5-afea-57bbe1b10e86
+:SLUG: record-2
+:RESULT: pass
+:CRITERIA_SHA256: 7d04e083683faeb43a9779149088dbfa12f8ee576f8af84233afb73b5f514143
+:RECORDED_AT: 2026-12-26T15:46:36.705Z
+:END:
+Independently verified by lifecycle-verifier on HEAD 783ebcb0 (Merge commit a5a9eff7 into 6211b62d; verifier worktree fast-forwarded from 6211b62d to 783ebcb0). Reviewed src/utils/change-utils.ts, src/commands/workflow/new-change.ts, schemas/spec-driven-org/templates/tasks.org, and test/commands/artifact-workflow.test.ts against leaf 89895c83 Criteria and spec scenarios (创建并校验变更, 创建失败不留下半成品): createChange acquires .create.lock, checks live and archived slug uniqueness via readChangeLifecycleMetadata, guards mkdir against EEXIST with rollback only when createdChangeDir is true, and writes tool-generated UUID id, slug, and state: planning to .tspec.yaml; new-change emits Next: tspec change validate <name> --strict in human output and JSON next field; tasks.org template line 6 uses tspec/changes/<change>/tasks.org and tspec task next --start; integration tests cover zero-write default, metadata, human/JSON next hint, failing spec path and line diagnostics, metadata-only duplicate, live/archived slug collision, path separators, unknown schema, and zero side effects. Checks passed: pnpm run build, pnpm exec tsc --noEmit, pnpm exec eslint src/commands/workflow/new-change.ts src/utils/change-utils.ts, vitest 3/3 suites 138/138 tests (test/commands/artifact-workflow.test.ts, test/core/change-metadata-lifecycle.test.ts, test/cli-e2e/change-quick.test.ts), test/core/templates/schema-template-contract.test.ts (4/4), and node bin/tspec.js change validate --all --strict (32/32). Confirmed all 7 failures in test/utils/change-utils.test.ts are pre-existing stale openspec/changes/ path assertions.
+*** [PASS] 2026-12-26T15:46:40.146Z Accepted by lifecycle-verifier
+:PROPERTIES:
+:ID: f743d351-0381-4afe-9d35-2b5901aed1e4
+:SLUG: record-3
+:RESULT: pass
+:CRITERIA_SHA256: 7d04e083683faeb43a9779149088dbfa12f8ee576f8af84233afb73b5f514143
+:RECORDED_AT: 2026-12-26T15:46:40.146Z
+:RECORDER: lifecycle-verifier
+:END:
+Accepted by lifecycle-verifier after independent verification.
 * TODO 补端到端测试与安装前复核
 :PROPERTIES:
 :ID: 9fcd2b47-7e59-4cc6-9f32-b34ac534d717
