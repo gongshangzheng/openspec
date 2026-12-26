@@ -2,7 +2,7 @@
 
 * Purpose
 
-定义 Org 任务树的稳定身份、依赖图与波次读取、可选 ~:FILES:~ 写范围提示，以及默认 ~leaf-v1~ 与可选 ~workflow-v1~ 任务模型。
+定义 Org 任务树的稳定身份、依赖图与波次读取、可选 ~:FILES:~ 写范围提示，以及当前唯一的 ~workflow-v1~ 任务模型。
 
 * Approach
 
@@ -37,11 +37,11 @@
 - *WHEN* 用户执行 ~tspec task next --runnable --waves --change <name> --json~
 - *THEN* 两个候选不共享同一波次，无法证明不相交的一方进入后续波次
 
-** Requirement: 默认 leaf-v1 与显式 workflow-v1 任务模型
-系统 SHALL 默认使用 ~leaf-v1~ 任务模型，仅在变更元数据 ~task_model: workflow-v1~ 与 ~tasks.org~ 的 ~#+TSPEC_TASK_MODEL: workflow-v1~ 同时声明且一致时启用 ~workflow-v1~。~workflow-v1~ SHALL 支持可选 ~:KIND:~（~task~、~decision~、~gate~、~join~）与修订循环属性 ~:REVISITS:~、~:MAX_ROUNDS:~ 或 ~:UNTIL:~、~:JOIN_MODE:~。
+** Requirement: workflow-v1 任务模型
+系统 SHALL 接受 ~workflow-v1~ 作为当前唯一的任务模型，并要求 ~tasks.org~ 的 ~#+TSPEC_TASK_MODEL: workflow-v1~ 与可选的变更元数据 ~task_model: workflow-v1~ 一致。省略 ~task_model~ 时 SHALL 按 ~workflow-v1~ 处理。~workflow-v1~ SHALL 支持可选 ~:KIND:~（~task~、~decision~、~gate~、~join~）与修订循环属性 ~:REVISITS:~、~:MAX_ROUNDS:~ 或 ~:UNTIL:~、~:JOIN_MODE:~。
 
 *** Scenario: 模型声明不一致
-- *GIVEN* 变更元数据声明 ~task_model: workflow-v1~ 而 ~tasks.org~ 声明 ~leaf-v1~ 或缺失模型指令
+- *GIVEN* 变更元数据声明 ~task_model: workflow-v1~ 而 ~tasks.org~ 缺失模型指令或声明不受支持的模型值
 - *WHEN* 用户执行 ~tspec change validate <name> --strict~ 或 ~tspec task model --change <name> --json~
 - *THEN* 命令报告两个声明必须一致并拒绝按任一模型执行
 

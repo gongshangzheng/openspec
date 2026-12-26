@@ -19,7 +19,7 @@ Task 的 Org 抽屉保存显式声明；属性读取器按 Torcho 提供的派�
 - ~tspec/changes/tspec-baseline-specs-and-fsm/proposal.org~：动机、范围、影响与开放问题。
 - ~tspec/changes/tspec-baseline-specs-and-fsm/design.org~：旧能力审计、迁移映射、目标模块与风险。
 - ~tspec/changes/tspec-baseline-specs-and-fsm/specs/change-lifecycle/spec.org~：Change 从创建到归档的生命周期、增量校验与归档兜底校验、所有基线改动必须通过 Change 的规则；创建入口与 ~quick~ 的选项、JSON 和 ~--apply~ 守卫引用 ~change-new-template-contract~ 与 ~change-quick~，本文件不重复定义。
-- ~tspec/changes/tspec-baseline-specs-and-fsm/specs/task-graph/spec.org~：Org 任务身份、依赖图、可选 ~:FILES:~ 写范围提示与 ~leaf-v1~ / ~workflow-v1~ 任务模型。
+- ~tspec/changes/tspec-baseline-specs-and-fsm/specs/task-graph/spec.org~：Org 任务身份、依赖图、可选 ~:FILES:~ 写范围提示与 ~workflow-v1~ 任务模型。
 - ~tspec/changes/tspec-baseline-specs-and-fsm/specs/task-verify-state/spec.org~：~VERIFY~ 状态与 ~submit~ / ~accept~ / ~reject~ 命令、独立验收记录者约束。
 - ~tspec/changes/tspec-baseline-specs-and-fsm/specs/decision-nodes/spec.org~：Change 级与任务级 Decision 选择节点的悬挂、选项校验与恢复。
 - ~tspec/changes/tspec-baseline-specs-and-fsm/specs/single-skill-and-cli-contract/spec.org~：单一 ~tspec~ skill、现行命令面、退役命令面与稳定 JSON 输出。

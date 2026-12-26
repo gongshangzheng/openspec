@@ -8,12 +8,12 @@
 
 ** Requirement: 旧任务模型声明只报告不回退
 
-系统 SHALL 以 ~tspec doctor --change <name>~ 为唯一诊断入口，在读取活跃 Change 时识别 ~#+OPENSPEC_TASK_MODEL: <value>~ 并输出相对文件路径、行号、声明值与修复提示。~leaf-v1~ 的修复提示 SHALL 要求改为 ~#+TSPEC_TASK_MODEL: leaf-v1~；~workflow-v1~ 的修复提示 SHALL 要求同步 ~.openspec.yaml~ 的 ~task_model: workflow-v1~ 与 ~#+TSPEC_TASK_MODEL: workflow-v1~。诊断 SHALL NOT 自动改写文件，SHALL NOT 提供旧声明别名或兼容读取；~tspec change validate~ SHALL NOT 重复输出同一诊断。
+系统 SHALL 以 ~tspec doctor --change <name>~ 为唯一诊断入口，在读取活跃 Change 时识别 ~#+OPENSPEC_TASK_MODEL: <value>~ 并输出相对文件路径、行号、声明值与修复提示。修复提示 SHALL 要求改为当前唯一的 ~#+TSPEC_TASK_MODEL: workflow-v1~，并同步 ~.openspec.yaml~ 的 ~task_model: workflow-v1~。诊断 SHALL NOT 自动改写文件，SHALL NOT 提供旧声明别名或兼容读取；~tspec change validate~ SHALL NOT 重复输出同一诊断。
 
 *** Scenario: 诊断旧声明
 - *GIVEN* 一个消费方活跃 Change 的 ~tasks.org~ 首部包含 ~#+OPENSPEC_TASK_MODEL: leaf-v1~
 - *WHEN* 用户执行 ~tspec doctor --change <name>~ 并输出诊断
-- *THEN* 诊断包含相对路径、行号、旧声明值和改为 ~#+TSPEC_TASK_MODEL: leaf-v1~ 的提示，目标文件保持字节不变
+- *THEN* 诊断包含相对路径、行号、旧声明值和改为 ~#+TSPEC_TASK_MODEL: workflow-v1~ 的提示，目标文件保持字节不变
 
 *** Scenario: 旧声明不进入任务图
 - *WHEN* 消费方文件包含 ~#+OPENSPEC_TASK_MODEL:~ 而 tspec 读取任务树或任务图
@@ -24,7 +24,7 @@
 CyberVerse 侧迁移 SHALL 在该仓库独立 Change 中修改目标 ~tasks.org~，并重新验收任务读取、依赖、波次与状态投影。tspec 侧 SHALL NOT 修改 CyberVerse 文件；诊断只报告问题。
 
 *** Scenario: personaplex 迁移后任务读取可用
-- *GIVEN* CyberVerse 已将 ~personaplex-duplex-backend/tasks.org~ 的声明改为 ~#+TSPEC_TASK_MODEL: leaf-v1~
+- *GIVEN* CyberVerse 已将 ~personaplex-duplex-backend/tasks.org~ 的声明改为 ~#+TSPEC_TASK_MODEL: workflow-v1~
 - *WHEN* 在该仓库执行 ~tspec task tree --change personaplex-duplex-backend --json~、~tspec task show <handle> --change personaplex-duplex-backend --json~、~tspec task ready --change personaplex-duplex-backend --json~ 与内部只读图接口的实现侧测试
 - *THEN* 任务图能返回当前 Change 的节点与依赖，无 ~legacy_openspec_task_model~ 诊断，~tspec change validate personaplex-duplex-backend --strict --no-cache~ 通过
 

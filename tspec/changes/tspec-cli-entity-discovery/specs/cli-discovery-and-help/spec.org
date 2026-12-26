@@ -220,11 +220,11 @@ tspec SHALL 从一份结构化命令定义源派生命令注册、帮助文本�
 - *AND* 受阻项的内部引用字段以稳定句柄投影，不以 ~id~ 类字段承载短前缀或位置号
 - *AND* 末尾提示只指向当前模型下可进一步查询或交接的公开入口，不泄露越权写命令
 
-*** Scenario: 叶模型不适用动作不进入提示
-- *GIVEN* 一个声明为 ~leaf-v1~ 且不含 ~:REVISITS:~ 的任务模型
+*** Scenario: 非 gate 或非 revision 任务不进入不适用动作提示
+- *GIVEN* 一个 ~workflow-v1~ 任务，其 ~:KIND:~ 不是 ~gate~ 且不含 ~:REVISITS:~
 - *WHEN* 模型读取 ~task next~、~task show~、~task model~ 相关提示或错误修复
-- *THEN* 提示不推荐仅适用于 ~workflow-v1~ 的 ~task gate~ 或 ~task revise~ 动作
-- *AND* 若调用方显式对 ~leaf-v1~ 任务执行这类命令，底层以模型不适用错误拒绝且不改变文件
+- *THEN* 提示不推荐 ~task gate~ 或 ~task revise~ 动作
+- *AND* 若调用方显式对不具备对应节点或修订属性的任务执行这类命令，底层以任务类型不适用错误拒绝且不改变文件
 
 ** Requirement: Task 送验、Criterion 与 Evidence 的最短模型入口
 

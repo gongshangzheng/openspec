@@ -2,7 +2,7 @@
 
 * Purpose
 
-定义 Org 任务树的稳定身份、依赖图与波次读取、可选 ~:FILES:~ 写范围提示，以及默认 ~leaf-v1~ 与可选 ~workflow-v1~ 任务模型。
+定义 Org 任务树的稳定身份、依赖图与波次读取、可选 ~:FILES:~ 写范围提示，以及当前唯一的 ~workflow-v1~ 任务模型。
 
 * ADDED Requirements
 ** Requirement: Org 任务持久身份与依赖图
@@ -42,12 +42,12 @@ Task 的 ~Properties~ SHALL 支持 Torcho 派发定义中的全部可持久化�
 - *WHEN* 规划者先保存 ~fork~ 和 ~worktree~，再尝试写入冲突的 ~to~、非法类型或受保护的任务身份字段
 - *THEN* 合法声明可定向读回；非法修改无部分写入，任务状态、已有运行快照与队列保持原样
 
-** Requirement: 默认 leaf-v1 与显式 workflow-v1 任务模型
+** Requirement: workflow-v1 任务模型
 
-系统 SHALL 默认使用 ~leaf-v1~ 任务模型，仅在变更元数据 ~task_model: workflow-v1~ 与 ~tasks.org~ 的 ~#+TSPEC_TASK_MODEL: workflow-v1~ 同时声明且一致时启用 ~workflow-v1~。~workflow-v1~ SHALL 支持可选 ~:KIND:~（~task~、~decision~、~gate~、~join~）与修订循环属性 ~:REVISITS:~、~:MAX_ROUNDS:~ 或 ~:UNTIL:~、~:JOIN_MODE:~。
+系统 SHALL 接受 ~workflow-v1~ 作为当前唯一的任务模型，并要求 ~tasks.org~ 的 ~#+TSPEC_TASK_MODEL: workflow-v1~ 与可选的变更元数据 ~task_model: workflow-v1~ 一致。省略 ~task_model~ 时 SHALL 按 ~workflow-v1~ 处理。~workflow-v1~ SHALL 支持可选 ~:KIND:~（~task~、~decision~、~gate~、~join~）与修订循环属性 ~:REVISITS:~、~:MAX_ROUNDS:~ 或 ~:UNTIL:~、~:JOIN_MODE:~。
 
 *** Scenario: 模型声明不一致
-- *GIVEN* 变更元数据声明 ~task_model: workflow-v1~ 而 ~tasks.org~ 声明 ~leaf-v1~ 或缺失模型指令
+- *GIVEN* 变更元数据声明 ~task_model: workflow-v1~ 而 ~tasks.org~ 缺失模型指令或声明不受支持的模型值
 - *WHEN* 用户执行 ~tspec change validate <name> --strict~ 或 ~tspec task model --change <name> --json~
 - *THEN* 命令报告两个声明必须一致并拒绝按任一模型执行
 

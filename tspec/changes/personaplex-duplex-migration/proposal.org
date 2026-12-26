@@ -2,12 +2,12 @@
 
 * Why
 
-只读诊断发现 CyberVerse 的 ~tspec/changes/personaplex-duplex-backend/tasks.org~ 仍使用旧声明 ~#+OPENSPEC_TASK_MODEL: leaf-v1~，而 torcho-spec 当前支持契约只接受 ~#+TSPEC_TASK_MODEL: leaf-v1~，且显式 ~task_model: workflow-v1~ 需要与 ~#+TSPEC_TASK_MODEL: workflow-v1~ 匹配。这是消费方文件问题；tspec 侧不需要恢复旧声明兼容读取，也不应替 CyberVerse 改文件。
+只读诊断发现 CyberVerse 的 ~tspec/changes/personaplex-duplex-backend/tasks.org~ 仍使用旧声明 ~#+OPENSPEC_TASK_MODEL: leaf-v1~，而 torcho-spec 当前支持契约只接受 ~#+TSPEC_TASK_MODEL: workflow-v1~，且显式 ~task_model: workflow-v1~ 需要与 ~#+TSPEC_TASK_MODEL: workflow-v1~ 匹配。这是消费方文件问题；tspec 侧不需要恢复旧声明兼容读取，也不应替 CyberVerse 改文件。
 
 * What Changes
 
 - 在 tspec 侧增加诊断契约：~tspec doctor --change <name>~ 发现活跃 Change 使用 ~#+OPENSPEC_TASK_MODEL: <value>~ 时报告该文件相对路径、行号、声明值与当前 ~#+TSPEC_TASK_MODEL:~ 修复提示；不自动改写文件。~change validate~ 只按现行契约失败，不重复输出同一诊断。
-- 诊断结果 SHALL 区分 ~leaf-v1~ 与 ~workflow-v1~：~leaf-v1~ 提示改为 ~#+TSPEC_TASK_MODEL: leaf-v1~；~workflow-v1~ 额外要求 ~.openspec.yaml~ 的 ~task_model: workflow-v1~ 与新声明一致。
+- 诊断结果 SHALL 将旧声明导向当前唯一的 ~workflow-v1~：修复提示改为 ~#+TSPEC_TASK_MODEL: workflow-v1~，并要求 ~.openspec.yaml~ 的 ~task_model: workflow-v1~ 与新声明一致。
 - 记录 CyberVerse 的 ~personaplex-duplex-backend~ 为待迁移消费方。后续迁移在 CyberVerse 仓库独立执行，本变更不改 CyberVerse。
 - 迁移后需在该 Change 上独立验收：~tspec task tree~、~tspec task show~、~tspec task ready~ 与严格校验不因任务模型声明失败；内部只读任务图接口只在实现侧测试中调用，不再把已退役 ~tspec task graph~ 当作验收命令。
 - 本变更不改 CyberVerse、Core 或 App；不实现自动迁移工具。

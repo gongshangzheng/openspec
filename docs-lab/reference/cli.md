@@ -1555,12 +1555,12 @@ With `--change`, the report contains a `change` object. When the Org task file d
       {
         "severity": "error",
         "code": "legacy_openspec_task_model",
-        "message": "legacy #+OPENSPEC_TASK_MODEL directive declares 'leaf-v1'",
+        "message": "legacy #+OPENSPEC_TASK_MODEL directive declares 'workflow-v1'",
         "target": "tasks",
         "path": "tspec/changes/my-change/tasks.org",
         "line": 2,
-        "declaredValue": "leaf-v1",
-        "fix": "Replace #+OPENSPEC_TASK_MODEL with #+TSPEC_TASK_MODEL: leaf-v1."
+        "declaredValue": "workflow-v1",
+        "fix": "Replace #+OPENSPEC_TASK_MODEL with #+TSPEC_TASK_MODEL: workflow-v1, and set or keep task_model: workflow-v1 in .openspec.yaml."
       }
     ]
   }
