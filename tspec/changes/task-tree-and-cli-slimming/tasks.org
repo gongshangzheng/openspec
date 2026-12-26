@@ -599,7 +599,7 @@ Independent verification by validate-entry16-verifier on HEAD 1c143080 (Merge co
 :RECORDER: validate-entry16-verifier
 :END:
 Accepted by validate-entry16-verifier after independent verification.
-* VERIFY 补齐只读精简契约的端到端测试
+* DONE 补齐只读精简契约的端到端测试
 :PROPERTIES:
 :ID: cdaf4ca4-c709-463e-a8db-388229bec953
 :HANDLE: e2e-read-slim-contract
@@ -625,3 +625,22 @@ Accepted by validate-entry16-verifier after independent verification.
 :RECORDED_AT: 2026-12-26T16:38:29.312Z
 :END:
 Based on main (ea9ff357): audited existing unmocked E2E coverage across test/cli-e2e/task-tree-and-cli-slimming.test.ts, test/cli-e2e/spec-show-and-diff.test.ts, test/cli-e2e/change-show.test.ts, and test/commands/fsm-and-spec-query.test.ts, and added consolidated unmocked E2E suite test/cli-e2e/read-slim-contract-e2e.test.ts verifying all eleven entry-17 scenarios (default top-level tree, depth 2 expansion, subtree focus, ambiguous short prefix rejection, retired ~task current~ and ~task graph~ rejection, missing selector / invalid ~--sections~ rejection, ~spec show~ default catalog, single-target ~change show~ upstream vs task blockers, ~fsm show~ default state list/counts, ~instructions~ one-line description / ~{key, description}~ / ~--content~, and native ~path.join~ / ~path.sep~ behavior for ~spec show~) against a single recursive SHA-256 workspace snapshot confirming zero writes. Zero mocks, zero legacy fallbacks, no src/ edits needed. Verified: pnpm run build exit 0, pnpm exec tsc --noEmit exit 0, vitest 5/5 files 41/41 tests passed (read-slim-contract-e2e 1/1, task-tree-and-cli-slimming 22/22, spec-show-and-diff 4/4, change-show 5/5, fsm-and-spec-query 9/9), and ~tspec change validate --all --strict --no-cache~ (32/32 passed). Set :DRIVER: orca.
+*** [PASS] 2026-12-26T16:39:52.349Z Independent verification PASS on d5a28fb8 (including e5b9fb38)
+:PROPERTIES:
+:ID: 952b55b5-8d9e-4d29-9977-ee1e9e02d623
+:SLUG: record-2
+:RESULT: pass
+:CRITERIA_SHA256: e784a67494e6144aa54c3c3e76c71863216cffd6c6627fe04c614f1d29c5c165
+:RECORDED_AT: 2026-12-26T16:39:52.349Z
+:END:
+Independent verification by read-slim-final-verifier on HEAD/main d5a28fb8 (merging e5b9fb38). Reviewed commit e5b9fb38 (test/cli-e2e/read-slim-contract-e2e.test.ts and tspec/changes/task-tree-and-cli-slimming/tasks.org) against Criterion entry-17 and all 11 scenarios of task-tree-and-cli-slimming. Verified: all 11 scenarios are explicitly asserted in read-slim-contract-e2e.test.ts (default top-level tree depth 1, depth 2 expansion, subtree focus, ambiguous short prefix rejection with candidate handles, retired task current/graph rejection as unknown_command, missing selector and invalid --sections rejection, spec show default directory output, single-target change show upstream vs task blockers without proposal body or Next hint, fsm show default state list and counts without transitions, instructions one-line description / {key, description} JSON / --content, and native path.join/path.sep lookup for spec show) with a recursive SHA-256 snapshot confirming zero workspace writes and zero mocks (vi.mock/vi.spyOn/vi.stub/vi.fn/jest/monkeypatch/patch). Checks: pnpm run build exit 0 (pre-existing instruction-budget notice on task.criterion.script), pnpm exec tsc --noEmit exit 0, pnpm exec vitest run 5/5 files 41/41 tests passed (read-slim-contract-e2e 1/1, task-tree-and-cli-slimming 22/22, spec-show-and-diff 4/4, change-show 5/5, fsm-and-spec-query 9/9), and node bin/tspec.js change validate --all --strict --no-cache 32/32 passed (0 failed). Non-blocking note: Windows path separator behavior was verified on macOS via node:path native-separator lookup rather than on a Windows host.
+*** [PASS] 2026-12-26T16:39:52.505Z Accepted by read-slim-final-verifier
+:PROPERTIES:
+:ID: 5688f228-efba-45c8-97e5-e4dc5f2d766c
+:SLUG: record-3
+:RESULT: pass
+:CRITERIA_SHA256: e784a67494e6144aa54c3c3e76c71863216cffd6c6627fe04c614f1d29c5c165
+:RECORDED_AT: 2026-12-26T16:39:52.505Z
+:RECORDER: read-slim-final-verifier
+:END:
+Accepted by read-slim-final-verifier after independent verification.
