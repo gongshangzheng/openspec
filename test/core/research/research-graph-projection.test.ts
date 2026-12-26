@@ -8,6 +8,7 @@ import {
   createDefaultWorktreeGraphState,
   navigateCrossGraph,
   openResearchGraph,
+  projectResearchGraphsPayload,
   RUNTIME_NODE_GRAPH_CONTRACT_VERSION,
   setGraphOpen,
   toggleFoldEdgeKind,
@@ -16,6 +17,17 @@ import {
   type RuntimeNodeGraphProjection,
   type WorktreeResearchBaseline,
 } from '../../../src/core/research/research-graph-projection.js';
+import {
+  applyResearchFold,
+  createDefaultResearchViewState,
+  navigateResearchCrossGraph,
+  resolveViewerTabs,
+  toggleResearchFoldEdgeKind,
+  toggleResearchFoldNode,
+  toggleResearchFoldSubgraph,
+  validateResearchGraphsPayload,
+} from '../../../packages/spec-viz/src/contract/research.js';
+import { validateSnapshot } from '../../../packages/spec-viz/src/contract/validate.js';
 
 const DOMAIN_ID = '1e0a6d51-6f31-4d78-942f-068cf9ad08f1';
 const QUESTION_ID = '74a84219-8c95-4660-a0b7-875ef557b4ba';
@@ -347,5 +359,156 @@ describe('authorized cross-graph navigation and anti-leakage folding', () => {
     // Underlying Research graph relations remain intact.
     expect(baseline.graph.relations).toHaveLength(1);
     expect(baseline.bodyLinks).toHaveLength(2);
+  });
+});
+
+describe('spec-viz snapshot projection wiring and ordinary-project isolation', () => {
+  it('omits Research payload completely when research.enabled is false', () => {
+    const baseline = buildAudioBaseline();
+    const reader = { readerId: 'research-agent', permissions: ['research.read', 'runtime.graph.read'] };
+    const openState = setGraphOpen(
+      setGraphOpen(
+        setGraphOpen(createDefaultWorktreeGraphState(baseline.worktreeRoot, baseline.baselineRef), 'question', true),
+        'knowledge',
+        true
+      ),
+      'execution',
+      true
+    );
+
+    const payload = projectResearchGraphsPayload({
+      enablement: { enabled: false, researchRoot: '/worktrees/wt-audio/tspec/research', rootPresent: true },
+      baseline,
+      viewState: openState,
+      reader,
+      runtimeSnapshot: buildRuntimeSnapshot(),
+    });
+    expect(payload).toBeUndefined();
+
+    const ordinarySnapshot = {
+      schemaVersion: 1,
+      change: { id: 'ordinary-change', title: 'Ordinary change' },
+      revision: 'rev-1',
+      nodes: [{ id: 'task-1', kind: 'task', title: 'Task 1' }],
+      edges: [],
+    };
+    const validated = validateSnapshot(ordinarySnapshot);
+    expect(validated.ok).toBe(true);
+    if (validated.ok) {
+      expect(validated.value.research).toBeUndefined();
+      expect(resolveViewerTabs(validated.value).map((tab) => tab.id)).toEqual([
+        'tasks',
+        'fsm',
+        'waves',
+        'lanes',
+      ]);
+    }
+  });
+
+  it('emits default-closed and on-demand authorized payloads validated by spec-viz contract', () => {
+    const baseline = buildAudioBaseline();
+    const reader = { readerId: 'research-agent', permissions: ['research.read'], adjudicator: 'owner' };
+    const enablement = { enabled: true, researchRoot: '/worktrees/wt-audio/tspec/research', rootPresent: true };
+
+    const defaultPayload = projectResearchGraphsPayload({
+      enablement,
+      baseline,
+      viewState: createDefaultWorktreeGraphState(baseline.worktreeRoot, baseline.baselineRef),
+      reader,
+    });
+    expect(defaultPayload).toBeDefined();
+    expect(defaultPayload?.graphs.question).toEqual({ status: 'closed', graph: 'question', reason: 'closed_by_default' });
+    expect(defaultPayload?.graphs.knowledge).toEqual({ status: 'closed', graph: 'knowledge', reason: 'closed_by_default' });
+    expect(defaultPayload?.graphs.execution).toEqual({ status: 'closed', graph: 'execution', reason: 'closed_by_default' });
+
+    const selectiveState = setGraphOpen(
+      setGraphOpen(createDefaultWorktreeGraphState(baseline.worktreeRoot, baseline.baselineRef), 'question', true),
+      'knowledge',
+      true
+    );
+    const activePayload = projectResearchGraphsPayload({
+      enablement,
+      baseline,
+      viewState: toggleFoldNode(selectiveState, CONC_ID),
+      reader,
+    });
+    expect(activePayload).toBeDefined();
+
+    const rawJson = JSON.stringify(activePayload);
+    expect(rawJson).not.toContain('"collapsed"');
+    expect(rawJson).not.toContain('"foldState"');
+    expect(rawJson).not.toContain('"openGraphs"');
+    expect(rawJson).not.toContain(RUNTIME_NODE_1);
+
+    const researchSnapshot = {
+      schemaVersion: 1,
+      change: { id: 'audio-research', title: 'Audio research' },
+      revision: 'gen-1',
+      nodes: [{ id: 'task-1', kind: 'task', title: 'Task 1' }],
+      edges: [],
+      research: activePayload,
+    };
+    const validated = validateSnapshot(researchSnapshot);
+    expect(validated.ok).toBe(true);
+    if (!validated.ok || !validated.value.research) return;
+
+    expect(resolveViewerTabs(validated.value).map((tab) => tab.id)).toEqual([
+      'tasks',
+      'fsm',
+      'waves',
+      'lanes',
+      'research',
+    ]);
+    expect(validated.value.research.graphs.execution.status).toBe('closed');
+
+    const knowledge = validated.value.research.graphs.knowledge;
+    expect(knowledge.status).toBe('open');
+    if (knowledge.status === 'open' && knowledge.graph === 'knowledge') {
+      expect(knowledge.unauthorizedCounts).toEqual({ exp_runtime: 1 });
+      let viewState = createDefaultResearchViewState();
+      viewState = toggleResearchFoldNode(viewState, CONC_ID);
+      viewState = toggleResearchFoldEdgeKind(viewState, 'FROM');
+      viewState = toggleResearchFoldSubgraph(viewState, 'synthetic-noisy-speech@2026-12');
+      const folded = applyResearchFold(knowledge.nodes, knowledge.edges, viewState.foldState);
+      expect(folded.edges).toEqual([]);
+      expect(folded.hiddenDisplayEdgeCount).toBe(1);
+      expect(folded.nodes.every((node) => node.collapsed)).toBe(true);
+      // Underlying snapshot payload stays unmodified.
+      expect(knowledge.edges).toHaveLength(1);
+      expect(baseline.graph.relations).toHaveLength(1);
+    }
+
+    const navHyp = navigateResearchCrossGraph(
+      validated.value.research,
+      createDefaultResearchViewState(),
+      QUESTION_ID,
+      'question_hyp'
+    );
+    expect(navHyp.status).toBe('navigated');
+    if (navHyp.status === 'navigated') {
+      expect(navHyp.targetGraph).toBe('knowledge');
+      expect(navHyp.focusIds).toEqual([HYP_A_ID, HYP_B_ID]);
+      expect(navHyp.nextViewState.openGraphs.knowledge).toBe(true);
+    }
+
+    const navExec = navigateResearchCrossGraph(
+      validated.value.research,
+      createDefaultResearchViewState(),
+      EXP_ID,
+      'exp_runtime'
+    );
+    expect(navExec).toEqual({
+      status: 'folded',
+      sourceId: EXP_ID,
+      kind: 'exp_runtime',
+      code: 'authorization_missing',
+      adjudicator: 'owner',
+    });
+
+    const invalidLeak = structuredClone(activePayload!);
+    if (invalidLeak.graphs.knowledge.status === 'open') {
+      (invalidLeak.graphs.knowledge.foldedUnauthorized[0] as unknown as Record<string, unknown>).targetCount = 3;
+    }
+    expect(validateResearchGraphsPayload(invalidLeak).ok).toBe(false);
   });
 });

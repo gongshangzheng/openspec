@@ -2,18 +2,9 @@ import { useEffect, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { GraphDataSource, GraphOverlay, GraphSnapshot, OverlayConnectionState } from '../index.js';
 import { createFetchDataSource } from '../host/index.js';
-import { mergeOverlay } from '../contract/index.js';
+import { mergeOverlay, resolveViewerTabs, type ViewerTabId } from '../contract/index.js';
 import { mountStaticHost } from '../static-host/index.js';
-import { FsmView, LanesView, TasksView, WavesView } from '../views/index.js';
-
-type ViewName = 'tasks' | 'fsm' | 'waves' | 'lanes';
-
-const views: readonly { readonly id: ViewName; readonly label: string }[] = [
-  { id: 'tasks', label: 'Tasks' },
-  { id: 'fsm', label: 'FSM' },
-  { id: 'waves', label: 'Waves' },
-  { id: 'lanes', label: 'Lanes' }
-];
+import { FsmView, LanesView, ResearchGraphsView, TasksView, WavesView } from '../views/index.js';
 
 async function resolveChangeId(): Promise<string | undefined> {
   const requested = new URLSearchParams(window.location.search).get('change');
@@ -29,7 +20,7 @@ function ViewerApp({ initialSnapshot, dataSource }: { initialSnapshot: GraphSnap
   const [snapshot, setSnapshot] = useState(initialSnapshot);
   const [overlay, setOverlay] = useState<GraphOverlay | undefined>(undefined);
   const [connection, setConnection] = useState<OverlayConnectionState>('idle');
-  const [view, setView] = useState<ViewName>('tasks');
+  const [view, setView] = useState<ViewerTabId>('tasks');
 
   useEffect(() => {
     const unsubscribe = dataSource.subscribeOverlay?.((event) => {
@@ -46,6 +37,9 @@ function ViewerApp({ initialSnapshot, dataSource }: { initialSnapshot: GraphSnap
     return result.ok ? result.value : snapshot;
   }, [snapshot, overlay]);
 
+  const views = useMemo(() => resolveViewerTabs(merged), [merged]);
+  const activeView: ViewerTabId = view === 'research' && merged.research === undefined ? 'tasks' : view;
+
   return (
     <div className="ltg-root ltg-viewer" data-ltg-theme="system">
       <header className="ltg-viewer__header">
@@ -56,7 +50,7 @@ function ViewerApp({ initialSnapshot, dataSource }: { initialSnapshot: GraphSnap
               key={entry.id}
               type="button"
               className="ltg-viewer__tab"
-              aria-pressed={view === entry.id}
+              aria-pressed={activeView === entry.id}
               onClick={() => setView(entry.id)}
             >
               {entry.label}
@@ -68,10 +62,13 @@ function ViewerApp({ initialSnapshot, dataSource }: { initialSnapshot: GraphSnap
         </span>
       </header>
       <main className="ltg-viewer__body">
-        {view === 'tasks' && <TasksView snapshot={merged} />}
-        {view === 'fsm' && <FsmView snapshot={merged} />}
-        {view === 'waves' && <WavesView snapshot={merged} />}
-        {view === 'lanes' && <LanesView snapshot={merged} />}
+        {activeView === 'tasks' && <TasksView snapshot={merged} />}
+        {activeView === 'fsm' && <FsmView snapshot={merged} />}
+        {activeView === 'waves' && <WavesView snapshot={merged} />}
+        {activeView === 'lanes' && <LanesView snapshot={merged} />}
+        {activeView === 'research' && merged.research !== undefined && (
+          <ResearchGraphsView research={merged.research} />
+        )}
       </main>
     </div>
   );
