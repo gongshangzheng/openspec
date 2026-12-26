@@ -35,9 +35,11 @@ interface FailureCase {
 function buildPassEvidenceLines(criteriaText: string, recordedAt = '2026-12-03T00:00:00.000Z'): string[] {
   const criteriaSha = computeCriteriaSha256(criteriaText);
   return [
-    '*** Evidencess',
+    '*** Evidences',
     `**** [PASS] ${recordedAt} Initial verified pass`,
     ':PROPERTIES:',
+    ':ID: 00000000-0000-4000-8000-000000000001',
+    ':SLUG: initial-verified-pass',
     ':RESULT: pass',
     `:CRITERIA_SHA256: ${criteriaSha}`,
     `:RECORDED_AT: ${recordedAt}`,
@@ -54,7 +56,7 @@ function buildScenarioTasks(options: {
   return [
     '#+TITLE: Two-File Commit Recovery Tasks',
     '#+STARTUP: num',
-    '#+OPENSPEC_TASK_MODEL: workflow-v1',
+    '#+TSPEC_TASK_MODEL: workflow-v1',
     '#+TODO: TODO DOING | DONE CANCELLED',
     '',
     '* TODO Parent Scope',
@@ -109,7 +111,7 @@ await applyOrgTaskMutation(sourcePath, mutation, {
       env: {
         ...process.env,
         NODE_NO_WARNINGS: '1',
-        OPENSPEC_CACHE_DIR: options.cacheDir,
+        TSPEC_CACHE_DIR: options.cacheDir,
         CRASH_MUTATION: JSON.stringify(options.mutation),
         CRASH_SOURCE_PATH: options.sourcePath,
         CRASH_CHANGE_DIR: options.changeDir,
@@ -134,12 +136,12 @@ await applyOrgTaskMutation(sourcePath, mutation, {
 describe('org-task two-file commit failure matrix and crash recovery', () => {
 
   it('starts every ready leaf in one commit and reports repair_needed without replay when the graph publish fails', async () => {
-    const changeDir = path.join(rootDir, 'openspec', 'changes', 'batch-recovery');
+    const changeDir = path.join(rootDir, 'tspec', 'changes', 'batch-recovery');
     await fs.mkdir(changeDir, { recursive: true });
     const sourcePath = path.join(changeDir, 'tasks.org');
     const content = [
       '#+TITLE: Batch Recovery',
-      '#+OPENSPEC_TASK_MODEL: workflow-v1',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* TODO Scope',
       ':PROPERTIES:',
@@ -211,19 +213,30 @@ describe('org-task two-file commit failure matrix and crash recovery', () => {
   beforeEach(async () => {
     rootDir = realpathSync.native(await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-commit-recovery-')));
     cacheDir = path.join(rootDir, '.os-cache');
-    previousCacheDir = process.env.OPENSPEC_CACHE_DIR;
-    process.env.OPENSPEC_CACHE_DIR = cacheDir;
-    changeDir = path.join(rootDir, 'openspec', 'changes', 'recovery-case');
+    previousCacheDir = process.env.TSPEC_CACHE_DIR;
+    process.env.TSPEC_CACHE_DIR = cacheDir;
+    changeDir = path.join(rootDir, 'tspec', 'changes', 'recovery-case');
     await fs.mkdir(changeDir, { recursive: true });
-    await fs.writeFile(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven-org\n', 'utf-8');
+    await fs.writeFile(
+      path.join(changeDir, '.tspec.yaml'),
+      [
+        'id: 00000000-0000-4000-8000-000000000101',
+        'slug: recovery-case',
+        'state: active',
+        'schema: spec-driven-org',
+        'created: 2026-12-03',
+        '',
+      ].join('\n'),
+      'utf-8'
+    );
     sourcePath = path.join(changeDir, 'tasks.org');
   });
 
   afterEach(async () => {
     if (previousCacheDir === undefined) {
-      delete process.env.OPENSPEC_CACHE_DIR;
+      delete process.env.TSPEC_CACHE_DIR;
     } else {
-      process.env.OPENSPEC_CACHE_DIR = previousCacheDir;
+      process.env.TSPEC_CACHE_DIR = previousCacheDir;
     }
     await fs.rm(rootDir, { recursive: true, force: true });
   });
@@ -350,7 +363,7 @@ describe('org-task two-file commit failure matrix and crash recovery', () => {
     },
   ];
 
-  const cleanEntries = ['.openspec.yaml', 'tasks.org'];
+  const cleanEntries = ['.tspec.yaml', 'tasks.org'];
 
   describe.each(failureCases)('commit failure matrix ($label)', (testCase) => {
     it('aborts cleanly on stageSource and publishSource while preserving tasks.org and OS cache without writing repo graph files', async () => {
@@ -728,7 +741,7 @@ describe('org-task two-file commit failure matrix and crash recovery', () => {
 
       // Change dir never gets task-graph.json or cache temp files; only dead lock remains until cleared.
       const postCrashEntries = await fs.readdir(changeDir);
-      expect(postCrashEntries.sort()).toEqual(['.openspec.yaml', '.tasks.org.lock', 'tasks.org']);
+      expect(postCrashEntries.sort()).toEqual(['.tasks.org.lock', '.tspec.yaml', 'tasks.org']);
       const postCrashCacheEntries = await fs.readdir(committedPaths.cacheDir);
       expect(
         postCrashCacheEntries.some((e) => new RegExp(`^\\.${committedSha}\\.json\\..+\\.tmp$`).test(e))
@@ -748,7 +761,7 @@ describe('org-task two-file commit failure matrix and crash recovery', () => {
       await fs.rm(path.join(changeDir, '.tasks.org.lock'));
       const nextRes = await runCLI(['task', 'next', '--change', 'recovery-case', '--json'], {
         cwd: rootDir,
-        env: { OPENSPEC_CACHE_DIR: cacheDir },
+        env: { TSPEC_CACHE_DIR: cacheDir },
       });
       expect(nextRes.exitCode, nextRes.stderr + nextRes.stdout).toBe(0);
 
@@ -769,7 +782,7 @@ describe('org-task two-file commit failure matrix and crash recovery', () => {
 
       const readyRes = await runCLI(['task', 'ready', '--change', 'recovery-case', '--json'], {
         cwd: rootDir,
-        env: { OPENSPEC_CACHE_DIR: cacheDir },
+        env: { TSPEC_CACHE_DIR: cacheDir },
       });
       expect(readyRes.exitCode).toBe(1);
       crashCase.assertCliReadyAndNext(

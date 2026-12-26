@@ -14,8 +14,8 @@ describe('archive precondition atomicity properties', () => {
 
   beforeEach(async () => {
     tempDir = realpathSync.native(await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-archive-prop-')));
-    await fs.mkdir(path.join(tempDir, 'openspec', 'changes', 'archive'), { recursive: true });
-    await fs.mkdir(path.join(tempDir, 'openspec', 'specs'), { recursive: true });
+    await fs.mkdir(path.join(tempDir, 'tspec', 'changes', 'archive'), { recursive: true });
+    await fs.mkdir(path.join(tempDir, 'tspec', 'specs'), { recursive: true });
     process.chdir(tempDir);
     console.log = () => {};
   });
@@ -32,8 +32,8 @@ describe('archive precondition atomicity properties', () => {
     const date = formatLocalDate();
     for (let example = 0; example < 20; example += 1) {
       const changeName = `change-${example}-${rng.string('abcdefghijklmnopqrstuvwxyz', 6)}`;
-      const changeDir = path.join(tempDir, 'openspec', 'changes', changeName);
-      const archivePath = path.join(tempDir, 'openspec', 'changes', 'archive', `${date}-${changeName}`);
+      const changeDir = path.join(tempDir, 'tspec', 'changes', changeName);
+      const archivePath = path.join(tempDir, 'tspec', 'changes', 'archive', `${date}-${changeName}`);
       await fs.mkdir(changeDir, { recursive: true });
       await fs.mkdir(archivePath, { recursive: true });
       await fs.writeFile(path.join(changeDir, 'tasks.md'), `- [x] done ${rng.string('abc123', 8)}\n`);

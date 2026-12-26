@@ -11,7 +11,7 @@ import { createRng, type SeededRng } from '../../helpers/property.js';
 function generateTasks(rng: SeededRng): string {
   const ids: string[] = [];
   const lines = [
-    '#+OPENSPEC_TASK_MODEL: workflow-v1',
+    '#+TSPEC_TASK_MODEL: workflow-v1',
     '#+TODO: TODO DOING | DONE CANCELLED',
   ];
   const groups = rng.int(2, 5);
@@ -146,7 +146,7 @@ describe('task graph layout and timeline invariants', () => {
 
   it('terminates deterministically on dependency cycles and reports cycle nodes', () => {
     const cycleContent = (order: string[]) => [
-      '#+OPENSPEC_TASK_MODEL: workflow-v1',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
       ...order.flatMap((id, index) => [
         '* TODO Task',
         ':PROPERTIES:',
@@ -171,7 +171,7 @@ describe('task graph layout and timeline invariants', () => {
     for (let example = 0; example < 40; example += 1) {
       const count = rng.int(2, 8);
       const ids = Array.from({ length: count }, (_, index) => `c${index}`);
-      const lines = ['#+OPENSPEC_TASK_MODEL: workflow-v1'];
+      const lines = ['#+TSPEC_TASK_MODEL: workflow-v1'];
       for (const [index, id] of ids.entries()) {
         const deps = Array.from({ length: rng.int(0, 3) }, () => rng.pick(ids)).filter((dep) => dep !== id);
         lines.push('* TODO Cyclic', ':PROPERTIES:', `:ID: ${id}`);

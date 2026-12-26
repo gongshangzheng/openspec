@@ -21,11 +21,11 @@ describe('format-aware specs-apply', () => {
   beforeEach(async () => {
     tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-specs-apply-format-'));
     projectRoot = path.join(tempDir, 'repo');
-    changeDir = path.join(projectRoot, 'openspec', 'changes', 'demo-change');
-    mainSpecsDir = path.join(projectRoot, 'openspec', 'specs');
+    changeDir = path.join(projectRoot, 'tspec', 'changes', 'demo-change');
+    mainSpecsDir = path.join(projectRoot, 'tspec', 'specs');
     await fs.mkdir(path.join(changeDir, 'specs', 'widgets'), { recursive: true });
     await fs.mkdir(mainSpecsDir, { recursive: true });
-    await fs.writeFile(path.join(projectRoot, 'openspec', 'config.yaml'), 'schema: spec-driven\n');
+    await fs.writeFile(path.join(projectRoot, 'tspec', 'config.yaml'), 'schema: spec-driven\n');
   });
 
   afterEach(async () => {
@@ -33,7 +33,7 @@ describe('format-aware specs-apply', () => {
   });
 
   it('dispatches markdown by default and org when format is explicit, preserving CRLF', async () => {
-    await fs.writeFile(path.join(projectRoot, 'openspec', 'config.yaml'), 'schema: spec-driven-org\n');
+    await fs.writeFile(path.join(projectRoot, 'tspec', 'config.yaml'), 'schema: spec-driven-org\n');
     await fs.writeFile(
       path.join(changeDir, '.openspec.yaml'),
       'schema: spec-driven-org\ncreated: 2026-11-27\n'
@@ -125,7 +125,7 @@ describe('format-aware specs-apply', () => {
     );
 
     // Markdown change vs Org project config
-    await fs.writeFile(path.join(projectRoot, 'openspec', 'config.yaml'), 'schema: spec-driven-org\n');
+    await fs.writeFile(path.join(projectRoot, 'tspec', 'config.yaml'), 'schema: spec-driven-org\n');
     await fs.writeFile(
       path.join(changeDir, '.openspec.yaml'),
       'schema: spec-driven\ncreated: 2026-11-27\n'
