@@ -61,6 +61,7 @@ interface NewChangeOutput {
     metadataPath: string;
     schema: string;
   };
+  next: string;
   context?: string;
   root: RootOutput;
 }
@@ -166,7 +167,7 @@ function printCreatedChangeHuman(
       : payload.change.path;
   console.log(`Created change '${payload.change.id}' at ${location}/`);
   console.log(`Schema: ${payload.change.schema}`);
-  console.log(`Next: ${withStoreFlag(root, `tspec status --change ${payload.change.id}`)}`);
+  console.log(`Next: ${payload.next}`);
 }
 
 /**
@@ -324,6 +325,7 @@ export async function newChangeCommand(name: string | undefined, options: NewCha
         metadataPath: path.join(result.changeDir, '.tspec.yaml'),
         schema: result.schema,
       },
+      next: withStoreFlag(root, `tspec change validate ${name} --strict`),
       ...(context ? { context } : {}),
       root: toRootOutput(root),
     };

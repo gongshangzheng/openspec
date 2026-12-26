@@ -5,6 +5,7 @@ import os from 'os';
 import { runCLI } from '../helpers/run-cli.js';
 import { FileSystemUtils } from '../../src/utils/file-system.js';
 import { parseOrgTasksDocument } from '../../src/core/parsers/org-tasks.js';
+import { readChangeLifecycleMetadata } from '../../src/core/change-metadata/lifecycle.js';
 
 describe('artifact-workflow CLI commands', () => {
   let tempDir: string;
@@ -1344,6 +1345,194 @@ artifacts:
         "Template file 'proposal.md' not found for artifact 'proposal'"
       );
       expect(await fs.readdir(changesDir)).toEqual(before);
+    });
+
+    it('writes lifecycle metadata, prints validate --strict next hint, and fails validation with path and line', async () => {
+      const before = await fs.readdir(changesDir);
+      const clarify = await runCLI(['change', 'new', 'lifecycle-demo'], { cwd: tempDir });
+      expect(clarify.exitCode, getOutput(clarify)).toBe(0);
+      expect(await fs.readdir(changesDir)).toEqual(before);
+
+      const created = await runCLI(
+        [
+          'change', 'new', 'lifecycle-demo', '--clarified',
+          '--schema', 'spec-driven-org', '--artifacts', 'proposal,specs,design,tasks',
+        ],
+        { cwd: tempDir }
+      );
+      expect(created.exitCode, getOutput(created)).toBe(0);
+      const output = getOutput(created);
+      expect(output).toContain('Next: tspec change validate lifecycle-demo --strict');
+      expect(output).not.toContain('tspec status --change');
+
+      const changeDir = path.join(changesDir, 'lifecycle-demo');
+      const status = readChangeLifecycleMetadata(changeDir);
+      expect(status.kind).toBe('valid');
+      if (status.kind !== 'valid') throw new Error('expected valid lifecycle metadata');
+      expect(status.metadata.slug).toBe('lifecycle-demo');
+      expect(status.metadata.state).toBe('planning');
+      expect(status.metadata.schema).toBe('spec-driven-org');
+      expect(status.metadata.created).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+      expect(status.metadata.id).toMatch(
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+      );
+
+      const tasksContent = await fs.readFile(path.join(changeDir, 'tasks.org'), 'utf-8');
+      expect(tasksContent).toContain('tspec/changes/<change>/tasks.org');
+      expect(tasksContent).toContain('tspec task next --start');
+      expect(tasksContent).not.toContain('openspec/');
+      expect(tasksContent).not.toContain('openspec task next --start');
+
+      const jsonCreated = await runCLI(
+        ['change', 'new', 'lifecycle-json-demo', '--clarified', '--schema', 'spec-driven-org', '--json'],
+        { cwd: tempDir }
+      );
+      expect(jsonCreated.exitCode, getOutput(jsonCreated)).toBe(0);
+      const jsonPayload = JSON.parse(jsonCreated.stdout) as {
+        change: { id: string; schema: string; metadataPath: string };
+        next: string;
+      };
+      expect(jsonPayload.next).toBe('tspec change validate lifecycle-json-demo --strict');
+      const jsonStatus = readChangeLifecycleMetadata(path.join(changesDir, 'lifecycle-json-demo'));
+      expect(jsonStatus.kind).toBe('valid');
+      if (jsonStatus.kind !== 'valid') throw new Error('expected valid lifecycle metadata');
+      expect(jsonStatus.metadata.slug).toBe('lifecycle-json-demo');
+      expect(jsonStatus.metadata.state).toBe('planning');
+      expect(jsonStatus.metadata.id).not.toBe(status.metadata.id);
+      expect(await fs.readdir(changesDir)).not.toContain('.create.lock');
+
+      const validCheck = await runCLI(
+        ['change', 'validate', 'lifecycle-demo', '--strict', '--json'],
+        { cwd: tempDir }
+      );
+      expect(validCheck.exitCode, getOutput(validCheck)).toBe(0);
+
+      const brokenSpecPath = path.join(changeDir, 'specs', 'lifecycle-demo', 'spec.org');
+      await fs.writeFile(
+        brokenSpecPath,
+        [
+          '#+TITLE: Broken Spec',
+          '',
+          '* ADDED Requirements',
+          '** Requirement: Missing scenario',
+          'System SHALL fail validation.',
+          '',
+        ].join('\n'),
+        'utf-8'
+      );
+      const invalidCheck = await runCLI(
+        ['change', 'validate', 'lifecycle-demo', '--strict', '--json'],
+        { cwd: tempDir }
+      );
+      expect(invalidCheck.exitCode).not.toBe(0);
+      const invalidPayload = JSON.parse(invalidCheck.stdout) as {
+        items: Array<{
+          valid: boolean;
+          issues: Array<{ path: string; line?: number; message: string }>;
+        }>;
+      };
+      expect(invalidPayload.items[0].valid).toBe(false);
+      expect(invalidPayload.items[0].issues.length).toBeGreaterThan(0);
+      expect(invalidPayload.items[0].issues[0].path).toBe('lifecycle-demo/spec.org');
+      expect(invalidPayload.items[0].issues[0].line).toBeGreaterThan(0);
+
+      const afterStatus = readChangeLifecycleMetadata(changeDir);
+      expect(afterStatus.kind).toBe('valid');
+      if (afterStatus.kind === 'valid') {
+        expect(afterStatus.metadata.id).toBe(status.metadata.id);
+        expect(afterStatus.metadata.state).toBe('planning');
+      }
+    });
+
+    it('rejects duplicate names, occupied slugs, path separators, and unknown schemas without side effects', async () => {
+      const existingDir = path.join(changesDir, 'existing-meta-only');
+      const existingMetaPath = path.join(existingDir, '.tspec.yaml');
+      const existingMeta = [
+        'schema: spec-driven-org',
+        'id: 11111111-1111-4111-8111-111111111111',
+        'slug: existing-meta-only',
+        'state: planning',
+        'created: 2026-12-26',
+        '',
+      ].join('\n');
+      await fs.mkdir(existingDir, { recursive: true });
+      await fs.writeFile(existingMetaPath, existingMeta, 'utf-8');
+
+      const otherLiveDir = path.join(changesDir, 'other-active-dir');
+      const otherLiveMetaPath = path.join(otherLiveDir, '.tspec.yaml');
+      const otherLiveMeta = [
+        'schema: spec-driven-org',
+        'id: 22222222-2222-4222-8222-222222222222',
+        'slug: taken-live-slug',
+        'state: active',
+        'created: 2026-12-26',
+        '',
+      ].join('\n');
+      await fs.mkdir(otherLiveDir, { recursive: true });
+      await fs.writeFile(otherLiveMetaPath, otherLiveMeta, 'utf-8');
+
+      const archivedDir = path.join(changesDir, 'archive', '2026-12-26-taken-archived-slug');
+      const archivedMetaPath = path.join(archivedDir, '.tspec.yaml');
+      const archivedMeta = [
+        'schema: spec-driven-org',
+        'id: 33333333-3333-4333-8333-333333333333',
+        'slug: taken-archived-slug',
+        'state: completed',
+        'created: 2026-12-26',
+        '',
+      ].join('\n');
+      await fs.mkdir(archivedDir, { recursive: true });
+      await fs.writeFile(archivedMetaPath, archivedMeta, 'utf-8');
+
+      const before = (await fs.readdir(changesDir)).sort();
+
+      const dupResult = await runCLI(
+        ['change', 'new', 'existing-meta-only', '--clarified', '--json'],
+        { cwd: tempDir }
+      );
+      expect(dupResult.exitCode).toBe(1);
+      expect(JSON.parse(dupResult.stdout).status[0].message).toContain('already exists');
+
+      const liveSlugResult = await runCLI(
+        ['change', 'new', 'taken-live-slug', '--clarified', '--json'],
+        { cwd: tempDir }
+      );
+      expect(liveSlugResult.exitCode).toBe(1);
+      expect(JSON.parse(liveSlugResult.stdout).status[0].message).toContain(
+        "Change slug 'taken-live-slug' is already in use"
+      );
+
+      const archivedSlugResult = await runCLI(
+        ['change', 'new', 'taken-archived-slug', '--clarified', '--json'],
+        { cwd: tempDir }
+      );
+      expect(archivedSlugResult.exitCode).toBe(1);
+      expect(JSON.parse(archivedSlugResult.stdout).status[0].message).toContain(
+        "Change slug 'taken-archived-slug' is already in use"
+      );
+
+      for (const badName of ['a/b', 'a\\b', '../escape']) {
+        const badResult = await runCLI(
+          ['change', 'new', badName, '--clarified', '--json'],
+          { cwd: tempDir }
+        );
+        expect(badResult.exitCode, badName).toBe(1);
+        expect(JSON.parse(badResult.stdout).change).toBeNull();
+      }
+
+      const unknownSchemaResult = await runCLI(
+        ['change', 'new', 'bad-schema-change', '--clarified', '--schema', 'does-not-exist', '--json'],
+        { cwd: tempDir }
+      );
+      expect(unknownSchemaResult.exitCode).toBe(1);
+      expect(JSON.parse(unknownSchemaResult.stdout).status[0].message).toContain(
+        "Schema 'does-not-exist' not found"
+      );
+
+      expect((await fs.readdir(changesDir)).sort()).toEqual(before);
+      expect(await fs.readFile(existingMetaPath, 'utf-8')).toBe(existingMeta);
+      expect(await fs.readFile(otherLiveMetaPath, 'utf-8')).toBe(otherLiveMeta);
+      expect(await fs.readFile(archivedMetaPath, 'utf-8')).toBe(archivedMeta);
     });
 
     it('marks changes as skip_specs when their schema cannot generate specs', async () => {
