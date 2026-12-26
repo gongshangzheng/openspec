@@ -224,7 +224,7 @@ Independent verification by verify-docs-verifier on HEAD e7fc7928 (merge of 51d0
 :RECORDER: verify-docs-verifier
 :END:
 Accepted by verify-docs-verifier after independent verification.
-** VERIFY CLI 增加 submit/accept/reject 并删除 task done
+** DONE CLI 增加 submit/accept/reject 并删除 task done
 :PROPERTIES:
 :ID: 3ac45327-ecd2-46b3-a53a-cbb399652e52
 :HANDLE: cli-submit-accept-reject
@@ -251,6 +251,25 @@ Accepted by verify-docs-verifier after independent verification.
 :RECORDED_AT: 2026-12-26T16:52:48.374Z
 :END:
 Based on main (aee65632): audited src/commands/task.ts, src/cli/commands/task.ts, and src/cli/command-definitions/registry.ts (note: legacy src/core/completions/command-registry.ts and test/core/completions/command-registry.test.ts were removed in 9936726b). Per Option A decision (22dfee11/6404045a), kept standalone CLI ~tspec task accept~ and ~tspec task reject~ with --recorder working without adding a no-op --criterion flag on reject until torcho-core freezes authenticated session credentials (--criterion remains available on ~tspec task show~ and ~tspec task criterion edit~). Confirmed zero leftover task done or --attempt registrations in src/, ~tspec task submit~ success emits INDEPENDENT_ACCEPTANCE_REMINDER in both JSON and text, and early ~tspec task accept~ (task_not_verify) emits INDEPENDENT_ACCEPTANCE_REMINDER in both JSON and text. Added unmocked tests in test/cli/command-definitions.test.ts (task done retired, --attempt absent everywhere, submit/accept/reject and --reason/--recorder/--criterion registered, ~tspec task done --help --json~ returns unknown_command) and test/commands/org-task-acceptance.test.ts (JSON reminder on early accept, early reject task_not_verify without byte changes, --attempt rejected as unknown_option on accept/reject). Verified: pnpm run build exit 0, pnpm exec tsc --noEmit exit 0, focused eslint on src/commands/task.ts, src/cli/commands/task.ts, and src/cli/command-definitions/registry.ts exit 0, vitest 3/3 files 26/26 tests passed (command-definitions 10/10, org-task-verify-state 8/8, org-task-acceptance 8/8), and ~tspec change validate --all --strict --no-cache~ (32/32 passed). Set :DRIVER: orca.
+**** [PASS] 2026-12-26T16:53:54.264Z Independent verifier (verify-cli-verifier) pass on 50c6692e (c585b4bd)
+:PROPERTIES:
+:ID: d11db6c5-0d31-46ca-b4a1-125f646ce649
+:SLUG: record-2
+:RESULT: pass
+:CRITERIA_SHA256: 79f99e314e9ae56e8b92b7056c053c724bf32171b65c08c1410348d181294462
+:RECORDED_AT: 2026-12-26T16:53:54.264Z
+:END:
+Independent verification by verify-cli-verifier on HEAD 50c6692e (merge of c585b4bd). Reviewed c585b4bd (test/cli/command-definitions.test.ts, test/commands/org-task-acceptance.test.ts, tspec/changes/task-verify-state/tasks.org) plus src/commands/task.ts, src/cli/commands/task.ts, and src/cli/command-definitions/registry.ts against Criterion entry-7 of 3ac45327 and Option A (standalone CLI accept/reject --recorder retained until torcho-core auth integration). Confirmed zero mocks across all 3 test files, zero task done or --attempt CLI registrations in src/ (only the forbidden-override denylist at src/core/org-task-criterion-handoff.ts:66 references --attempt and router.ts:43 is prose), INDEPENDENT_ACCEPTANCE_REMINDER emitted on ~tspec task submit~ success (src/commands/task.ts:782) and early ~tspec task accept~ rejection (src/commands/task.ts:2350), and --attempt rejected as unknown_option without modifying tasks.org. Verified: pnpm run build exit 0, pnpm exec tsc --noEmit exit 0, vitest 3/3 files 26/26 tests passed (command-definitions 10/10, org-task-verify-state 8/8, org-task-acceptance 8/8), and ~tspec change validate --all --strict --no-cache~ (32 passed, 0 failed).
+**** [PASS] 2026-12-26T16:53:54.425Z Accepted by verify-cli-verifier
+:PROPERTIES:
+:ID: ae55d782-3874-47a7-b5f9-ae0d1df93489
+:SLUG: record-3
+:RESULT: pass
+:CRITERIA_SHA256: 79f99e314e9ae56e8b92b7056c053c724bf32171b65c08c1410348d181294462
+:RECORDED_AT: 2026-12-26T16:53:54.425Z
+:RECORDER: verify-cli-verifier
+:END:
+Accepted by verify-cli-verifier after independent verification.
 ** TODO 补全单测与 CLI 端到端测试
 :PROPERTIES:
 :ID: a2ec22ad-79c3-46df-973a-c5baf2c10eb9
