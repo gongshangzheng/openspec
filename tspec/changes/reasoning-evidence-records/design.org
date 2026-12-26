@@ -140,7 +140,7 @@ Research 自身继续检查结构化来源、UUID 引用、支持路径、状态
 | ~src/core/org-task-evidence.ts~、~src/core/org-task-editor.ts~ | 上游 Criterion/Evidence 身份与结算；Research 只提供正文链接投影和自身校验；不自动把任务状态映射为实体状态 |
 | 新增推理记录核心模块与 ~src/commands/~ 入口 | 读写追加、稳定实体 UUID 与独立事件 UUID/revision、状态转换、合并校验、派生失效闭包查询与原子发布；具体命令名与输出形状在主人确认后设计 |
 | ~src/core/templates/skill-templates.ts~ 与技能生成链 | Skill 真源为 ~getTspecSkillTemplate~（~src/core/templates/skill-templates.ts:14-68~），经 ~pnpm build~ 与 ~pnpm generate:skills~ 生成 ~skills/tspec/SKILL.md~（~scripts/generate-skillssh.mjs:3-45~、~test/core/templates/skillssh-parity.test.ts:20-37~ 强制 parity）；安装副本由 ~tspec init~ 或 ~tspec update~ 刷新（~src/core/init.ts:1159~、~src/core/update.ts:223-232~）。不得直接把生成产物当作真源修改 |
-| ~src/core/archive.ts:256-330~、~src/core/specs-apply.ts~ | 归档在独占锁内读取最新基线，验证全图结构、Research 自身闭包与规格/FSM，随后通过暂存与单次原子清单替换发布推理增量；开放的非验收假设允许并入 |
+| ~src/core/archive.ts:256-330~、~src/core/specs-apply.ts~ | 归档前读取最新基线，验证全图结构、Research 自身闭包与规格/FSM，直接写入写域内目录；并发协调与回滚依赖写域边界与 Git，不启用清单、日志或发布锁 |
 | ~src/core/templates/workflows/propose.ts~、~apply-change.ts~、~verify-change.ts~、~continue-change.ts~ | 规划阶段提取需求、信息来源与授权缺口；执行阶段读取已批准 Spec 场景与有效 delta，Proposal 作为背景；验证读取研究闭包和只读链接投影状态 |
 | ~src/core/change-status-policy.ts:130-152~、~src/core/artifact-graph/instruction-loader.ts~、~src/commands/workflow/status.ts:314-331~、~src/commands/workflow/instructions.ts~ | ~next~ 在存在未决决策、授权缺口或待复验结论时优先指向裁决、暂停或重验入口 |
 | ~src/core/change-decisions.ts~、~src/commands/decide.ts~ | 复用 ~decisions.yaml~ 的 ~pending~ 与 ~history~ 记录人工决定、裁决者与原因；关联提案扩展授权字段 |
@@ -156,20 +156,14 @@ Research 自身继续检查结构化来源、UUID 引用、支持路径、状态
 
 实际生效的模板由 ~tspec templates~ 解析到包内置的 ~schemas/spec-driven-org/templates/~（本仓与安装副本一致）；Proposal 模板只有 ~Why~、~What Changes~、~Non-Goals~、~Capabilities~、~Impact~、~Open Questions~，Design 模板只有 ~Context~、~Architecture & Module Breakdown~、~Technical Trade-offs~、~Risks & Boundaries~。现有 instructions 与 Skill 只要求提案解释原因与范围、Spec 保留需求和场景，~next~ 目前只从待决决策、待写 artifact 与 apply 三个阶段中选一步。与人类审阅需求的差距、逐条行号和小调整方案记录在 ~tspec/changes/human-decision-authorization-contract/design.org~，本变更只复用其中的版本确认与授权边界，不重复定义问卷或决策字段。
 
-** 并发归档与统一发布协议（草案）
+** 并发归档与写域边界（已移除 publication 机制）
 
-为避免全局规格、FSM、推理记录与 Change 归档出现混合状态，本草案把原子发布范围扩展到现有全局目录与读者：
+Owner 已决定彻底移除 ~publication~ / ~current.yaml~ 统一清单、提交日志与独占发布锁机制（不保留双模式回退或桩实现）：
 
-- 统一清单：项目规划根的发布清单（候选路径 ~tspec/publication/current.yaml~）指向一个已提交代际目录；该代际同时包含一致的 ~tspec/specs/~、~tspec/fsms/~ 与 ~tspec/research/~ 快照。现有读取入口（~spec list/show/search~、~fsm list/show~、validator、Research 查询与 archive 前置检查）SHALL 经活动清单解析逻辑路径，不直接读取可变的最终目录；在读者迁移完成前不启用该协议，不保留直接读取与清单读取并行的回退。
-- 锁与写域：项目级独占发布锁（候选 ~tspec/publication/.lock~）覆盖所有自动写入 ~tspec/specs/~、~tspec/fsms/~、~tspec/research/~ 的命令（archive、sync 与后续记录写入）以及 Change 归档准备。锁文件记录持有者 token、主机、PID 与获取时间；持锁命令在锁内重新读取活动清单、最新基线与待归档 Change 目录哈希（proposal/specs/tasks 等）。绕过锁的手工编辑或外部脚本不在锁保护内，但基线哈希不一致会在提交前中止并报告，不做静默合并。
-- 提交顺序：
-  1. 取得锁后读取最新基线并记录哈希，在锁内重跑全图结构、Research 自身闭包、规格/FSM 校验与上游 Criterion/Evidence 契约要求的归档前置检查。
-  2. 把新代际的规格、FSM、推理记录与逻辑路径映射写入唯一暂存目录，写提交日志（期望清单哈希、全部暂存文件哈希、待归档 Change 源/目标与变更名），并持久化文件与日志。
-  3. 以一次临时文件写入加原子 rename 替换活动清单作为唯一提交点；所有读者同时看到同一代际的 specs、fsms 与 research。替换前失败时旧清单保持有效，暂存对读者不可见并可安全清理；替换后失败时新清单已完整可见，不回滚已写内容。
-  4. Change 目录移动与归档收尾在清单提交后按提交日志执行；任务状态已在归档前写入 Change 内 tasks.org 并纳入基线哈希校验，清单提交后不再写任务状态。移动失败时保留日志并标记该 Change 待完成归档，重试只按日志幂等完成移动与收尾，不重新发布也不回滚新代际。
-- 崩溃恢复与 stale lock：崩溃遗留的锁与日志由恢复流程处理；先验证持有者主机/PID 与锁 token，只有确认持有进程已终止或操作者显式确认后才回收 stale lock。日志显示清单未替换时清理暂存并保留旧清单；清单已替换时完成归档目录移动与收尾。持有者状态不可判定或日志不完整时 fail closed 并输出修复指引，不自动抢锁、不删除清单外文件。
-- 边界：手工直接编辑或绕过锁的写入不属于原子保证范围；提交前以基线哈希检测阻止覆盖，提交后的直接编辑由后续校验发现清单哈希不一致并要求修复或重走发布。Change 内未归档的局部规划文件不进入全局代际，只有归档快照参与清单与移动日志。
-- 与 ~human-decision-authorization-contract~ 兼容：其归档前需求与授权确认检查属于归档准备，必须与全图/规格/FSM 检查同在发布锁内、清单替换前完成；未通过时中止且不替换清单，不在清单提交后追加审批状态，因此不产生两套设计的混合发布状态。
+- 并发隔离与回滚直接依赖写域边界与 Git：每个写入者只修改其授权写域内的目录，变更历史、冲突检测与失败回滚由 Git 负责。
+- 读取入口直接读取项目规划根的 ~tspec/specs/~、~tspec/fsms/~ 与 ~tspec/research/~，不经过活动清单或代际目录解析。
+- 合并视图、声明发布/复用 CONC 依赖闭包与反证派生失效校验仍作为纯图校验保留在 ~src/core/research/reasoning-records.ts~；归档与复用前直接对该合并图执行结构与闭包校验，发现冲突、循环、待复验或反证依赖时中止并报错。
+- 与 ~human-decision-authorization-contract~ 兼容：其归档前需求与授权确认检查仍在归档写入前完成，未通过时直接中止。
 
 ** 内部模块、可配置策略与可插拔 FSM 复杂度评估
 
@@ -195,4 +189,4 @@ Research 自身继续检查结构化来源、UUID 引用、支持路径、状态
 - 事实、证据与推理记录不能授权执行；执行授权由 ~torcho-core~ 在真实主体、租约和运行验收上最终检查。未定义情形必须有裁决者并选择拒绝或暂停，不能默认放行。
 - 不内置个人问卷或偏好收集；人类审阅只记录与范围、权限、验收和裁决相关的决定。
 - 归档后结论被后续反证推翻时，历史记录保持只读并保留，复用查询返回失效或待重验；新的 Change 需要创建新的 ~HYP~ 与 ~EXP~ 或新证据，不能改写旧归档。
-- 状态区分：最新修订确认 Criterion/Evidence 正文链接不进入机器门禁、Research 只对声明发布或复用的 CONC/Answer 要求结构化闭包、其他假设可开放并入全局、跨 Change 复用、不可变 ~OBS~ 类与多实例及观测属性、需求澄清先于 Change 且一需求多 Change、Design 通用“方案”、事实不授权与 ~MyConf~ 边界、猜想先调研且调研结果落到已有推理实体、全部 Research 记录位于规划根 ~tspec/research/<domain>/~、~DEF~/~AXIOM~ 可省略来源字段与旧 testing HYP 不补调研；统一发布协议、Domain 内文件粒度与模块/配置边界属于待审阅设计，不冒充冻结契约。日常最小模式是否要求结构化 ~OBS~、实验模式启用点与必需实体、插件化 FSM 等未决项保留在 Open Questions，本设计不擅自强制 ~OBS~ 或插件机制。
+- 状态区分：最新修订确认 Criterion/Evidence 正文链接不进入机器门禁、Research 只对声明发布或复用的 CONC/Answer 要求结构化闭包、其他假设可开放并入全局、跨 Change 复用、不可变 ~OBS~ 类与多实例及观测属性、需求澄清先于 Change 且一需求多 Change、Design 通用“方案”、事实不授权与 ~MyConf~ 边界、猜想先调研且调研结果落到已有推理实体、全部 Research 记录位于规划根 ~tspec/research/<domain>/~、~DEF~/~AXIOM~ 可省略来源字段与旧 testing HYP 不补调研；~publication~ / ~current.yaml~ 清单、日志与发布锁机制已移除，改由写域边界与 Git 承担。Domain 内文件粒度与模块/配置边界属于待审阅设计，不冒充冻结契约。日常最小模式是否要求结构化 ~OBS~、实验模式启用点与必需实体、插件化 FSM 等未决项保留在 Open Questions，本设计不擅自强制 ~OBS~ 或插件机制。

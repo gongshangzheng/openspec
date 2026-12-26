@@ -4,18 +4,16 @@ import {
   type ResearchRecord,
 } from './org-entity-model.js';
 import {
+  declaredResearchClosureRoots,
+  evaluateResearchClosure,
   validateReasoningGraph,
   type ReasoningDiagnostic,
   type ReasoningDiagnosticCode,
   type ReasoningEvent,
   type ReasoningGraphResult,
   type ReasoningRelationKind,
-} from './reasoning-records.js';
-import {
-  declaredResearchClosureRoots,
-  evaluateResearchClosure,
   type ResearchClosureReasonCode,
-} from './research-publication.js';
+} from './reasoning-records.js';
 
 export type ReasoningDerivedStatusKind =
   | 'valid'

@@ -158,6 +158,8 @@ Independent verification by pub-verifier at ac37864b (includes f1a701cc). Review
 :RECORDER: pub-verifier
 :END:
 Accepted by pub-verifier after independent verification.
+** Removal Note
+After owner decision following commit ~1cce1067~, ~src/core/research/research-publication.ts~ and ~test/core/research/research-publication.test.ts~ (the ~publication~ / ~current.yaml~ manifest, journal, and lock mechanism) were completely removed in favor of write-domain limits and Git, with no dual-mode fallback. Non-publication helpers (~buildMergedResearchView~, ~declaredResearchClosureRoots~, ~evaluateResearchClosure~, and ~ResearchClosureReasonCode~) were moved into ~src/core/research/reasoning-records.ts~. Historical evidence entries above are retained for audit.
 * DONE 推理记录只读查询与诊断输出
 :PROPERTIES:
 :ID: 2d4440ab-b3cc-4f70-a1e9-767a34a502d1

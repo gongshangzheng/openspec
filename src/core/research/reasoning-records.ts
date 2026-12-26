@@ -1705,3 +1705,268 @@ export function validateReasoningGraph(
     derivedStatuses,
   };
 }
+
+const SETTLED_HYPOTHESIS_STATES: ReadonlySet<string> = new Set([
+  'confirmed',
+  'refuted',
+  'inconclusive',
+]);
+
+export interface MergedResearchViewInput {
+  readonly global_documents: readonly ResearchOrgDocument[];
+  readonly local_documents: readonly ResearchOrgDocument[];
+  readonly events?: readonly ReasoningEvent[];
+}
+
+export interface MergedResearchConflict {
+  readonly entity_uuid: string;
+  readonly global_path: string;
+  readonly local_path: string;
+}
+
+export interface RefutationImpact {
+  readonly entity_uuid: string;
+  readonly status: 'needs_reverification';
+  readonly via: readonly string[];
+}
+
+export interface MergedResearchView {
+  readonly graph: ReasoningGraphResult;
+  readonly conflicts: readonly MergedResearchConflict[];
+  readonly refutation_impact: ReadonlyMap<string, RefutationImpact>;
+  readonly valid: boolean;
+}
+
+function entityIdsByDocument(
+  documents: readonly ResearchOrgDocument[]
+): Map<string, string> {
+  const ids = new Map<string, string>();
+  for (const document of documents) {
+    for (const record of document.records) {
+      if (!UUID_REGEX.test(record.uuid)) continue;
+      const id = normalizeUuid(record.uuid);
+      if (!ids.has(id)) ids.set(id, document.sourcePath);
+    }
+  }
+  return ids;
+}
+
+export function buildMergedResearchView(input: MergedResearchViewInput): MergedResearchView {
+  const graph = validateReasoningGraph(
+    [...input.global_documents, ...input.local_documents],
+    input.events ?? []
+  );
+  const refutationImpact = new Map<string, RefutationImpact>();
+  for (const [entityId, derived] of graph.derivedStatuses) {
+    const via = derived.reasons.flatMap((reason) =>
+      reason.startsWith('refuted_by:') ? [reason.slice('refuted_by:'.length)] : []
+    );
+    if (via.length === 0) continue;
+    refutationImpact.set(entityId, {
+      entity_uuid: entityId,
+      status: 'needs_reverification',
+      via,
+    });
+  }
+  const globalIds = entityIdsByDocument(input.global_documents);
+  const localIds = entityIdsByDocument(input.local_documents);
+  const conflicts: MergedResearchConflict[] = [];
+  for (const [entityId, localPath] of localIds) {
+    const globalPath = globalIds.get(entityId);
+    if (globalPath === undefined) continue;
+    conflicts.push({ entity_uuid: entityId, global_path: globalPath, local_path: localPath });
+  }
+  return {
+    graph,
+    conflicts,
+    refutation_impact: refutationImpact,
+    valid: graph.valid && conflicts.length === 0,
+  };
+}
+
+export type ResearchClosureReasonCode =
+  | 'missing_entity'
+  | 'cycle'
+  | 'structural_invalid'
+  | 'hypothesis_unsettled'
+  | 'experiment_archived'
+  | 'experiment_not_completed'
+  | 'derived_pending_review'
+  | 'derived_needs_reverification'
+  | 'refuted_dependency';
+
+export interface ResearchClosureReason {
+  readonly code: ResearchClosureReasonCode;
+  readonly entity_uuid?: string;
+  readonly path: readonly string[];
+  readonly detail?: string;
+}
+
+export interface ResearchClosureRoot {
+  readonly root_uuid: string;
+  readonly closed: boolean;
+  readonly reasons: readonly ResearchClosureReason[];
+  readonly visited: readonly string[];
+}
+
+export interface ResearchClosureEvaluation {
+  readonly closed: boolean;
+  readonly roots: readonly ResearchClosureRoot[];
+  readonly reasons: readonly ResearchClosureReason[];
+}
+
+function diagnoseClosureRecord(
+  record: ResearchRecord,
+  graph: ReasoningGraphResult,
+  refutingSources: ReadonlyMap<string, readonly string[]>
+): ResearchClosureReason[] {
+  const id = normalizeUuid(record.uuid);
+  const reasons: ResearchClosureReason[] = [];
+  const derived = graph.derivedStatuses.get(id);
+  if (derived?.status === 'needs_reverification') {
+    reasons.push({
+      code: 'derived_needs_reverification',
+      entity_uuid: id,
+      path: [id],
+      detail: derived.reasons.join(', '),
+    });
+  }
+  if (derived?.status === 'pending_review') {
+    reasons.push({
+      code: 'derived_pending_review',
+      entity_uuid: id,
+      path: [id],
+      detail: derived.reasons.join(', '),
+    });
+  }
+  for (const source of refutingSources.get(id) ?? []) {
+    reasons.push({
+      code: 'refuted_dependency',
+      entity_uuid: id,
+      path: [source, id],
+      detail: `record is refuted by ${source}`,
+    });
+  }
+  if (record.type === 'HYP') {
+    const state = record.properties.STATE ?? '';
+    if (!SETTLED_HYPOTHESIS_STATES.has(state)) {
+      reasons.push({
+        code: 'hypothesis_unsettled',
+        entity_uuid: id,
+        path: [id],
+        detail: `HYP state '${state}' is not settled`,
+      });
+    }
+  }
+  if (record.type === 'EXP') {
+    const state = record.properties.STATE ?? '';
+    if (state === 'archived') {
+      reasons.push({ code: 'experiment_archived', entity_uuid: id, path: [id], detail: 'EXP is archived' });
+    } else if (state !== 'completed') {
+      reasons.push({
+        code: 'experiment_not_completed',
+        entity_uuid: id,
+        path: [id],
+        detail: `EXP state '${state}' is not completed`,
+      });
+    }
+  }
+  return reasons;
+}
+
+export function declaredResearchClosureRoots(graph: ReasoningGraphResult): string[] {
+  return [...graph.entities.values()]
+    .filter(
+      (record) =>
+        record.type === 'CONC' &&
+        (record.properties.ANSWER_FOR !== undefined || record.properties.ANSWER_KIND !== undefined)
+    )
+    .map((record) => normalizeUuid(record.uuid));
+}
+
+export function evaluateResearchClosure(input: {
+  readonly graph: ReasoningGraphResult;
+  readonly root_uuids: readonly string[];
+}): ResearchClosureEvaluation {
+  const adjacency = buildSupportAdjacency(input.graph.entities, input.graph.relations);
+  const refutingSources = new Map<string, string[]>();
+  for (const edge of input.graph.relations) {
+    if (edge.kind !== 'REFUTES') continue;
+    const sources = refutingSources.get(edge.to) ?? [];
+    sources.push(edge.from);
+    refutingSources.set(edge.to, sources);
+  }
+
+  const roots: ResearchClosureRoot[] = [];
+  for (const rawRoot of input.root_uuids) {
+    const rootId = normalizeUuid(rawRoot);
+    const reasons: ResearchClosureReason[] = [];
+    const visited = new Set<string>();
+    const stack: string[] = [];
+
+    const visit = (id: string): void => {
+      const cycleStart = stack.indexOf(id);
+      if (cycleStart >= 0) {
+        reasons.push({
+          code: 'cycle',
+          entity_uuid: id,
+          path: [...stack.slice(cycleStart), id],
+        });
+        return;
+      }
+      if (visited.has(id)) return;
+      visited.add(id);
+      const record = input.graph.entities.get(id);
+      if (record === undefined) {
+        reasons.push({ code: 'missing_entity', entity_uuid: id, path: [...stack, id] });
+        return;
+      }
+      stack.push(id);
+      reasons.push(...diagnoseClosureRecord(record, input.graph, refutingSources));
+      for (const target of adjacency.get(id) ?? []) visit(target);
+      stack.pop();
+    };
+
+    visit(rootId);
+    for (const entry of input.graph.diagnostics) {
+      const matchesEntity = entry.entityId !== undefined && visited.has(normalizeUuid(entry.entityId));
+      const matchesCycle =
+        entry.code === 'cycle_detected' &&
+        (entry.path ?? []).some((id) => visited.has(normalizeUuid(id)));
+      if (!matchesEntity && !matchesCycle) continue;
+      reasons.push({
+        code: 'structural_invalid',
+        entity_uuid: entry.entityId,
+        path: entry.path ?? (entry.entityId === undefined ? [] : [entry.entityId]),
+        detail: entry.code,
+      });
+    }
+    roots.push({
+      root_uuid: rootId,
+      closed: reasons.length === 0,
+      reasons,
+      visited: [...visited],
+    });
+  }
+
+  const seen = new Set<string>();
+  const reasons: ResearchClosureReason[] = [];
+  for (const root of roots) {
+    for (const reason of root.reasons) {
+      const key = JSON.stringify({
+        code: reason.code,
+        entity_uuid: reason.entity_uuid ?? null,
+        path: reason.path,
+        detail: reason.detail ?? null,
+      });
+      if (seen.has(key)) continue;
+      seen.add(key);
+      reasons.push(reason);
+    }
+  }
+  return {
+    closed: roots.every((root) => root.closed),
+    roots,
+    reasons,
+  };
+}

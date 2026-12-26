@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { RESEARCH_TYP_TODO_VALUE, type ResearchOrgDocument } from '../../../src/core/research/org-entity-model.js';
-import { parseReasoningDocument, type ReasoningEvent } from '../../../src/core/research/reasoning-records.js';
+import {
+  buildMergedResearchView,
+  evaluateResearchClosure,
+  parseReasoningDocument,
+  type ReasoningEvent,
+} from '../../../src/core/research/reasoning-records.js';
 import {
   FORBIDDEN_LEGACY_BRIDGE_KEYS,
   parseAcceptanceLinks,
@@ -12,7 +17,6 @@ import {
   type AuthorizationPolicy,
   type ResearchAcceptanceInput,
 } from '../../../src/core/research/acceptance-mapping.js';
-import { revalidateResearchArchive, buildMergedResearchView } from '../../../src/core/research/research-publication.js';
 
 const DOMAIN_ID = '1e0a6d51-6f31-4d78-942f-068cf9ad08f1';
 const QUESTION_ID = '74a84219-8c95-4660-a0b7-875ef557b4ba';
@@ -749,14 +753,11 @@ describe('cd239be1 legacy bridge rejection, authorized link counts, and Research
       local_documents: [],
       events: [completedEvent()],
     });
-    const archiveCheck = revalidateResearchArchive({
-      lock_baseline_hash: 'h1',
-      current_baseline_hash: 'h1',
-      merged_view: mergedView,
-      closure_root_uuids: [CONC_ID],
-      spec_fsm: { valid: true },
+    const closure = evaluateResearchClosure({
+      graph: mergedView.graph,
+      root_uuids: [CONC_ID],
     });
-    expect(archiveCheck.ok).toBe(false);
-    expect(archiveCheck.diagnostics.some((entry) => entry.code === 'closure_open')).toBe(true);
+    expect(closure.closed).toBe(false);
+    expect(closure.reasons.some((entry) => entry.code === 'derived_needs_reverification')).toBe(true);
   });
 });

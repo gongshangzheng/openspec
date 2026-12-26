@@ -4,7 +4,10 @@ import path from 'node:path';
 import {
   ALLOWED_RELATION_SOURCES,
   ALLOWED_RELATION_TARGETS,
+  buildMergedResearchView,
+  declaredResearchClosureRoots,
   ENTITY_FIELD_SPECS,
+  evaluateResearchClosure,
   parseReasoningDocument,
   parseReasoningEventsDocument,
   REASONING_RELATION_KINDS,
@@ -17,11 +20,6 @@ import {
   type ResearchOrgDocument,
   type ResearchRecord,
 } from './org-entity-model.js';
-import {
-  buildMergedResearchView,
-  declaredResearchClosureRoots,
-  evaluateResearchClosure,
-} from './research-publication.js';
 import { stableRelationUuid } from './query-guidance.js';
 import { resolvePlanningRootPath } from '../project-dir.js';
 import type { ProjectConfig } from '../project-config.js';

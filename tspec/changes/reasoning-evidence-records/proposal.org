@@ -23,7 +23,7 @@
 - 每个推理实体实例 SHALL 是带 ~:PROPERTIES:~ 抽屉的 Org 节点；标题与正文供 Agent 阅读，机器只读取节点类型和结构化抽屉字段。每类只保留有具名读取者、参与校验/查询/转换/验收的属性；不复制其他实体状态，不存储可由事件或关系计算的派生值；不默认添加 ~:CREATED_AT:~ 或 ~:UPDATED_AT:~；校验拒绝未知键、重复 ID、缺失必填字段与非法关系类型。
 - ~HYP~ 与 ~EXP~ 各自拥有独立状态机和唯一 ~:STATE:~ 字段，任何一方都不能直接写对方状态。迁移图分别为 ~tspec/changes/research-hypothesis-experiment-fsm/fsms/hypothesis.mmd~ 和 ~tspec/changes/research-hypothesis-experiment-fsm/fsms/experiment.mmd~。~HYP~ 创建后先进入 ~researching~；依据充分经 ~open~，再凭已接受验收计划和绑定实验进入 ~testing~；~open -> researching~ 在依据失效时合法。调研结果必须落到已有推理实体并以 ~:FROM:~ 引用至少一个有效 ~OBS~/~LEMMA~/~DEF~/~AXIOM~ 依据，~:ASSUMES:~ 只作补充；空依据、悬空引用或仅有自由文本不能立论。~HYP~ 只有绑定 ~completed~ 且非 ~archived~ 的 ~EXP~，并有独立支持或反驳判断，才能进入 ~confirmed~ 或 ~refuted~。~EXP~ 不设独立 ~failed~ 状态，失败运行以 ~aborted~ 记录原因，~completed~ 可记录负结果；~running -> archived~ 保留证据但不再是有效 judging evidence。异常 ~OBS~ 的复核由结构化 JUDGMENT 记录，不直接改写 ~HYP~ 状态。终态没有普通出口，到 ~[*]~ 的终止边仅为终止标记。
 - 反证发生后保留全部旧证据，记录新的反证观测或反驳结论，并把依赖该结论的 ~LEMMA~、~CONC~、~AXIOM~ 等标记为待复验或失效；不得静默覆盖或删除历史记录。
-- 项目级全局推理实体与 Change 局部增量共同组成合并视图：实体由工具生成 UUID 并作为引用身份；~validate~ 在全局与局部合并视图中检查引用和状态；~archive~ 前对最新全局基线与规格重新验证，然后随规格和 FSM 一起发布增量。冲突、过时或反证必须显式处理，不能静默合并。
+- 项目级全局推理实体与 Change 局部增量共同组成合并视图：实体由工具生成 UUID 并作为引用身份；~validate~ 在全局与局部合并视图中检查引用和状态；~archive~ 前对最新全局基线与规格重新验证，然后随规格和 FSM 一起写入。冲突、过时或反证必须显式处理，不能静默合并。已移除 ~publication~ / ~current.yaml~ 清单、提交日志与发布锁机制，并发协调与回滚依赖写域边界与 Git，不保留双模式回退。
 - 最小日常记录与实验任务按需展开：日常任务继续只要求现有验收标准与证据记录；只有显式选择实验模式的任务或 Change 才要求完整的推理实体与关系闭合，不对全部任务强制实验流程。
 - 需求澄清先于 Change，同一需求可以产生多个 Change；Design 中承载方案的章节使用通用名称“方案”，不限定为技术实现方案。
 

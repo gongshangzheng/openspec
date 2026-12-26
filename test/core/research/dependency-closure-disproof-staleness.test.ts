@@ -4,18 +4,15 @@ import { projectAcceptanceMaterials } from '../../../src/core/research/acceptanc
 import type { ResearchOrgDocument } from '../../../src/core/research/org-entity-model.js';
 import { queryReasoningDiagnostics } from '../../../src/core/research/reasoning-diagnostics.js';
 import {
+  buildMergedResearchView,
   createReasoningEvent,
+  declaredResearchClosureRoots,
+  evaluateResearchClosure,
   parseReasoningDocument,
   ReasoningValidationError,
   validateReasoningGraph,
   type ReasoningEvent,
 } from '../../../src/core/research/reasoning-records.js';
-import {
-  buildMergedResearchView,
-  declaredResearchClosureRoots,
-  evaluateResearchClosure,
-  revalidateResearchArchive,
-} from '../../../src/core/research/research-publication.js';
 
 const DOMAIN_ID = '10000000-0000-4000-8000-000000000001';
 const QUESTION_ID = '10000000-0000-4000-8000-000000000002';
@@ -617,20 +614,105 @@ describe('refutation, pending review, staleness revalidation, and reuse rejectio
     expect(JSON.stringify(result)).not.toContain('refuted_by:');
   });
 
-  it('rejects archive revalidation when the latest global baseline introduces a refutation', () => {
+  it('resolves a local increment referencing a global entity and rejects duplicate local UUIDs', () => {
+    const globalDoc = makeDoc(baseChainNodes(), 'global.org');
+    const localDoc = makeDoc(
+      [
+        node('CONC', 'Local conclusion referencing global lemma', {
+          ID: CONC_2_ID,
+          FROM: LEMMA_ID,
+          ANSWER_FOR: QUESTION_ID,
+          ANSWER_KIND: 'partial',
+          SCOPE: SCOPE_A,
+          READERS,
+        }),
+      ],
+      'local.org'
+    );
+    const merged = buildMergedResearchView({
+      global_documents: [globalDoc],
+      local_documents: [localDoc],
+    });
+    expect(merged.valid).toBe(true);
+    expect(merged.conflicts).toEqual([]);
+    expect(merged.graph.relations).toContainEqual({ from: CONC_2_ID, to: LEMMA_ID, kind: 'FROM' });
+
+    const duplicateLocal = makeDoc(
+      [
+        node('AXIOM', 'Duplicate global axiom', {
+          ID: AXIOM_ID,
+          SCOPE: SCOPE_A,
+          READERS,
+        }),
+      ],
+      'duplicate-local.org'
+    );
+    const conflict = buildMergedResearchView({
+      global_documents: [globalDoc],
+      local_documents: [duplicateLocal],
+    });
+    expect(conflict.valid).toBe(false);
+    expect(conflict.conflicts).toEqual([
+      {
+        entity_uuid: AXIOM_ID,
+        global_path: 'global.org',
+        local_path: 'duplicate-local.org',
+      },
+    ]);
+  });
+
+  it('reports unsettled hypotheses and archived experiments as open closure reasons', () => {
+    const doc = makeDoc(
+      [
+        questionNode(),
+        node('HYP', 'Open hypothesis', {
+          ID: HYP_OPEN_ID,
+          STATE: 'open',
+          QUESTION: QUESTION_ID,
+          SCOPE: SCOPE_A,
+          READERS,
+        }),
+        node('EXP', 'Archived experiment', {
+          ID: EXP_PLANNED_ID,
+          STATE: 'archived',
+          HYP: HYP_OPEN_ID,
+          SCOPE: SCOPE_A,
+          READERS,
+        }),
+        node('CONC', 'Conclusion on open chain', {
+          ID: CONC_OPEN_ID,
+          FROM: EXP_PLANNED_ID,
+          HYP: HYP_OPEN_ID,
+          ANSWER_KIND: 'accepted',
+          SCOPE: SCOPE_A,
+          READERS,
+        }),
+      ],
+      'archived-open.org'
+    );
+    const graph = validateReasoningGraph([doc]);
+    const closure = evaluateResearchClosure({
+      graph,
+      root_uuids: declaredResearchClosureRoots(graph),
+    });
+    expect(closure.closed).toBe(false);
+    expect(closure.reasons.map((reason) => reason.code).sort()).toEqual([
+      'experiment_archived',
+      'hypothesis_unsettled',
+    ]);
+  });
+
+  it('rejects closure evaluation when the latest global documents introduce a refutation', () => {
     const initialGlobal = makeDoc(baseChainNodes(), 'global-v1.org');
     const initialView = buildMergedResearchView({
       global_documents: [initialGlobal],
       local_documents: [],
     });
-    const initialReval = revalidateResearchArchive({
-      lock_baseline_hash: 'hash-v1',
-      current_baseline_hash: 'hash-v1',
-      merged_view: initialView,
-      closure_root_uuids: [CONC_ID],
-      spec_fsm: { valid: true },
+    const initialClosure = evaluateResearchClosure({
+      graph: initialView.graph,
+      root_uuids: [CONC_ID],
     });
-    expect(initialReval.ok).toBe(true);
+    expect(initialClosure.closed).toBe(true);
 
     const updatedGlobal = makeDoc(
       [
@@ -647,28 +729,14 @@ describe('refutation, pending review, staleness revalidation, and reuse rejectio
       global_documents: [updatedGlobal],
       local_documents: [],
     });
-
-    const staleLockReval = revalidateResearchArchive({
-      lock_baseline_hash: 'hash-v1',
-      current_baseline_hash: 'hash-v2',
-      merged_view: updatedView,
-      closure_root_uuids: [CONC_ID],
-      spec_fsm: { valid: true },
+    const updatedClosure = evaluateResearchClosure({
+      graph: updatedView.graph,
+      root_uuids: [CONC_ID],
     });
-    expect(staleLockReval.ok).toBe(false);
-    expect(staleLockReval.diagnostics.map((entry) => entry.code)).toEqual(
-      expect.arrayContaining(['baseline_changed', 'closure_open'])
+    expect(updatedClosure.closed).toBe(false);
+    expect(updatedClosure.reasons.map((entry) => entry.code)).toEqual(
+      expect.arrayContaining(['derived_needs_reverification', 'refuted_dependency'])
     );
-
-    const relockedReval = revalidateResearchArchive({
-      lock_baseline_hash: 'hash-v2',
-      current_baseline_hash: 'hash-v2',
-      merged_view: updatedView,
-      closure_root_uuids: [CONC_ID],
-      spec_fsm: { valid: true },
-    });
-    expect(relockedReval.ok).toBe(false);
-    expect(relockedReval.diagnostics.map((entry) => entry.code)).toContain('closure_open');
   });
 });
 
