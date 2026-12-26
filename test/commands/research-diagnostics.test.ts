@@ -150,7 +150,7 @@ describe('research diagnostics CLI', () => {
       entities: unknown[];
       diagnostics: Array<{ code: string; event_uuid?: string }>;
     };
-    expect(payload.closure.closed).toBe(true);
+    expect(payload.closure.closed).toBe(false);
     expect(payload.closure.roots).toEqual([]);
     expect(payload.entities).toEqual([]);
     expect(payload.diagnostics).toEqual([{ code: 'unknown_entity' }]);
@@ -169,7 +169,7 @@ describe('research diagnostics CLI', () => {
     );
     expect(text.exitCode, text.stderr).toBe(0);
     expect(text.stdout).not.toContain(SECRET_AXIOM_ID);
-    expect(text.stdout).toContain('closure closed=true');
+    expect(text.stdout).toContain('closure closed=false');
   });
 
   it('rejects invalid UUID operands through the structured parse-error contract', async () => {
@@ -312,5 +312,60 @@ describe('research diagnostics CLI', () => {
     expect(eventFailure.stdout).not.toContain('hidden.events.org');
     expect(eventFailure.stdout).not.toContain(SECRET_AXIOM_ID);
     expect(eventFailure.stdout).not.toContain('Malformed hidden event');
+  });
+
+  it('redacts parse failures from files with both visible and unauthorized records', async () => {
+    const domainFile = path.join(root, 'tspec', 'research', 'domain.org');
+    const current = await fs.readFile(domainFile, 'utf-8');
+    await fs.writeFile(domainFile, [
+      current,
+      '',
+      record('AXIOM', 'Malformed owner-only record', { ID: 'not-a-uuid' }),
+    ].join('\n'));
+    const entityFailure = await runCLI(
+      ['research', 'diagnostics', '--viewer', 'research-agent', '--json'],
+      { cwd: root }
+    );
+    expect(entityFailure.exitCode).toBe(1);
+    expect(entityFailure.stderr).toBe('');
+    const entityPayload = JSON.parse(entityFailure.stdout) as { status: Array<{ code: string; message: string }> };
+    expect(entityPayload.status[0]).toMatchObject({
+      code: 'research_read_error',
+      message: 'Research data is unreadable for the requested viewer.',
+    });
+    expect(entityFailure.stdout).not.toContain('Malformed owner-only record');
+    expect(entityFailure.stdout).not.toContain('not-a-uuid');
+
+    await fs.writeFile(domainFile, current);
+    await fs.writeFile(path.join(root, 'tspec', 'research', 'mixed.events.org'), [
+      '* Create visible axiom',
+      ':PROPERTIES:',
+      `:ID: b0000004-0000-4000-8000-000000000000`,
+      `:ENTITY: ${AXIOM_ID}`,
+      ':REVISION: 1',
+      ':EVENT: record_created',
+      ':END:',
+      '* Malformed unauthorized event',
+      ':PROPERTIES:',
+      `:ID: b0000005-0000-4000-8000-000000000000`,
+      `:ENTITY: ${SECRET_AXIOM_ID}`,
+      ':REVISION: zero',
+      ':EVENT: record_created',
+      ':END:',
+    ].join('\n\n'));
+    const eventFailure = await runCLI(
+      ['research', 'diagnostics', '--viewer', 'research-agent', '--json'],
+      { cwd: root }
+    );
+    expect(eventFailure.exitCode).toBe(1);
+    expect(eventFailure.stderr).toBe('');
+    const eventPayload = JSON.parse(eventFailure.stdout) as { status: Array<{ code: string; message: string }> };
+    expect(eventPayload.status[0]).toMatchObject({
+      code: 'research_read_error',
+      message: 'Research data is unreadable for the requested viewer.',
+    });
+    expect(eventFailure.stdout).not.toContain('mixed.events.org');
+    expect(eventFailure.stdout).not.toContain('Malformed unauthorized event');
+    expect(eventFailure.stdout).not.toContain(SECRET_AXIOM_ID);
   });
 });

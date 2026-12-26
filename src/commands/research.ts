@@ -34,9 +34,8 @@ export async function researchDiagnosticsCommand(options: ResearchDiagnosticsOpt
   }
 
   const researchRoot = enablement.researchRoot;
-  const viewers = options.viewer ?? [];
-  const documents = readResearchDocuments(researchRoot, viewers);
-  const events = readEvents(researchRoot, visibleEntityIds(documents, viewers));
+  const documents = readResearchDocuments(researchRoot);
+  const events = readEvents(researchRoot);
   const result = queryReasoningDiagnostics({
     documents,
     events,
@@ -65,56 +64,28 @@ export async function researchDiagnosticsCommand(options: ResearchDiagnosticsOpt
 }
 
 function readResearchDocuments(
-  researchRoot: string,
-  viewers: readonly string[]
+  researchRoot: string
 ): readonly ResearchOrgDocument[] {
   const documents: ResearchOrgDocument[] = [];
-  const viewerReaders = new Set(viewers);
   for (const fullPath of orgFiles(researchRoot)) {
     const content = readFileSync(fullPath, 'utf8');
     try {
       documents.push(parseResearchOrgDocument(content, fullPath));
     } catch (error) {
-      const domainReaders = /^#\+DOMAIN_READERS:[ \t]*(.+)$/mu.exec(content)?.[1] ?? '';
-      const authorized = domainReaders
-        .split(',')
-        .map((reader) => reader.trim())
-        .some((reader) => reader.length > 0 && viewerReaders.has(reader));
-      if (!authorized) {
-        throw new StoreError(
-          'Research data is unreadable for the requested viewer.',
-          'research_read_error',
-          {
-            fix: 'Use a viewer authorized for the affected Research domain or repair the Research records.',
-          }
-        );
-      }
-      throw error;
+      throw researchReadError();
     }
   }
   return documents;
 }
 
-function readEvents(researchRoot: string, visibleEntityIds: ReadonlySet<string>): ReasoningEvent[] {
+function readEvents(researchRoot: string): ReasoningEvent[] {
   const events: ReasoningEvent[] = [];
   for (const fullPath of eventFiles(researchRoot)) {
     const content = readFileSync(fullPath, 'utf8');
     try {
       events.push(...parseReasoningEventsDocument(content, fullPath));
     } catch (error) {
-      const referencedIds = [...content.matchAll(/^:ENTITY:[ \t]*([^\s]+)$/gmu)]
-        .map((match) => match[1]!.toLowerCase());
-      const visibleEvent = referencedIds.some((entityId) => visibleEntityIds.has(entityId));
-      if (!visibleEvent) {
-        throw new StoreError(
-          'Research data is unreadable for the requested viewer.',
-          'research_read_error',
-          {
-            fix: 'Use a viewer authorized for the affected Research domain or repair the Research records.',
-          }
-        );
-      }
-      throw error;
+      throw researchReadError();
     }
   }
   return events;
@@ -146,23 +117,13 @@ function eventFiles(researchRoot: string): string[] {
   return files;
 }
 
-function visibleEntityIds(
-  documents: readonly ResearchOrgDocument[],
-  viewers: readonly string[]
-): Set<string> {
-  const ids = new Set<string>();
-  const viewerReaders = new Set(viewers);
-  for (const document of documents) {
-    if (document.domain === undefined) continue;
-    const domain = document.domain;
-    for (const record of document.records) {
-      const explicitReaders = record.properties.READERS === undefined ? undefined : record.readers;
-      const effectiveReaders = explicitReaders ?? domain.domainReaders;
-      if (explicitReaders?.some((reader) => !domain.domainReaders.includes(reader))) continue;
-      if (!effectiveReaders.some((reader) => viewerReaders.has(reader))) continue;
-      ids.add(record.uuid.toLowerCase());
+function researchReadError(): StoreError {
+  return new StoreError(
+    'Research data is unreadable for the requested viewer.',
+    'research_read_error',
+    {
+      fix: 'Use a viewer authorized for the affected Research domain or repair the Research records.',
     }
-  }
-  return ids;
+  );
 }
 

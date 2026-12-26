@@ -406,6 +406,7 @@ function projectClosure(
     for (const root of new Set(input.closure_root_uuids.map(normalizeUuid))) {
       if (!visibleIds.has(root)) {
         diagnostics.push({ code: 'unknown_entity' });
+        closed = false;
         continue;
       }
       rootIds.push(root);

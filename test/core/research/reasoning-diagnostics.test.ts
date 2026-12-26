@@ -468,12 +468,20 @@ describe('findings 1-7 regression coverage', () => {
     expect(JSON.stringify(result.closure)).not.toContain(SECRET_SCOPED_CONC_ID);
   });
 
-  it('does not use an explicitly requested hidden closure root to fail the aggregate', () => {
+  it('fails an explicitly requested hidden closure root without exposing it', () => {
     const result = query({ closure_root_uuids: [SECRET_CONC_ID] });
-    expect(result.closure.closed).toBe(true);
+    expect(result.closure.closed).toBe(false);
     expect(result.closure.roots).toEqual([]);
     expect(result.diagnostics).toEqual([{ code: 'unknown_entity' }]);
     expect(JSON.stringify(result.closure)).not.toContain(SECRET_CONC_ID);
+  });
+
+  it('fails an explicitly requested missing closure root without echoing it', () => {
+    const missingId = '00000000-0000-4000-8000-000000000009';
+    const result = query({ closure_root_uuids: [missingId] });
+    expect(result.closure).toEqual({ closed: false, roots: [], reasons: [] });
+    expect(result.diagnostics).toEqual([{ code: 'unknown_entity' }]);
+    expect(JSON.stringify(result.closure)).not.toContain(missingId);
   });
 
   it('excludes relations reaching hidden entities from relation matching', () => {
