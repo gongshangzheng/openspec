@@ -131,7 +131,7 @@ Independent verification by change-quick-docs-verifier on HEAD 7bb37ebe (merge o
 :END:
 Accepted by change-quick-docs-verifier after independent verification.
 
-* VERIFY Add integration coverage for quick boundary and apply paths
+* DONE Add integration coverage for quick boundary and apply paths
 :PROPERTIES:
 :ID: b1e2c3d4-1111-4111-8111-000000000004
 :HANDLE: quick-boundary-integration-coverage
@@ -152,3 +152,22 @@ Accepted by change-quick-docs-verifier after independent verification.
 :RECORDED_AT: 2026-12-26T16:33:59.301Z
 :END:
 Fast-forwarded to local main a8fa819a (3/4 DONE) and audited test/cli-e2e/change-quick.test.ts against every Criterion of quick-boundary-integration-coverage. Added unmocked CLI E2E coverage for the remaining protected paths (skills/tspec/SKILL.md, packages/pkg/index.ts, pnpm-lock.yaml), quick_change_exists JSON error shape, staged global FSM syntax corruption returning quick_fsm_validation_failed rather than quick_boundary_violation, and quick_archive_failed JSON shape on archive destination collision with zero side effects on main specs, global FSM, active planning state, and archive dir. Replaced new URL(import.meta.url).pathname with fileURLToPath(import.meta.url) for cross-platform path hygiene. Verified: pnpm run build (pass), pnpm exec tsc --noEmit (pass), vitest 9/9 files 92/92 tests passed (change-quick 15/15, change-metadata-lifecycle 22/22, archive-atomicity 1/1, archive-org 7/7, sync 3/3, sync-native-org-specs 1/1, change-new-template-contract 4/4, skillssh-parity 3/3, skill-templates-parity 36/36), and node bin/tspec.js change validate --all --strict --no-cache (32 passed, 0 failed).
+*** [PASS] 2026-12-26T16:35:19.952Z Independent verifier (change-quick-final-verifier) pass on 8bc9decc (b4a0a62e)
+:PROPERTIES:
+:ID: fa8e6737-9455-402a-8ded-1a0f3433845f
+:SLUG: record-2
+:RESULT: pass
+:CRITERIA_SHA256: 8afe24897f8cb5f52ebbc873746e17c3120a594fe0061393b55bbaa722e87d24
+:RECORDED_AT: 2026-12-26T16:35:19.952Z
+:END:
+Independent verification by change-quick-final-verifier on HEAD 8bc9decc (merge of b4a0a62e). Reviewed b4a0a62e across test/cli-e2e/change-quick.test.ts and tspec/changes/change-quick/tasks.org against every Criterion of quick-boundary-integration-coverage and change-quick specs. Confirmed zero mocks in test/cli-e2e/change-quick.test.ts, coverage of remaining protected paths (skills/tspec/SKILL.md, packages/pkg/index.ts, pnpm-lock.yaml), quick_change_exists JSON error shape, staged global FSM syntax corruption returning quick_fsm_validation_failed rather than quick_boundary_violation, quick_archive_failed JSON shape on archive destination collision with zero side effects on specs, FSM, planning state, and archive dir, and cross-platform fileURLToPath(import.meta.url) fix. Verified: pnpm run build exit 0, pnpm exec tsc --noEmit exit 0, vitest 1/1 file 15/15 tests passed (test/cli-e2e/change-quick.test.ts), and ~tspec change validate --all --strict --no-cache~ (32 passed, 0 failed).
+*** [PASS] 2026-12-26T16:35:20.122Z Accepted by change-quick-final-verifier
+:PROPERTIES:
+:ID: 8304d1d4-6c87-4f34-8ecd-5f9fd8df6c22
+:SLUG: record-3
+:RESULT: pass
+:CRITERIA_SHA256: 8afe24897f8cb5f52ebbc873746e17c3120a594fe0061393b55bbaa722e87d24
+:RECORDED_AT: 2026-12-26T16:35:20.122Z
+:RECORDER: change-quick-final-verifier
+:END:
+Accepted by change-quick-final-verifier after independent verification.
