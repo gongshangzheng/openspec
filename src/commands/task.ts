@@ -2583,7 +2583,7 @@ export async function taskCommand(
     const waves = rawWaves
       ? rawWaves.map((wave) => ({
           index: wave.index,
-          tasks: wave.tasks.map(decorateCandidate),
+          tasks: wave.tasks.map((task) => sanitizeDeep(decorateCandidate(task)) as Record<string, unknown>),
         }))
       : undefined;
     if (options.json) {

@@ -577,3 +577,337 @@ describe('task tree and compact read contracts', () => {
     expect(await fs.readFile(tasksPath)).toEqual(before);
   }, 30000);
 });
+
+describe('task named field projection contract (4d8b3e6f)', () => {
+  const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  const PARENT_ID = '11111111-1111-4111-8111-111111111111';
+  const FIRST_ID = '22222222-2222-4222-8222-222222222222';
+  const SECOND_ID = '33333333-3333-4333-8333-333333333333';
+  const AMBIG_A = 'abcdef12-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  const AMBIG_B = 'abcdef12-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+
+  let workspace: string;
+  let changeDir: string;
+  let tasksPath: string;
+
+  async function write(file: string, content: string): Promise<void> {
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    await fs.writeFile(file, content, 'utf-8');
+  }
+
+  async function cli(args: string[]) {
+    return runCLI(args, { cwd: workspace });
+  }
+
+  function projectionTasksOrg(): string {
+    return [
+      '#+TITLE: Projection Demo',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
+      '#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED',
+      '* TODO Parent Node',
+      ':PROPERTIES:',
+      `:ID: ${PARENT_ID}`,
+      ':HANDLE: parent-node',
+      ':END:',
+      '** TODO First Leaf',
+      ':PROPERTIES:',
+      `:ID: ${FIRST_ID}`,
+      ':HANDLE: first-leaf',
+      ':FILES: src/first.ts',
+      ':RESOURCES: db',
+      ':DRIVER: orca',
+      ':ROLE: executor',
+      ':EFFORT: M',
+      ':PRIORITY: high',
+      ':OWNER: platform-sentinel',
+      ':END:',
+      'DESC_SENTINEL_FIRST',
+      '*** Criteria',
+      'CRITERIA_SENTINEL_FIRST',
+      '*** Evidences',
+      '**** [PASS] 2026-12-26T00:00:00.000Z Evidence note',
+      ':PROPERTIES:',
+      ':ID: 44444444-4444-4444-8444-444444444444',
+      ':SLUG: record-1',
+      ':RESULT: pass',
+      ':RECORDED_AT: 2026-12-26T00:00:00.000Z',
+      ':END:',
+      'EVIDENCE_SENTINEL_FIRST',
+      '*** Custom Notes',
+      'CUSTOM_SENTINEL_FIRST',
+      '** TODO Second Leaf',
+      ':PROPERTIES:',
+      `:ID: ${SECOND_ID}`,
+      ':HANDLE: second-leaf',
+      `:DEPENDS_ON: ${FIRST_ID}`,
+      ':END:',
+      'DESC_SENTINEL_SECOND',
+      '*** Criteria',
+      'CRITERIA_SENTINEL_SECOND',
+      '',
+    ].join('\n');
+  }
+
+  beforeEach(async () => {
+    workspace = await fs.mkdtemp(path.join(os.tmpdir(), 'tspec-task-projection-'));
+    changeDir = path.join(workspace, 'tspec', 'changes', 'demo');
+    tasksPath = path.join(changeDir, 'tasks.org');
+    await write(path.join(workspace, 'tspec', 'config.yaml'), 'schema: spec-driven-org\n');
+    await write(
+      path.join(changeDir, '.tspec.yaml'),
+      [
+        'schema: spec-driven-org',
+        'id: 00000000-0000-4000-8000-000000000002',
+        'slug: demo',
+        'state: active',
+        'created: 2026-01-01',
+        '',
+      ].join('\n')
+    );
+    await write(tasksPath, projectionTasksOrg());
+  });
+
+  afterEach(async () => {
+    await fs.rm(workspace, { recursive: true, force: true });
+  });
+
+  it('projects task tree depth and each named field flag independently without mutating files', async () => {
+    const before = await fs.readFile(tasksPath);
+    const listedBefore = await fs.readdir(changeDir);
+
+    const flat = await cli(['task', 'tree', '--change', 'demo', '--json']);
+    expect(flat.exitCode, flat.stdout + flat.stderr).toBe(0);
+    const flatPayload = JSON.parse(flat.stdout);
+    expect(flatPayload.depth).toBe(1);
+    expect(flatPayload.truncation).toMatchObject({ visibleTaskCount: 1, hiddenTaskCount: 2, totalTaskCount: 3 });
+    expect(flatPayload.nodes[0]).not.toHaveProperty('id');
+    expect(flatPayload.nodes[0]).not.toHaveProperty('dependencies');
+    expect(flatPayload.nodes[0]).not.toHaveProperty('parent');
+    expect(flatPayload.nodes[0]).not.toHaveProperty('dependencyTasks');
+    expect(flatPayload.nodes[0]).not.toHaveProperty('files');
+
+    const byIdentity = await cli(['task', 'tree', '--depth', '2', '--identity-ids', '--change', 'demo', '--json']);
+    expect(byIdentity.exitCode, byIdentity.stdout + byIdentity.stderr).toBe(0);
+    const secondIdentity = JSON.parse(byIdentity.stdout).nodes[0].children[1];
+    expect(secondIdentity.id).toBe(SECOND_ID);
+    expect(secondIdentity.dependencies).toEqual([FIRST_ID]);
+    expect(typeof secondIdentity.line).toBe('number');
+    expect(secondIdentity).not.toHaveProperty('parent');
+    expect(secondIdentity).not.toHaveProperty('dependencyTasks');
+    expect(secondIdentity).not.toHaveProperty('files');
+
+    const byDispatch = await cli(['task', 'tree', '--depth', '2', '--dispatch', '--change', 'demo', '--json']);
+    expect(byDispatch.exitCode, byDispatch.stdout + byDispatch.stderr).toBe(0);
+    const firstDispatch = JSON.parse(byDispatch.stdout).nodes[0].children[0];
+    expect(firstDispatch).toMatchObject({
+      files: ['src/first.ts'],
+      resources: ['db'],
+      driver: 'orca',
+      taskRole: 'executor',
+      effort: 'M',
+      priority: 'high',
+    });
+    expect(firstDispatch).not.toHaveProperty('id');
+    expect(firstDispatch).not.toHaveProperty('dependencies');
+    expect(firstDispatch).not.toHaveProperty('parent');
+    expect(firstDispatch).not.toHaveProperty('properties');
+    expect(byDispatch.stdout).not.toContain('platform-sentinel');
+
+    const byHierarchy = await cli(['task', 'tree', '--depth', '2', '--hierarchy', '--change', 'demo', '--json']);
+    expect(byHierarchy.exitCode, byHierarchy.stdout + byHierarchy.stderr).toBe(0);
+    const secondHierarchy = JSON.parse(byHierarchy.stdout).nodes[0].children[1];
+    expect(secondHierarchy.parent).toEqual({ id: PARENT_ID });
+    expect(secondHierarchy.dependencyTasks).toEqual([{ id: FIRST_ID }]);
+    expect(secondHierarchy).not.toHaveProperty('id');
+    expect(secondHierarchy).not.toHaveProperty('dependencies');
+    expect(secondHierarchy).not.toHaveProperty('files');
+
+    expect(await fs.readFile(tasksPath)).toEqual(before);
+    expect(await fs.readdir(changeDir)).toEqual(listedBefore);
+  });
+
+  it('projects task show body sections and dispatch fields individually and rejects invalid --sections', async () => {
+    const before = await fs.readFile(tasksPath);
+
+    const onlyDesc = await cli(['task', 'show', 'first-leaf', '--sections', 'description', '--change', 'demo', '--json']);
+    expect(onlyDesc.exitCode, onlyDesc.stdout + onlyDesc.stderr).toBe(0);
+    const descTask = JSON.parse(onlyDesc.stdout).task;
+    expect(descTask.description).toContain('DESC_SENTINEL_FIRST');
+    expect(descTask).not.toHaveProperty('criteria');
+    expect(descTask).not.toHaveProperty('evidence');
+    expect(descTask).not.toHaveProperty('custom');
+
+    const onlyCriteria = await cli(['task', 'show', 'first-leaf', '--sections', 'criteria', '--change', 'demo', '--json']);
+    expect(onlyCriteria.exitCode, onlyCriteria.stdout + onlyCriteria.stderr).toBe(0);
+    const criteriaTask = JSON.parse(onlyCriteria.stdout).task;
+    expect(criteriaTask.criteria).toContain('CRITERIA_SENTINEL_FIRST');
+    expect(criteriaTask).not.toHaveProperty('description');
+    expect(criteriaTask).not.toHaveProperty('evidence');
+    expect(criteriaTask).not.toHaveProperty('custom');
+
+    const onlyEvidence = await cli(['task', 'show', 'first-leaf', '--sections', 'evidence', '--change', 'demo', '--json']);
+    expect(onlyEvidence.exitCode, onlyEvidence.stdout + onlyEvidence.stderr).toBe(0);
+    const evidenceTask = JSON.parse(onlyEvidence.stdout).task;
+    expect(evidenceTask.evidence).toContain('EVIDENCE_SENTINEL_FIRST');
+    expect(evidenceTask).not.toHaveProperty('description');
+    expect(evidenceTask).not.toHaveProperty('criteria');
+    expect(evidenceTask).not.toHaveProperty('custom');
+
+    const customDispatch = await cli([
+      'task', 'show', 'first-leaf', '--sections', 'custom', '--dispatch', '--change', 'demo', '--json',
+    ]);
+    expect(customDispatch.exitCode, customDispatch.stdout + customDispatch.stderr).toBe(0);
+    const customTask = JSON.parse(customDispatch.stdout).task;
+    expect(customTask.custom).toEqual([{ title: 'Custom Notes', content: 'CUSTOM_SENTINEL_FIRST\n' }]);
+    expect(customTask).toMatchObject({
+      files: ['src/first.ts'],
+      resources: ['db'],
+      driver: 'orca',
+      taskRole: 'executor',
+      effort: 'M',
+      priority: 'high',
+    });
+    expect(customTask).not.toHaveProperty('description');
+    expect(customTask).not.toHaveProperty('criteria');
+    expect(customTask).not.toHaveProperty('evidence');
+    expect(customTask).not.toHaveProperty('properties');
+    expect(customDispatch.stdout).not.toContain('platform-sentinel');
+
+    const criteriaText = await cli(['task', 'show', 'first-leaf', '--sections', 'criteria', '--change', 'demo']);
+    expect(criteriaText.exitCode, criteriaText.stdout + criteriaText.stderr).toBe(0);
+    expect(criteriaText.stdout).toContain('CRITERIA_SENTINEL_FIRST');
+    expect(criteriaText.stdout).not.toContain('DESC_SENTINEL_FIRST');
+    expect(criteriaText.stdout).not.toContain('EVIDENCE_SENTINEL_FIRST');
+    expect(criteriaText.stdout).not.toContain('CUSTOM_SENTINEL_FIRST');
+
+    for (const bad of ['all', '', 'description,']) {
+      const invalid = await cli(['task', 'show', 'first-leaf', '--sections', bad, '--change', 'demo', '--json']);
+      expect(invalid.exitCode, bad).not.toBe(0);
+      expect(invalid.stdout).toContain('Invalid --sections selection');
+    }
+
+    expect(await fs.readFile(tasksPath)).toEqual(before);
+  });
+
+  it('exposes consistent 36-char UUIDs and dependencyTasks to machine consumers and keeps waves short by default', async () => {
+    const before = await fs.readFile(tasksPath);
+
+    const shownFull = await cli([
+      'task', 'show', 'second-leaf', '--identity-ids', '--hierarchy', '--dispatch', '--change', 'demo', '--json',
+    ]);
+    expect(shownFull.exitCode, shownFull.stdout + shownFull.stderr).toBe(0);
+    const task = JSON.parse(shownFull.stdout).task;
+    expect(task.id).toMatch(UUID_RE);
+    expect(task.id).toBe(SECOND_ID);
+    expect(task.parent).toEqual({ id: PARENT_ID });
+    expect(task.dependencies).toEqual([FIRST_ID]);
+    expect(task.dependencyTasks.map((entry: { id: string }) => entry.id)).toEqual(task.dependencies);
+
+    const treeFull = await cli([
+      'task', 'tree', '--depth', '2', '--identity-ids', '--hierarchy', '--dispatch', '--change', 'demo', '--json',
+    ]);
+    expect(treeFull.exitCode, treeFull.stdout + treeFull.stderr).toBe(0);
+    const treeSecond = JSON.parse(treeFull.stdout).nodes[0].children[1];
+    expect(treeSecond.id).toMatch(UUID_RE);
+    expect(treeSecond.dependencies).toEqual([FIRST_ID]);
+    expect(treeSecond.dependencyTasks.map((entry: { id: string }) => entry.id)).toEqual(treeSecond.dependencies);
+
+    const runnableFull = await cli([
+      'task', 'next', '--runnable', '--waves', '--identity-ids', '--hierarchy', '--dispatch', '--change', 'demo', '--json',
+    ]);
+    expect(runnableFull.exitCode, runnableFull.stdout + runnableFull.stderr).toBe(0);
+    const runnableFullPayload = JSON.parse(runnableFull.stdout);
+    expect(runnableFullPayload.runnable.startable[0]).toMatchObject({
+      id: FIRST_ID,
+      parent: { id: PARENT_ID },
+      dependencies: [],
+      dependencyTasks: [],
+      priority: 'high',
+    });
+    expect(runnableFullPayload.waves[0].tasks[0]).toMatchObject({
+      id: FIRST_ID,
+      parent: { id: PARENT_ID },
+      dependencies: [],
+      dependencyTasks: [],
+      priority: 'high',
+    });
+
+    const runnableShort = await cli([
+      'task', 'next', '--runnable', '--waves', '--hierarchy', '--change', 'demo', '--json',
+    ]);
+    expect(runnableShort.exitCode, runnableShort.stdout + runnableShort.stderr).toBe(0);
+    expect(runnableShort.stdout).not.toContain(PARENT_ID);
+    expect(runnableShort.stdout).not.toContain(FIRST_ID);
+    expect(runnableShort.stdout).not.toContain(SECOND_ID);
+    const shortPayload = JSON.parse(runnableShort.stdout);
+    expect(shortPayload.waves[0].tasks[0].parent).toEqual(shortPayload.runnable.startable[0].parent);
+    expect(shortPayload.waves[0].tasks[0].dependencyTasks).toEqual(shortPayload.runnable.startable[0].dependencyTasks);
+
+    expect(await fs.readFile(tasksPath)).toEqual(before);
+  });
+
+  it('rejects ambiguous selectors on both task show and task tree without mutating files', async () => {
+    await write(
+      tasksPath,
+      [
+        '#+TITLE: Ambiguous Demo',
+        '#+TSPEC_TASK_MODEL: workflow-v1',
+        '#+TODO: TODO DOING | DONE CANCELLED',
+        '* TODO Alpha Task',
+        ':PROPERTIES:',
+        `:ID: ${AMBIG_A}`,
+        ':HANDLE: alpha-task',
+        ':END:',
+        '* TODO Beta Task',
+        ':PROPERTIES:',
+        `:ID: ${AMBIG_B}`,
+        ':HANDLE: beta-task',
+        ':END:',
+        '',
+      ].join('\n')
+    );
+    const before = await fs.readFile(tasksPath);
+
+    for (const args of [
+      ['task', 'show', 'abcdef12', '--change', 'demo', '--json'],
+      ['task', 'show', 'id:abcdef12', '--change', 'demo', '--json'],
+      ['task', 'tree', 'abcdef12', '--change', 'demo', '--json'],
+    ]) {
+      const result = await cli(args);
+      expect(result.exitCode, args.join(' ')).not.toBe(0);
+      expect(result.stdout).toContain('alpha-task');
+      expect(result.stdout).toContain('beta-task');
+    }
+
+    expect(await fs.readFile(tasksPath)).toEqual(before);
+  });
+
+  it('returns only the next executable task from task next and rejects field flags without --runnable', async () => {
+    const before = await fs.readFile(tasksPath);
+
+    const nextJson = await cli(['task', 'next', '--change', 'demo', '--json']);
+    expect(nextJson.exitCode, nextJson.stdout + nextJson.stderr).toBe(0);
+    expect(JSON.parse(nextJson.stdout).groups).toEqual([
+      {
+        change: 'demo',
+        tasks: [{ task: 'first-leaf', title: 'First Leaf', priority: 'high' }],
+      },
+    ]);
+    expect(nextJson.stdout).not.toContain('second-leaf');
+    expect(nextJson.stdout).not.toContain(FIRST_ID);
+
+    const nextText = await cli(['task', 'next', '--change', 'demo']);
+    expect(nextText.exitCode, nextText.stdout + nextText.stderr).toBe(0);
+    expect(nextText.stdout).toContain('first-leaf');
+    expect(nextText.stdout).not.toContain('second-leaf');
+    expect(nextText.stdout).not.toContain(FIRST_ID);
+
+    for (const flag of ['--identity-ids', '--hierarchy', '--dispatch']) {
+      const rejected = await cli(['task', 'next', flag, '--change', 'demo', '--json']);
+      expect(rejected.exitCode, flag).not.toBe(0);
+      expect(rejected.stdout).toContain('--runnable');
+    }
+
+    expect(await fs.readFile(tasksPath)).toEqual(before);
+  });
+});
