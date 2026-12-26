@@ -47,15 +47,26 @@ Independently verified by verify-auditor on HEAD 07d3f64a: cited commits 018002c
 :RECORDER: verify-auditor
 :END:
 Accepted by verify-auditor after independent verification.
-* TODO 生成目标 schema 的真实模板
+* VERIFY 生成目标 schema 的真实模板
 :PROPERTIES:
 :ID: 3c789866-2af7-4209-8413-5c88e6a23c3d
 :HANDLE: generate-real-schema-template
 :DEPENDS_ON: c543fbbd-e77a-444a-a2c9-f7bf0790dc84
+:DRIVER: orca
 :END:
 为 ~tspec change new --clarified~ 增加 ~--artifacts~，按目标 schema 解析真实模板并生成可编辑文件。
 ** Criteria
 覆盖 Scenario: 生成真实模板、Scenario: 已存在 artifact 或模板缺失时拒绝；断言省略 ~--clarified~ 时即使带 ~--artifacts~ 也不写盘。
+** Evidences
+*** [PASS] 2026-12-26T15:33:06.886Z Verified real schema template generation, zero-write --artifacts, and rejection diagnostics
+:PROPERTIES:
+:ID: 0d4cf2b7-1865-4a84-a941-218220986182
+:SLUG: record-1
+:RESULT: pass
+:CRITERIA_SHA256: 635f75298257a6bc76dd1d9a42cea64115eabb4c99568cdebeea9bb729c01231
+:RECORDED_AT: 2026-12-26T15:33:06.886Z
+:END:
+Tightened parseRequestedArtifacts (reject empty/trailing-comma entries), resolved schemaDir by normalized schema name, preserved concrete specs generates filenames with containment checks, used lstat without swallowing non-ENOENT errors, and validated requested artifact IDs against target schema before clarification return in src/commands/workflow/new-change.ts. Added 11 unmocked CLI integration tests in test/commands/artifact-workflow.test.ts covering spec-driven-org and spec-driven real template generation without prefilled completion, zero-write --artifacts without --clarified, custom schema dir and concrete specs filename with Windows separators, empty/unknown/absent artifacts, existing artifact and dangling symlink rejection preserving originals, missing later template, escaping template path, and non-specs glob rejection. Verified pnpm run build, pnpm exec tsc --noEmit, pnpm exec eslint src/commands/workflow/new-change.ts, test/commands/artifact-workflow.test.ts (104/104), test/core/templates/schema-template-contract.test.ts, test/commands/schema.test.ts, test/cli/command-definitions.test.ts, test/commands/legacy-groups-removed.test.ts (167/167 across all 5 suites after fixing 2 expected boundary messages), and node bin/tspec.js change validate --all --strict (32/32).
 * TODO 校验生命周期与失败原子性
 :PROPERTIES:
 :ID: 89895c83-4aa5-4b90-a317-f73660053373
