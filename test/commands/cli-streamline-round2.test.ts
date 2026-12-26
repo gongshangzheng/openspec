@@ -18,6 +18,10 @@ describe('streamlined CLI domains', () => {
     fs.mkdirSync(path.join(root, 'tspec', 'specs', 'auth'), { recursive: true });
     fs.mkdirSync(path.join(root, 'tspec', 'fsms'), { recursive: true });
     fs.writeFileSync(path.join(root, 'tspec', 'config.yaml'), 'schema: spec-driven-org\n');
+    fs.writeFileSync(
+      path.join(root, 'tspec', 'changes', 'demo', '.tspec.yaml'),
+      'schema: spec-driven-org\nid: 11111111-1111-4111-8111-111111111111\nslug: demo\nstate: active\ncreated: 2026-12-26\n'
+    );
     fs.writeFileSync(path.join(root, 'tspec', 'changes', 'demo', 'proposal.org'), '#+TITLE: Demo\n* Why\nBecause reasons that are long enough for validation.\n* What Changes\n- auth\n');
     fs.writeFileSync(path.join(root, 'tspec', 'changes', 'demo', 'specs', 'auth', 'spec.org'), DELTA);
     fs.writeFileSync(path.join(root, 'tspec', 'specs', 'auth', 'spec.org'), SPEC);
@@ -43,7 +47,7 @@ describe('streamlined CLI domains', () => {
 
     const show = await runCLI(['change', 'show', 'demo', '--json'], { cwd: root });
     expect(show.exitCode, show.stderr).toBe(0);
-    expect(JSON.parse(show.stdout).id).toBe('demo');
+    expect(JSON.parse(show.stdout).changes[0].change).toBe('demo');
 
     const validate = await runCLI(['change', 'validate', 'demo', '--json'], { cwd: root });
     expect(validate.exitCode, validate.stderr).toBe(0);

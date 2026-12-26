@@ -45,7 +45,10 @@ describe('tspec decide and unified single-line next hints', () => {
     fs.mkdirSync(path.join(tempDir, 'tspec', 'changes', 'demo-change'), { recursive: true });
     fs.writeFileSync(path.join(tempDir, 'tspec', 'config.yaml'), 'schema: spec-driven-org\n');
     changeDir = path.join(tempDir, 'tspec', 'changes', 'demo-change');
-    fs.writeFileSync(path.join(changeDir, '.tspec.yaml'), 'schema: spec-driven-org\n');
+    fs.writeFileSync(
+      path.join(changeDir, '.tspec.yaml'),
+      'schema: spec-driven-org\nid: 22222222-2222-4222-8222-222222222222\nslug: demo-change\nstate: active\ncreated: 2026-12-26\n'
+    );
   });
 
   afterEach(() => {
@@ -116,11 +119,12 @@ describe('tspec decide and unified single-line next hints', () => {
     expect(statusText.stdout.trim().split('\n').at(-1)).toBe(`Next: ${suspended.next}`);
 
     expect(showJson.status, showJson.stderr).toBe(0);
-    expect(JSON.parse(showJson.stdout).suspended).toBe(true);
-    expect(JSON.parse(showJson.stdout).next).toBe(suspended.next);
+    expect(JSON.parse(showJson.stdout).changes[0].change).toBe('demo-change');
+    expect(JSON.parse(showJson.stdout).changes[0].next).toBeUndefined();
 
     expect(showText.status, showText.stderr).toBe(0);
-    expect(showText.stdout.trim().split('\n').at(-1)).toBe(`Next: ${suspended.next}`);
+    expect(showText.stdout).toContain('CHANGE      demo-change');
+    expect(showText.stdout).not.toContain('Next:');
 
     expect(listJson.status, listJson.stderr).toBe(0);
     expect(JSON.parse(listJson.stdout).next).toBe(suspended.next);

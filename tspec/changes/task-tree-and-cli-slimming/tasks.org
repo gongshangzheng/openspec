@@ -310,11 +310,12 @@ Independent verification by spec-diff-verifier on HEAD/main 5c702c73 (merging 85
 :END:
 Accepted by spec-diff-verifier after independent verification.
 
-* TODO 精简 change show 并按目标展开可见根因
+* VERIFY 精简 change show 并按目标展开可见根因
 :PROPERTIES:
 :ID: 9b8d8506-db7b-40d0-8496-20fab5e85703
 :HANDLE: change-show-visible-roots
 :DEPENDS_ON: 72b3f61e-f64c-4ab5-b97e-1b70e51cbffe
+:DRIVER: orca
 :END:
 在 ~src/commands/show.ts~、~src/commands/change.ts~ 与 ~src/cli/commands/change.ts~ 复用清单事实并支持单目标和多目标摘要。移除提案摘要、目录与默认建议，按需提供 ~--actions~，拒绝 ~--diff~ 并提示迁移到 ~spec diff~。
 ** Criteria
@@ -339,6 +340,16 @@ Accepted by spec-diff-verifier after independent verification.
 :VERIFIER: intelligence
 :END:
 核对文本与 JSON 的状态、叶数、可见上游和受阻关系，检查默认查询不包含正文或建议、显式动作查询不写入。验证 ~Scenario: 单目标区分上游状态和任务阻断~、~Scenario: 变更详情拒绝正文展开参数~ 和 ~Scenario: 变更详情按需显示合法动作~。
+** Evidences
+*** [PASS] 2026-12-26T16:18:17.509Z Implemented slim multi-target change show with artifacts, actions, and visible blockers
+:PROPERTIES:
+:ID: 97fde694-b6d6-48e1-aaae-052eb4a7a9bb
+:SLUG: record-1
+:RESULT: pass
+:CRITERIA_SHA256: 64a9845e6355b509c96a1eb80a323d1f10285a855e287aeedf253641a495c59b
+:RECORDED_AT: 2026-12-26T16:18:17.509Z
+:END:
+Based on adec8c9e: replaced proposal-summary/section change show in src/commands/change.ts, src/commands/show.ts, src/cli/commands/change.ts, and src/cli/command-definitions/registry.ts with multi-target ~tspec change show <slug...>~ reusing change lifecycle snapshot metadata, readonly org task graph/runnable projection (handles only, unknown progress on invalid/empty tasks.org), and artifact-graph status (~--artifacts~ and ~--artifact <id,...>~ mutually exclusive, visible capability items without paths/hidden counts, optional ? marker and single legend, ~requires specs~ in missingDeps); added on-demand ~--actions~ derived from lifecycle state with omitted empty sections and zero writes; retired ~--section~ and ~--no-interactive~ while retaining ~--diff~ rejection with migration hint to ~tspec spec diff~. Updated affected tests (test/core/commands/change-command.show-validate.test.ts, test/commands/cli-streamline-round2.test.ts, test/commands/decide.test.ts, test/commands/research-guidance-isolation.test.ts, test/cli-e2e/task-tree-and-cli-slimming.test.ts) and added unmocked E2E suite test/cli-e2e/change-show.test.ts covering entry-9, entry-10, and entry-11 with SHA-256 read-only checks. Verified: pnpm run build exit 0, pnpm exec tsc --noEmit exit 0, focused eslint on 4 modified src/ files exit 0, vitest 8/8 suites 60/60 tests passed (change-show 5/5, change-command.show-validate 3/3, task-tree-and-cli-slimming 22/22, command-definitions 9/9, decide, research-guidance-isolation, cwd-commands, spec-show-and-diff), and ~tspec change validate --all --strict --no-cache~ (32/32). Pre-existing unrelated failure noted: test/commands/cli-streamline-round2.test.ts (fsm list -C root). Set :DRIVER: orca.
 
 * TODO 精简 fsm show 默认输出并保留定向筛选
 :PROPERTIES:

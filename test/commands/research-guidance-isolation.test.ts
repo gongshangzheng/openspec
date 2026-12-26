@@ -87,7 +87,11 @@ async function createFixture(options: {
   }
   const changeDir = path.join(root, 'tspec', 'changes', 'audio-project');
   fs.mkdirSync(changeDir, { recursive: true });
-  fs.writeFileSync(path.join(changeDir, '.tspec.yaml'), 'schema: spec-driven-org\n', 'utf-8');
+  fs.writeFileSync(
+    path.join(changeDir, '.tspec.yaml'),
+    'schema: spec-driven-org\nid: 33333333-3333-4333-8333-333333333333\nslug: audio-project\nstate: active\ncreated: 2026-12-26\n',
+    'utf-8'
+  );
   fs.writeFileSync(
     path.join(changeDir, 'proposal.org'),
     '#+TITLE: Proposal\n\n* Why\nAudio planning.\n\n* What Changes\nDescribe the audio change.\n',
@@ -359,7 +363,6 @@ describe('ordinary project Research isolation', () => {
     let emittedNext = '';
     for (const args of [
       ['status', '--change', 'audio-project', '--json'],
-      ['change', 'show', 'audio-project', '--json'],
       ['change', 'list', '--json'],
       ['instructions', 'apply', '--change', 'audio-project', '--json'],
       ['instructions', 'specs', '--change', 'audio-project', '--json'],
